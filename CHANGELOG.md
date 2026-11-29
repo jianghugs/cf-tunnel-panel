@@ -2,6 +2,26 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.68
+
+# v0.29.68
+
+## ① Caddy rate_limit 限流真正生效
+- 构建 `caddy:2.11.9-ratelimit`（xcaddy build v2.11.9 --with github.com/mholt/caddy-ratelimit，161MB），生产 Caddy 从官方 alpine 镜像切换过去。
+- `docker-compose.yml`：caddy 服务 image 换 `caddy:2.11.9-ratelimit`；panel 服务 env 加 `CADDY_RATELIMIT: "1"`。
+- `tools/rolling-upgrade.sh`：bootstrap 与滚动升级两处 `docker run` 都补 `-e CADDY_RATELIMIT=1`。
+- `src/core/caddy.js`：rate_limit 配置字段名修正——插件真实字段是 `rate_limits`（map）与 `max_events`，此前写的 `zones`/`events` 会报 400 `unknown field "zones"`。规则级与全局限流两处都已修正。
+- 验证：临时 Caddy + 面板副本，demo 规则 rps=5，连打第 6 次起 429，窗口滑过后恢复 200。
+
+## ② 证书到期 TLS 握手探测
+- 新增 `src/core/tlsprobe.js`：`getCertExpiry(host)` 强制 IPv4 直连 443 做 TLS 握手读证书 valid_to，返回 `{ok, host, ip, subjectCN, issuerO, validTo, daysLeft}`。
+- `src/routes/cf.js` 的 `/api/cf/certs`：Universal SSL 的 certificate_packs 不返回 expires_on（daysLeft 恒 null），改为对这类证书做 TLS 握手探测回填真实到期日；进程内缓存 6h，多 host 并行探测取首个成功。
+- `src/web/assets/monitor.js`：证书卡「剩余」列优先显示 TLS 实测天数，悬停给「TLS 握手实测，证书有效至 …」；探测失败则回退显示「自动续期」并注明失败原因。
+
+## 验证
+- `bash tools/check.sh` 全绿（i18n / openapi 97 路径 104 操作 / alerts / eslint）。
+- 生产 Caddy 已切 ratelimit 镜像并重推 7 条规则，公网 /healthz 200。
+
 ## v0.29.67
 
 # v0.29.67 发布说明
