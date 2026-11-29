@@ -2,6 +2,30 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.69
+
+## v0.29.69
+
+### 新设备登录提醒（C8）
+面板登录成功时，如果来源 IP 不在历史会话的 IP 集合里，会发一条「新设备登录面板」通知（可在设置页开关）。防的是账号密码被异地使用、而不是偷 cookie 的场景。
+
+### 中英文词典漂移清零（B6）
+i18n 字典里 64 条「同一句中文对应多种英文译法」全部统一为一种。修掉英文界面随机出现不同译名的问题。
+
+### 多节点观测（D2）
+设置页可登记其他面板实例（id + 名称 + URL），监控页「其他节点」卡片会实时聚合它们的在线状态、leader/standby、版本、隧道数与 drift。只读观测，不共享会话或状态。
+
+### 面板 HA 常驻（D3）
+- 新增 `tools/ha-up.sh`：幂等拉起 blue/green 两色，共享租约，一 leader 一 standby。
+- `tools/rolling-upgrade.sh` 新增 `--keep-old`：升级后把旧实例拉起来当 standby，保持双实例常驻。
+- 生产已执行 `ha-up.sh --apply`：green 为 leader，blue 为 standby。读流量经 Caddy 在两色间健康检查 + 轮询，故障时 standby 15s 内自动接管。
+
+### 验证
+- i18n：重复键 0 / 空译文 0 / 未收录 0 / 漂移 0
+- openapi：98 路径 / 105 操作
+- DOM 236/236，API 367/367，selfcheck 14/14
+- failover 演练：优雅退出 1s 接管，硬故障（SIGKILL）12s 接管
+
 ## v0.29.68
 
 # v0.29.68
