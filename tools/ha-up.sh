@@ -61,6 +61,7 @@ start_slot() { # start_slot <color> <port> <peerPort>
     die "槽位 :$port 已被占用（ss 能看到监听），先确认不是残留容器再跑"
   fi
   say "  启动 $name（:$port）"
+  docker rm -f "$name" >/dev/null 2>&1 || true
   docker run -d --name "$name" \
     --network host --user "$UIDGID" --group-add "$DOCKER_GID" --restart unless-stopped \
     -e PORT="$port" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 \
