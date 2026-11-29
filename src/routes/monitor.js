@@ -20,7 +20,11 @@ const {
   upstreamHealth,
   healthOf,
   upstreamHist,
+  lease,
+  VERSION,
 } = require('./_deps');
+
+const { probePeers } = require('../core/peers');
 
 async function handle(p, req, res, url) {
   // 一键体检：把「哪里不对」一次性查出来（面板/Caddy/出口/Prometheus/Grafana/磁盘）
@@ -161,6 +165,20 @@ async function handle(p, req, res, url) {
     return sendJson(res, 200, { ok: true, available: rows.length > 0, checkedAt: Date.now(), rows });
   }
 
+  if (p === '/api/peers/summary' && req.method === 'GET') {
+    const rows = await probePeers(state.settings.peers || []);
+    const holder = (lease.status().holder || {});
+    return sendJson(res, 200, {
+      ok: true,
+      self: {
+        mode: lease.isLeader() ? 'leader' : 'standby',
+        instance: lease.instanceId(),
+        version: VERSION,
+        leader: holder.id || null,
+      },
+      peers: rows,
+    });
+  }
   if (p === '/api/alerts/hook-token' && req.method === 'GET') {
     if ((authOf(req).role || 'admin') !== 'admin') return sendJson(res, 403, { ok: false, error: '只有管理员能查看回调令牌' });
     const cur = state.settings.alerts || (state.settings.alerts = { mutes: [], hookToken: '' });

@@ -262,6 +262,7 @@
     "/api/cf/tunnels/{id}/token": "读取隧道 token（在别的机器上装连接器时用）",
     "/api/cf/dns/{id}/delete": "删除一条 DNS 记录",
     "/api/shares/{id}/delete": "提前作废一条一次性分享链接（Caddy 里同步摘掉）",
-    "/api/caddy/log": "Caddy 自身日志（启动 / admin API / 证书 / 自动 https），与访问日志分开写"
+    "/api/caddy/log": "Caddy 自身日志（启动 / admin API / 证书 / 自动 https），与访问日志分开写",
+    "GET /api/peers/summary": "聚合本机与所有已配置节点的健康摘要（只读观测）"
   }
 }

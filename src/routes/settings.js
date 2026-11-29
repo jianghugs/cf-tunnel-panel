@@ -153,6 +153,25 @@ async function handle(p, req, res, url) {
         if (u && !/^https?:\/\/[^\s]+$/i.test(u)) throw new Error('Prometheus 地址必须是 http:// 或 https:// 开头');
         state.settings.monitoring = { promUrl: u };
       }
+      if (body.peers !== undefined) {
+        const arr = Array.isArray(body.peers) ? body.peers : [];
+        if (arr.length > 20) return sendJson(res, 400, { ok: false, error: '其他节点最多 20 个' });
+        const seen = new Set();
+        const peers = [];
+        for (const raw of arr) {
+          if (!raw || typeof raw !== 'object') continue;
+          const id = String(raw.id || '').trim();
+          const name = String(raw.name || '').trim();
+          let url = String(raw.url || '').trim();
+          if (!id) return sendJson(res, 400, { ok: false, error: '其他节点缺 id' });
+          if (seen.has(id)) return sendJson(res, 400, { ok: false, error: '其他节点 id 重复：' + id });
+          seen.add(id);
+          if (!/^https?:\/\//.test(url)) return sendJson(res, 400, { ok: false, error: '节点 ' + id + ' 的 url 必须以 http:// 或 https:// 开头' });
+          url = url.replace(/\/+$/, '');
+          peers.push({ id, name: name || id, url, enabled: raw.enabled !== false });
+        }
+        state.settings.peers = peers;
+      }
       if (body.cf && typeof body.cf === 'object') {
         state.settings.cf = {
           token: String(body.cf.token === undefined ? (state.settings.cf || {}).token : body.cf.token).slice(0, 200).trim(),

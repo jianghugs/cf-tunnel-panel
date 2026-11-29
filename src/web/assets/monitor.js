@@ -327,6 +327,30 @@ async function load() {
     return `<span class="tag ok"${tlsTitle ? ` title="${tlsTitle}"` : ''}>${c.daysLeft} 天</span>`;
   }
 
+  async function loadPeers() {
+    const body = $('#peerBody');
+    if (!body) return;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const since = (t) => { if (!t) return '—'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); if (s < 90) return s + ' 秒前'; if (s < 5400) return Math.round(s / 60) + ' 分钟前'; return Math.round(s / 3600) + ' 小时前'; };
+    const row = (p, selfRow) => {
+      const h = p.health || {};
+      const dot = p.ok ? '<span class="tag ok">在线</span>' : '<span class="tag err">离线</span>';
+      const mode = h.mode === 'leader' ? '<span class="tag acc">leader</span>' : h.mode === 'standby' ? '<span class="tag muted">standby</span>' : (selfRow ? '' : '—');
+      const tun = h.tunnels ? (h.tunnels.running || 0) + '/' + (h.tunnels.total || 0) : '—';
+      const drift = h.drift ? '<span class="tag warn">drift</span>' : '';
+      const extra = p.ok ? '' : '<span class="muted">' + esc(p.error || '') + '</span>';
+      return '<div class="uprow"><div class="uprow-main"><strong>' + esc(p.name) + '</strong> ' + dot + ' ' + mode + ' ' + drift + '<span class="muted mono">' + esc(p.url || (p.instance || '')) + '</span></div><div class="uprow-meta">v' + esc(h.version || '—') + ' · 隧道 ' + tun + ' · ' + since(p.lastSeen) + extra + '</div></div>';
+    };
+    try {
+      const d = await api('/api/peers/summary');
+      const self = d.self || {};
+      const selfLine = row({ name: '本机', instance: self.instance, version: self.version, lastSeen: Date.now(), health: { mode: self.mode, version: self.version }, ok: true }, true);
+      const rows = (d.peers || []).map((p) => row(p, false)).join('');
+      body.innerHTML = selfLine + rows;
+    } catch (e) {
+      body.innerHTML = '<div class="empty">读不到节点状态：' + esc(e.message) + '</div>';
+    }
+  }
   async function loadCerts() {
     const b = $('#certBody');
     if (!b) return;
@@ -427,7 +451,9 @@ async function load() {
     paintCheckHistory();
     loadUpHealth().catch(() => {});
     loadCerts().catch(() => {});
+    loadPeers().catch(() => {});
     if ($('#btnCertRefresh')) $('#btnCertRefresh').addEventListener('click', () => loadCerts().catch(() => {}));
+    if ($('#btnPeerRefresh')) $('#btnPeerRefresh').addEventListener('click', () => loadPeers().catch(() => {}));
     // /monitor#check：命令面板「一键体检」跳过来时，滚到体检卡并直接跑一次
     if (location.hash === '#check' && $('#checkCard')) {
       $('#checkCard').scrollIntoView({ block: 'start', behavior: 'smooth' });

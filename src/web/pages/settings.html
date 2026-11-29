@@ -15,7 +15,7 @@
     <a href="#sec-operator">运维</a><a href="#sec-nhist">通知记录</a>
     <span class="sngrp">进阶</span>
     <a href="#sec-backup">备份</a><a href="#sec-grafana">监控嵌入</a><a href="#sec-io">导入导出</a><a href="#sec-code">配置即代码</a><a href="#sec-about">关于</a>
-    <a href="#sec-version">版本</a>
+    <a href="#sec-version">版本</a><a href="#sec-peers">其他节点</a>
     <a href="#sec-tunnelhelp" class="snh" title="怎么申请隧道 token">?</a>
   </nav>
   <div id="sec-site" class="card">
@@ -311,6 +311,13 @@
     </div>
   </div>
 
+  <div id="sec-peers" class="card">
+    <div class="hd"><h2>其他节点（多机器 federation）</h2><div class="sub">把别的机器上的面板收进来，监控页会聚合成一张节点表（只读观测，不共享数据）</div></div>
+    <div class="bd stack">
+      <div class="hint">每行一个节点，格式：<span class="mono">id 名称 url</span>（空格分隔）。例如：<span class="mono">nas 家里的面板 http://192.168.0.99:8090</span></div>
+      <textarea id="peersBox" rows="5" placeholder="nas 家里的面板 http://192.168.0.99:8090"></textarea>
+    </div>
+  </div>
   <div id="sec-version" class="card">
     <div class="hd"><h2>版本与回滚</h2><div class="right"><span class="tag" id="verCur">当前 —</span><button class="sm ghost" id="btnVerRefresh">刷新</button></div></div>
     <div class="bd stack">

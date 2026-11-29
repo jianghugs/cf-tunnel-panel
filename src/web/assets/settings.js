@@ -268,6 +268,7 @@ function fill() {
   $('#panelTitle').value = s.panelTitle || '';
   $('#caddyListen').value = s.caddyListen || ':8080';
   $('#notFoundBody').value = s.notFoundBody || '';
+  if ($('#peersBox')) $('#peersBox').value = (s.peers || []).map((p) => p.id + ' ' + (p.name || p.id) + ' ' + p.url).join('\n');
   const m = s.maintenance || {};
   $('#maintOn').checked = !!m.on;
   $('#maintBody').value = m.body || '';
@@ -301,11 +302,28 @@ function fill() {
   fillGrafana();
 }
 
+function parsePeersBox() {
+  const out = [];
+  const text = ($('#peersBox') ? $('#peersBox').value : '') || '';
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (!t) continue;
+    const m = t.split(/\s+/);
+    if (m.length < 2) continue;
+    const id = m[0];
+    const url = m[m.length - 1];
+    const name = m.slice(1, -1).join(' ') || id;
+    out.push({ id, name, url, enabled: true });
+  }
+  return out;
+}
+
 async function save() {
   const body = {
     panelTitle: $('#panelTitle').value.trim(),
     caddyListen: $('#caddyListen').value.trim(),
     notFoundBody: $('#notFoundBody').value,
+    peers: parsePeersBox(),
     maintenance: { on: $('#maintOn').checked, body: $('#maintBody').value, retryAfter: Number($('#maintRetry').value) || 300 },
     security: {
       ipDeny: $('#ipDeny').value.trim(),

@@ -35,6 +35,13 @@
     <div class="bd" id="certBody"><div class="empty">正在查询…</div></div>
   </div>
 
+  <div class="card" id="peerCard">
+    <div class="hd"><h2>其他节点</h2>
+      <div class="sub">把别的机器上的面板 /healthz 收进来做只读观测（在「设置」里配置节点）</div>
+      <div class="right"><button class="sm ghost" id="btnPeerRefresh">刷新</button></div></div>
+    <div class="bd" id="peerBody"><div class="empty">没有配置其他节点。去「设置 → 其他节点」加一行 <span class="mono">id 名称 http://ip:端口</span></div></div>
+  </div>
+
   <div class="grid4" id="monStats">
     <div class="stat"><div class="k">Prometheus</div><div class="v" id="monReady">—</div></div>
     <div class="stat"><div class="k">抓取目标</div><div class="v" id="monTargets">—</div></div>
