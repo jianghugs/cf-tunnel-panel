@@ -150,7 +150,10 @@ if [ "$DO_BUILD" -eq 1 ]; then
   # 滚动升级会把 leader 换到另一色，端口可能是 8090 也可能是 8095 → 两个都探，取有响应的那个
   LIVE=""; RESP=""
   for cand in "$PANEL_PORT" 8090 8095; do
-    if out="$(curl -fsS --max-time 4 "http://127.0.0.1:$cand/healthz" 2>/dev/null)" && [ -n "$out" ]; then
+    out="$(curl -fsS --max-time 4 "http://127.0.0.1:$cand/healthz" 2>/dev/null)" || continue
+    [ -n "$out" ] || continue
+    # HA 常驻下 standby 也回 200，只认 mode==leader 的那个端口
+    if printf '%s' "$out" | grep -q '"mode":"leader"'; then
       LIVE="$cand"; RESP="$out"; break
     fi
   done
@@ -163,7 +166,7 @@ ver, want = d.get("version"), os.environ["VERSION"]
 if ver != want:
     sys.exit("版本号不符：期望 %s，实际 %s" % (want, ver))
 if d.get("mode") != "leader":
-    sys.exit("新实例没有接管（mode=%s）" % d.get("mode"))
+    sys.exit("没有实例处于 leader（mode=%s）" % d.get("mode"))
 if d.get("drift") is not False:
     sys.exit("drift 为 true：镜像内代码与运行代码不一致")
 ' || die "部署校验失败（见上一行原因）"
