@@ -105,11 +105,13 @@ function buildRouteHandlers(r) {
     if (process.env.CADDY_RATELIMIT === '1') {
       handle.push({
         handler: 'rate_limit',
-        zones: [{
-          key: '{remote_host}',
-          events: Math.max(1, Math.round(Number(rl.rps))),
-          window: '1s',
-        }],
+        rate_limits: {
+          rule: {
+            key: '{remote_host}',
+            max_events: Math.max(1, Math.round(Number(rl.rps))),
+            window: '1s',
+          },
+        },
       });
     } else if (!global.__rlRuleWarned) {
       global.__rlRuleWarned = true;
@@ -257,11 +259,13 @@ function buildCaddyConfig() {
       routes.push({
         handle: [{
           handler: 'rate_limit',
-          zones: [{
-            key: '{remote_host}',
-            events: Math.max(1, Math.round(Number(rl.rps))),
-            window: '1s',
-          }],
+          rate_limits: {
+            global: {
+              key: '{remote_host}',
+              max_events: Math.max(1, Math.round(Number(rl.rps))),
+              window: '1s',
+            },
+          },
         }],
         terminal: false,
       });

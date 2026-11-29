@@ -46,12 +46,12 @@ services:
       # 想用面板 HTTPS：先生成证书到 ./data/tls/panel.crt|panel.key，再打开下面两行
       # PANEL_TLS_CERT: /data/tls/panel.crt
       # PANEL_TLS_KEY: /data/tls/panel.key
-      # 限流：换成带 caddy-ratelimit 的 Caddy 镜像后设为 "1"（见 docs/RATELIMIT.md）
-      # CADDY_RATELIMIT: "1"
+      # 限流：生产 Caddy 已换成 caddy:2.11.9-ratelimit（xcaddy 编入 mholt/caddy-ratelimit）。
+      CADDY_RATELIMIT: "1"
 
   caddy:
     # 锁版本：面板生成的 JSON 依赖 2.11 的字段名（例如 load_balancing.selection_policy）
-    image: caddy:2.11.9-alpine
+    image: caddy:2.11.9-ratelimit
     container_name: cf-tunnel-caddy
     network_mode: host
     restart: unless-stopped
