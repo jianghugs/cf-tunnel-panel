@@ -1,5 +1,7 @@
 # 限流（rate limit）：为什么默认没有，怎么开
 
+> **本部署状态（2026-11-29）**：生产 Caddy 已切换为自定义镜像 `caddy:2.11.9-ratelimit`（基于官方 `caddy:2.11.9-alpine` + `mholt/caddy-ratelimit` 构建，约 161 MB），panel 服务已设 `CADDY_RATELIMIT=1`。规则级与全局限流现在可以直接在面板启用；下文构建流程保留给其它机器。
+
 ## 为什么默认下不了
 
 限流在 Caddy 里**不是核心模块**。官方镜像 `caddy:2-alpine` 只编了标准模块（`reverse_proxy`／`rewrite`／
@@ -30,7 +32,7 @@ docker build -f Dockerfile.caddy-ratelimit -t caddy-ratelimit:local .
 验证模块真的进去了：
 
 ```bash
-docker run --rm caddy-ratelimit:local caddy list-modules | grep rate_limit
+docker run --rm --entrypoint caddy caddy-ratelimit:local list-modules | grep rate_limit
 # http.handlers.rate_limit
 ```
 
@@ -47,11 +49,11 @@ CADDY_RATELIMIT: "1"
 docker compose up -d
 ```
 
-然后面板「设置 → 安全」里勾上限流、填每秒请求数和突发，保存。面板会下发：
+然后面板「设置 → 安全」里勾上限流、填每秒请求数（「突发」字段 caddy-ratelimit 插件不支持，面板先存着不用），保存。面板会下发：
 
 ```json
 { "handler": "rate_limit",
-  "zones": [ { "key": "{remote_host}", "events": 20, "window": "1s" } ] }
+  "rate_limits": { "rl": { "key": "{remote_host}", "max_events": 20, "window": "1s" } } }
 ```
 
 ## 它会怎么影响你
