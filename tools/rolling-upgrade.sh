@@ -12,6 +12,7 @@
 #   tools/rolling-upgrade.sh                  # 干跑：只做 preflight 并打印计划
 #   tools/rolling-upgrade.sh --apply          # 真做
 #   tools/rolling-upgrade.sh --apply --prune  # 真做，成功后删掉旧的那一色容器
+#   tools/rolling-upgrade.sh --apply --keep-old  # 真做，升级后把旧实例拉起当 standby（HA 常驻）
 #   tools/rolling-upgrade.sh --bootstrap --apply  # 全新部署：没有实例在跑时创建蓝色槽位
 #
 # 前提（很重要）：
@@ -41,19 +42,21 @@ READY_TIMEOUT=${READY_TIMEOUT:-60}
 # 挂源码时 /healthz 的 drift 会是 true，因为 code 反映的是工作区而不是镜像，这是设计如此。
 MOUNT_SRC=${MOUNT_SRC:-1}
 
-APPLY=0; PRUNE=0; BOOTSTRAP=0
+APPLY=0; PRUNE=0; BOOTSTRAP=0; KEEP_OLD=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --prune) PRUNE=1 ;;
+    --keep-old) KEEP_OLD=1 ;;
     --bootstrap) BOOTSTRAP=1 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "未知参数: $a" >&2; exit 2 ;;
   esac
 done
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+[ "$PRUNE" = "1" ] && [ "$KEEP_OLD" = "1" ] && die "--prune 与 --keep-old 互斥（删旧容器和留旧容器只能选一个）"
 code() { curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$@" || true; }
 mode_of() { curl -s --max-time 3 "http://127.0.0.1:$1/healthz" | sed -n 's/.*"mode":"\([a-z]*\)".*/\1/p'; }
 port_env() { docker inspect "$1" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^PORT=//p'; }
@@ -231,6 +234,17 @@ elif [ "$CUR_NAME" = "$BASE" ]; then
 fi
 
 say ""
+if [ "$OK" = "1" ] && [ "$KEEP_OLD" = "1" ] && [ "$CUR_NAME" != "$BASE" ]; then
+  say ""
+  say "== 常驻模式：把旧实例拉起来当 standby =="
+  docker start "$CUR_NAME" >/dev/null
+  if wait_mode "$CUR" standby 40; then
+    say "$CUR_NAME 已作为 standby 重新上线（$NEXT_NAME 仍是 leader）"
+  else
+    say "警告：$CUR_NAME 重新启动后没在 40s 内进入 standby（docker logs $CUR_NAME 可排查）"
+  fi
+fi
+
 say "完成。当前实例 = $NEXT_NAME（:$NEXT，leader）；另一色 :$CUR $( [ "$(mode_of "$CUR")" = "standby" ] && echo '在热备待命' || echo '已停止' )"
 say "下次升级直接再跑一遍：tools/rolling-upgrade.sh --apply   （会自动切回 $([ "$NEXT_COLOR" = blue ] && echo 'green' || echo 'blue')）"
 [ "$OK" = "1" ] || die "验证有失败项，请检查上面输出"
