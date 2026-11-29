@@ -2,6 +2,23 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.70
+
+## v0.29.70
+
+### 发版自动化修复（HA 常驻）
+- `tools/ha-up.sh` 新增 `--upgrade <镜像>`：HA 常驻（blue+green 双实例）下逐色换镜像，先换 standby → leader 退场让新 standby 接管 → 旧 leader 槽位换新镜像当 standby，两色最终同版本、全程零中断；旧 leader 退场后若新 standby 40s 内未接管，自动 `docker start` 旧 leader 回滚。
+- `tools/release.sh` 滚动升级调用自动识别部署形态：blue+green 都在跑 → `ha-up.sh --apply --upgrade cf-tunnel-panel:<版本>`；否则走原 `rolling-upgrade.sh --apply`。修掉「发版撞 HA 槽位占用」问题。
+- 修复 `ha-up.sh start_slot` 在 `set -u` 下 `color: unbound variable`（同一行 `local` 引用刚声明的变量；原脚本从未真跑「两色都没在跑」路径，本次演练当场踩出）。
+
+### 运维清理
+- 停测试栈容器 t-adminer/t-site/t-db/t-ttyd（保留数据，可随时 docker start 恢复）。
+- 删除一次性镜像：zenika/alpine-chrome（1.46GB，截图已完）、caddy:2.11.9-builder（ratelimit 插件已构建）、node:24-bookworm-slim 与 daocloud 重复 tag。
+
+### 验证
+- 演练环境（BASE=cfp-ha、端口 8181/8182、data 副本）逐色换镜像成功：green 先换 standby → blue 退场 green 4s 接管 → blue 槽位换新镜像成 standby，healthz 全程 200。
+- 本次发版即用 release.sh 走 HA 逐色换镜像的真实闭环验证。
+
 ## v0.29.69
 
 ## v0.29.69
