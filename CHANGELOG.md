@@ -2,6 +2,21 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.71
+
+# v0.29.71
+
+## 修复
+
+- **HA 接管路径不刷新上游健康探测（真 bug）**：`src/server.js` 的 60s 上游探测 tick 原来只挂在 `server.listen` 回调的 `if (lease.isLeader())` 分支。HA 常驻下，由 standby 接管成 leader 的实例（`onPromote → startLeaderWork`）不经过该分支，接管后只跑一次探测就永久定格——本次正是 t-* 短暂停止后恢复，但面板一直显示 connection refused（at 定格）。修复：把 tick 移进 `startLeaderWork()` 内部，`leaderMode` 防重入保证只挂一次；standby 接管与启动即 leader 两条路径都会挂上。
+- **i18n 补 1 条**：设置页「其他节点」格式提示里的 `id 名称 url` 补英文 `id name url`（自检未收录中文 1 → 0）。
+
+## 验证
+
+- 双实例演练：A(8181) leader + B(8182) standby → 停 A → B 4s 接管 leader；B 的 upstreamHealth `at` 60s 后自动前移（1795930129677 → 1795930189679），证明接管路径已挂 tick。
+- DOM 236/236（对新代码）；i18n 自检通过（未收录 0）；OpenAPI 98 路径/105 操作覆盖通过。
+- 发版后 API 对生产 leader 预期 367/367（修复前 366/367，唯一 FAIL「上游健康全部在线」即本 bug）。
+
 ## v0.29.70
 
 ## v0.29.70
