@@ -577,6 +577,10 @@ function startLeaderWork() {
   }
   startAll();
   refreshUpstreamHealth().catch(() => {});
+  // 上游健康探测：每 60s 刷一次。挂在这里而不是 listen 回调，
+  // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
+  // leaderMode 防重入，tick 只挂一次。
+  setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
 }
 leaderMode = lease.init(require('path').join(DATA_DIR, '.leader.json'), {
   onPromote: () => { try { startLeaderWork(); } catch (e) { log('接管失败：' + e.message, 'panel'); } },
@@ -747,7 +751,6 @@ server.listen(PORT, '0.0.0.0', async () => {
     // 统一走 startLeaderWork（内含「空白状态不推 Caddy」的保护）
     leaderMode = false;
     startLeaderWork();
-    setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
     shareJanitor();
     // 每 5 分钟自检一次（首轮延迟 45 秒，避开启动时的抖动）
     setTimeout(() => {

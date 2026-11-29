@@ -1286,6 +1286,7 @@ const EN_V0420 = {
   '其他节点（多机器 federation）': 'Other nodes (multi-machine federation)',
   '把别的机器上的面板收进来，监控页会聚合成一张节点表（只读观测，不共享数据）': 'Pull in panels from other machines; the Monitor page aggregates them into one table (read-only, no data sharing)',
   '每行一个节点，格式：': 'One node per line, format:',
+  'id 名称 url': 'id name url',
   '（空格分隔）。例如：': '(space-separated). Example:',
 };
 Object.assign(EN, EN_V0420);
