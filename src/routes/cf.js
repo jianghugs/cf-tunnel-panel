@@ -25,6 +25,9 @@ const {
   http,
   authOf,
 } = require('./_deps');
+const { getCertExpiry } = require('../core/tlsprobe');
+
+let _tlsCache = { at: 0, m: {} };
 
 async function handle(p, req, res, url) {
   const cfIngress = p.match(/^\/api\/cf\/tunnels\/([0-9a-fA-F-]{36})\/ingress$/);
@@ -424,7 +427,29 @@ async function handle(p, req, res, url) {
           expiresOn: pk.expires_on || null,
           daysLeft: Number.isFinite(exp) ? Math.ceil((exp - now) / 86400000) : null,
         };
-      }).sort((a, b) => (a.daysLeft == null ? 1 : b.daysLeft == null ? -1 : a.daysLeft - b.daysLeft));
+      });
+      // Cloudflare 对 Universal SSL 不返回 expires_on：对 daysLeft 未知的证书做 TLS 握手实测（进程内缓存 6h）
+      for (const c of certs) {
+        if (c.daysLeft != null) continue;
+        const rawHosts = c.hosts || [];
+        const hosts = [];
+        for (const h of rawHosts) {
+          if (h.startsWith('*.')) { hosts.push('www.' + h.slice(2)); hosts.push(h.slice(2)); }
+          else { hosts.push(h); }
+          if (hosts.length >= 3) break;
+        }
+        if (!hosts.length) { c.tls = { ok: false, error: 'no host' }; continue; }
+        if (Date.now() - _tlsCache.at > 6 * 3600e3) _tlsCache = { at: Date.now(), m: {} };
+        const missing = hosts.filter((h) => !_tlsCache.m[h]);
+        if (missing.length) await Promise.all(missing.map((h) => getCertExpiry(h).then((r) => { _tlsCache.m[h] = r; })));
+        const t = hosts.map((h) => _tlsCache.m[h]).find((x) => x && x.ok) || _tlsCache.m[hosts[0]];
+        if (t && t.ok && t.daysLeft != null) {
+          c.daysLeft = t.daysLeft;
+          c.expiresOn = c.expiresOn || t.validTo;
+        }
+        c.tls = t;
+      }
+      certs.sort((a, b) => (a.daysLeft == null ? 1 : b.daysLeft == null ? -1 : a.daysLeft - b.daysLeft));
       return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });

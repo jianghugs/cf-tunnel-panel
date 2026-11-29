@@ -313,14 +313,18 @@ async function load() {
   }
 
   function certTag(c) {
+    const tlsTitle = (c.tls && c.tls.ok && c.tls.validTo) ? `TLS 握手实测，证书有效至 ${new Date(c.tls.validTo).toLocaleString()}` : '';
     if (c.status && c.status !== 'active') {
       return `<span class="tag warn" title="状态：${esc(c.status)}">${esc(c.status)}</span>`;
     }
-    if (c.daysLeft == null) return '<span class="tag muted" title="Universal SSL 由 Cloudflare 自动续期，不暴露到期日">自动续期</span>';
-    if (c.daysLeft < 0) return `<span class="tag err">已过期 ${Math.abs(c.daysLeft)} 天</span>`;
-    if (c.daysLeft <= 14) return `<span class="tag err">${c.daysLeft} 天</span>`;
-    if (c.daysLeft <= 30) return `<span class="tag warn">${c.daysLeft} 天</span>`;
-    return `<span class="tag ok">${c.daysLeft} 天</span>`;
+    if (c.daysLeft == null) {
+      if (c.tls && !c.tls.ok) return `<span class="tag muted" title="TLS 探测失败：${esc(c.tls.error || '未知错误')}">自动续期</span>`;
+      return '<span class="tag muted" title="Universal SSL 由 Cloudflare 自动续期，不暴露到期日">自动续期</span>';
+    }
+    if (c.daysLeft < 0) return `<span class="tag err"${tlsTitle ? ` title="${tlsTitle}"` : ''}>已过期 ${Math.abs(c.daysLeft)} 天</span>`;
+    if (c.daysLeft <= 14) return `<span class="tag err"${tlsTitle ? ` title="${tlsTitle}"` : ''}>${c.daysLeft} 天</span>`;
+    if (c.daysLeft <= 30) return `<span class="tag warn"${tlsTitle ? ` title="${tlsTitle}"` : ''}>${c.daysLeft} 天</span>`;
+    return `<span class="tag ok"${tlsTitle ? ` title="${tlsTitle}"` : ''}>${c.daysLeft} 天</span>`;
   }
 
   async function loadCerts() {
