@@ -139,7 +139,12 @@ if [ "$DO_BUILD" -eq 1 ]; then
   docker tag cf-tunnel-panel:local "cf-tunnel-panel:$VERSION"
   IMG_HASH="$(docker run --rm --entrypoint cat cf-tunnel-panel:local /app/.code-hash)"
   echo "镜像内 code-hash：$IMG_HASH"
-  PANEL_HOST="$PANEL_HOST" MOUNT_SRC=0 bash tools/rolling-upgrade.sh --apply
+  if docker inspect -f '{{.State.Running}}' cf-tunnel-panel-blue 2>/dev/null | grep -q true && docker inspect -f '{{.State.Running}}' cf-tunnel-panel-green 2>/dev/null | grep -q true; then
+    echo "检测到 HA 常驻（blue+green 都在跑）→ 逐色换镜像"
+    PANEL_HOST="$PANEL_HOST" MOUNT_SRC=0 bash tools/ha-up.sh --apply --upgrade "cf-tunnel-panel:$VERSION"
+  else
+    PANEL_HOST="$PANEL_HOST" MOUNT_SRC=0 bash tools/rolling-upgrade.sh --apply
+  fi
   echo
   echo "--- /healthz ---"
   # 滚动升级会把 leader 换到另一色，端口可能是 8090 也可能是 8095 → 两个都探，取有响应的那个
