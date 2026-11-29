@@ -83,6 +83,24 @@ function readChallenge(token) {
   } catch { return null; }
 }
 
+function knownIps() {
+  const set = new Set();
+  try {
+    for (const s of session.list()) {
+      if (s && s.ip) set.add(s.ip);
+      if (s && s.prevIp) set.add(s.prevIp);
+    }
+  } catch (e) { /* 会话表读不到时不阻断登录 */ }
+  return set;
+}
+
+function maybeNotifyNewIp(known, ip, user, role) {
+  if (!ip || !known || known.has(ip)) return;
+  const ev = state.notify && state.notify.events;
+  if (ev && ev.loginNewIp === false) return;
+  notify('loginNewIp', '新设备登录面板', `账号：${user}（${role}）\nIP：${ip}\n时间：${new Date().toLocaleString('zh-CN')}\n\n如果不是你本人登录，去「设置 → 登录会话」把它踢掉。`).catch(() => {});
+}
+
 function login({ user, pass, ip = '', ua = '', remember = false }) {
   const admin = state.panel || {};
   const oper = state.operator || {};
@@ -97,7 +115,10 @@ function login({ user, pass, ip = '', ua = '', remember = false }) {
   if (state.totp && state.totp.enabled && state.totp.secret) {
     return { needTotp: true, role, user: u, challenge: issueChallenge(u, role) };
   }
-  return session.create({ user: u, role, ip, ua, remember: !!remember });
+  const known = knownIps();
+  const s = session.create({ user: u, role, ip, ua, remember: !!remember });
+  maybeNotifyNewIp(known, ip, u, role);
+  return s;
 }
 
 /**
@@ -120,7 +141,9 @@ function completeTotp({ challenge, code, ip = '', ua = '', remember = false }) {
     if (i >= 0) { arr.splice(i, 1); conf.recovery = arr; passed = true; usedRecovery = true; }
   }
   if (!passed) return { ok: false, error: '验证码不对（注意手机时间要和服务器一致）' };
+  const known = knownIps();
   const s = session.create({ user: ch.u, role: ch.r, ip, ua, remember: !!remember });
+  maybeNotifyNewIp(known, ip, ch.u, ch.r);
   return { ok: true, session: s, usedRecovery };
 }
 

@@ -137,6 +137,7 @@ async function handle(p, req, res, url) {
               errorSpike: n.events.errorSpike !== false,
               loginFail: n.events.loginFail !== false,
               authScan: n.events.authScan !== false,
+              loginNewIp: n.events.loginNewIp !== false,
             }
             : (prevN.events || { tunnelUp: true, tunnelDown: true, urlChange: true, caddyFail: true, sessionIp: true }),
           cooldownSec: Math.max(0, Math.min(86400, Number(cool) || 0)),

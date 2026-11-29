@@ -283,6 +283,7 @@ function fill() {
   $('#evUrl').checked = !!(n.events && n.events.urlChange);
   $('#evCaddy').checked = !!(n.events && n.events.caddyFail);
   if ($('#evSessionIp')) $('#evSessionIp').checked = !!(n.events && n.events.sessionIp);
+  if ($('#evLoginNew')) $('#evLoginNew').checked = !!(n.events && n.events.loginNewIp);
 
   if ($('#evTunnelUp')) $('#evTunnelUp').checked = !(n.events && n.events.tunnelUp === false);
   if ($('#evErrorSpike')) $('#evErrorSpike').checked = !!(n.events && n.events.errorSpike);
@@ -313,6 +314,7 @@ async function save() {
     notify: {
       channels: collectChannels(),
       events: { tunnelDown: $('#evDown').checked, urlChange: $('#evUrl').checked, caddyFail: $('#evCaddy').checked, sessionIp: $('#evSessionIp') ? $('#evSessionIp').checked : true,
+        loginNewIp: $('#evLoginNew') ? $('#evLoginNew').checked : true,
         tunnelUp: $('#evTunnelUp') ? $('#evTunnelUp').checked : true,
         errorSpike: $('#evErrorSpike') ? $('#evErrorSpike').checked : true,
         authScan: $('#evAuthScan') ? $('#evAuthScan').checked : true,

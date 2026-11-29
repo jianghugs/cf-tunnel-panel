@@ -1274,6 +1274,8 @@ const EN_V0400 = {
   '自动续期': 'Auto-renew',
 };
 Object.assign(EN, EN_V0400);
+const EN_V0410 = { '新设备登录': 'New device sign-in', '新设备登录面板': 'New device signed in to panel' };
+Object.assign(EN, EN_V0410);
 
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };
