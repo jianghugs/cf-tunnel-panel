@@ -19,6 +19,8 @@ let lastCheckAt = 0;
 function defaultState() {
   return {
     version: 2,
+    // API 令牌（脚本/CI 用）：只存 sha256，明文只在创建那一刻返回一次
+    tokens: [],
     settings: {
       caddyListen: process.env.CADDY_LISTEN || ':8080',
       notFoundBody:

@@ -608,6 +608,23 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('异地备份: 没配主机时测试被拒', noTest.status === 400, String(noTest.status));
 }
 
+// ---- v0.29.80：API 令牌 ----
+{
+  const list0 = await j('/api/tokens');
+  ok('API 令牌: 能列出（含可选权限点）', list0.status === 200 && list0.d.ok === true && Array.isArray(list0.d.items) && (list0.d.points || []).length >= 10);
+  const made = await j('/api/tokens', { method: 'POST', body: { name: 'e2e-token', perms: ['logs'], days: 1 } });
+  ok('API 令牌: 能创建并返回一次明文', made.status === 200 && /^cfp_[0-9a-f]{10,}$/.test(made.d.token || ''), made.d.error || '');
+  const raw = made.d.token;
+  const viaToken = await rawFetch(B + '/api/state', { headers: { Authorization: 'Bearer ' + raw, 'x-cfp-test': '1' } });
+  const vd = await viaToken.json().catch(() => ({}));
+  ok('API 令牌: Bearer 能读状态', viaToken.status === 200 && vd.role === 'custom' && (vd.perms || []).includes('logs'), 'status=' + viaToken.status);
+  const write = await rawFetch(B + '/api/routes', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + raw, 'x-cfp-test': '1' }, body: JSON.stringify({ routes: [] }) });
+  ok('API 令牌: 没勾的权限点写不进', write.status === 403, 'status=' + write.status);
+  const del = await j('/api/tokens/delete', { method: 'POST', body: { id: made.d.item.id } });
+  const after = await rawFetch(B + '/api/state', { headers: { Authorization: 'Bearer ' + raw } });
+  ok('API 令牌: 吊销后立即失效', del.status === 200 && after.status === 401, 'del=' + del.status + ' after=' + after.status);
+}
+
 // ---- v0.29.80：计划任务面板 ----
 {
   const r = await j('/api/ops/cron');

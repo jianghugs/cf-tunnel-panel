@@ -119,6 +119,7 @@ const _routesTunnels = require('./routes/tunnels');
 const _routesDiag = require('./routes/diag');
 const _routesVersions = require('./routes/versions');
 const _routesOnboard = require('./routes/onboard');
+const _routesTokens = require('./routes/tokens');
 const _onboard = require('./core/onboard');
 
 async function handler(req, res) {
@@ -518,6 +519,9 @@ async function handler(req, res) {
     await _routesUsers.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesOnboard.handle(p, req, res, url);
+    if (res.writableEnded || res.headersSent) return;
+
+    await _routesTokens.handle(p, req, res);
     if (res.writableEnded || res.headersSent) return;
     await _routesSettings.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;

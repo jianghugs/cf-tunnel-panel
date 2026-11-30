@@ -14,6 +14,7 @@ const secret = require('./secret');
 const crypto = require('crypto');
 const audit = require('./audit');
 const { notify } = require('./notify');
+const tokens = require('./tokens');
 const _state = require('./state');
 const state = _state.stateProxy;
 const users = require('./users');
@@ -48,6 +49,19 @@ function authOk(req) {
 function checkAuth(req) {
   const { user, pass } = state.panel || {};
   if (!user) return { ok: true, tried: false, readonly: false, who: '(未设口令)', via: 'none' };
+  // ③ API 令牌（Authorization: Bearer cfp_…）：给脚本/CI 用，不产生会话、不占登录节流
+  const authz = String(req.headers.authorization || '');
+  if (/^bearer\s+cfp_/i.test(authz)) {
+    const raw = authz.replace(/^bearer\s+/i, '').trim();
+    const tk = tokens.verify(raw);
+    if (!tk) return { ok: false, tried: true, readonly: false, who: '(令牌无效或已吊销)', via: 'token' };
+    tokens.touch(tk.id);
+    return {
+      ok: true, tried: true, readonly: false,
+      role: tk.role || 'custom', perms: tk.perms || [],
+      who: 'token:' + tk.name, via: 'token', sid: null, session: null,
+    };
+  }
   const sess = session.fromReq(req);
   if (sess) {
     session.touch(sess.rawId || sess.id);

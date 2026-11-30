@@ -413,6 +413,7 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
   {
     const { doc, errors } = await open('/settings');
     chk('设置: 有首次配置向导入口', !!doc.querySelector('#btnOnboardOpen') && !!doc.querySelector('#obState'));
+chk('设置: 有 API 令牌卡', !!doc.querySelector('#tokenBody') && !!doc.querySelector('#btnTokenNew'));
 chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.querySelector('#btnRbTest') && !!doc.querySelector('#rbEnabled'));
   chk('设置: 有用户与权限表单', !!doc.querySelector('#newUserName') && !!doc.querySelector('#btnAddUser') && !!doc.querySelector('#userTable'), '');
     chk('设置: 有通知发送记录表', !!doc.querySelector('#notifyHist'), '');

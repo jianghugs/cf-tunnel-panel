@@ -181,6 +181,10 @@
       "系统与鉴权"
     ],
     [
+      "/api/tokens",
+      "系统与鉴权"
+    ],
+    [
       "/api/ops",
       "监控体检"
     ],
@@ -301,6 +305,10 @@
     "POST /api/onboard/complete": "标记首次配置完成（要求已配好 Cloudflare；仅内置管理员）",
     "POST /api/onboard/skip": "先跳过首次配置（写审计，之后可在设置页重开；仅内置管理员）",
     "POST /api/onboard/reset": "重新打开首次配置向导（仅内置管理员）",
+    "/api/tokens": "列出 API 令牌（只回前后几位，不回明文）与可选权限点",
+    "POST /api/tokens": "创建 API 令牌，明文只在这次响应里返回一次",
+    "POST /api/tokens/delete": "吊销一个 API 令牌（立即生效）",
+    "POST /api/tokens/update": "启用或停用一个 API 令牌",
     "/api/ops/cron": "宿主机 crontab 与各计划任务最近一次写入时间、日志尾巴（读 tools/cron-status.sh 的快照）",
     "POST /api/ops/cron/run": "手动排一次计划任务（只支持 git-snapshot / prune-logs，由宿主机 ops-agent 一分钟内执行）",
     "/api/ha/slots": "HA 两色槽位快照：blue :8090 与 green :8095 各自的 /healthz、版本、模式、隧道数"

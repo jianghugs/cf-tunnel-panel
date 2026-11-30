@@ -1404,5 +1404,34 @@ const EN_V0470 = {
 };
 Object.assign(EN, EN_V0470);
 
+// ---- v0.29.80：API 令牌 ----
+const EN_V0480 = {
+  'API 令牌': 'API tokens',
+  '给脚本、CI、外部监控用的长期凭据（Authorization: Bearer）。不产生登录会话，吊销立即生效': 'Long-lived credentials for scripts, CI and external monitoring (Authorization: Bearer). No login session; revocation is immediate',
+  '名称': 'Name',
+  '例如：备份脚本 / 巡检机器人': 'e.g. backup script / watchdog bot',
+  '只给你自己辨认用': 'Only for your own reference',
+  '有效期（天）': 'Valid for (days)',
+  '0 = 不过期': '0 = never expires',
+  '0 表示长期有效；建议按用途设一个，到期自动失效': '0 means no expiry; better to set one per purpose so it dies on its own',
+  '这个令牌能做什么': 'What this token may do',
+  '只读接口（GET）所有令牌都能调；写接口按这里勾的权限点放行': 'All tokens may call read-only (GET) endpoints; writes follow the points ticked here',
+  '生成令牌': 'Create token',
+  '令牌': 'Token',
+  '权限点': 'Permissions',
+  '最近使用': 'Last used',
+  '吊销': 'Revoke',
+  '停用': 'Disable',
+  '启用': 'Enable',
+  '启用中': 'active',
+  '已停用': 'disabled',
+  '从未使用': 'never used',
+  '还没有令牌。上面填个名字、勾几个权限点就能生成。': 'No tokens yet. Fill in a name, tick a few permissions, then create one.',
+  '读不到令牌：': 'Cannot read tokens: ',
+  '吊销这个令牌？正在用它跑的脚本会立刻 401。': 'Revoke this token? Scripts using it will get 401 immediately.',
+  '用法：': 'Usage: ',
+};
+Object.assign(EN, EN_V0480);
+
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

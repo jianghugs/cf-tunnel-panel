@@ -1179,3 +1179,77 @@ document.addEventListener('DOMContentLoaded', () => {
     finally { run.disabled = false; loadRemoteBackup().catch(() => {}); }
   });
 });
+
+// ---- API 令牌 ----
+let TOK = [];
+function escHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+async function loadTokens() {
+  const box = $('#tokenBody');
+  if (!box) return;
+  try {
+    const d = await api('/api/tokens');
+    TOK = d.items || [];
+    const grid = $('#tokenPerms');
+    if (grid && !grid.childElementCount) {
+      grid.innerHTML = (d.points || []).map((p) => '<label class="permopt"><input class="chk" type="checkbox" value="' + escHtml(p.key) + '" /> ' + escHtml(p.label) + '</label>').join('');
+    }
+    if (!TOK.length) {
+      box.innerHTML = '<tr><td colspan="5"><div class="empty">还没有令牌。上面填个名字、勾几个权限点就能生成。</div></td></tr>';
+      return;
+    }
+    box.innerHTML = TOK.map((t) => '<tr>' +
+      '<td><div>' + escHtml(t.name) + '</div><div class="sub">' + (t.enabled ? '启用中' : '已停用') + (t.expiresAt ? ' · ' + new Date(t.expiresAt).toLocaleDateString('zh-CN') + ' 到期' : '') + '</div></td>' +
+      '<td class="mono">' + escHtml(t.hint) + '</td>' +
+      '<td>' + ((t.perms || []).map((k) => '<span class="permchip">' + escHtml(k) + '</span>').join('') || '<span class="sub">只读</span>') + '</td>' +
+      '<td>' + (t.lastUsedAt ? escHtml(new Date(t.lastUsedAt).toLocaleString('zh-CN', { hour12: false })) + '<div class="sub">' + (t.useCount || 0) + ' 次</div>' : '<span class="sub">从未使用</span>') + '</td>' +
+      '<td class="nowrap"><button class="sm ghost" data-tok="toggle" data-id="' + escHtml(t.id) + '">' + (t.enabled ? '停用' : '启用') + '</button> ' +
+      '<button class="sm danger" data-tok="del" data-id="' + escHtml(t.id) + '">吊销</button></td>' +
+      '</tr>').join('');
+  } catch (e) {
+    box.innerHTML = '<tr><td colspan="5"><div class="empty">读不到令牌：' + escHtml(e.message) + '</div></td></tr>';
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const body = $('#tokenBody');
+  if (!body) return;
+  loadTokens().catch(() => {});
+  const btn = $('#btnTokenNew');
+  if (btn) {
+    btn.addEventListener('click', async () => {
+      const perms = [...document.querySelectorAll('#tokenPerms input:checked')].map((x) => x.value);
+      const msg = $('#tokenMsg');
+      if (msg) msg.textContent = '';
+      try {
+        const r = await api('/api/tokens', { method: 'POST', body: { name: $('#tokenName').value, days: Number($('#tokenDays').value) || 0, perms } });
+        const pre = $('#tokenNew');
+        if (pre) {
+          pre.classList.remove('hidden');
+          pre.textContent = '令牌已生成（只显示这一次，复制走之后不再显示）：\n' + r.token;
+        }
+        $('#tokenName').value = '';
+        loadTokens().catch(() => {});
+      } catch (e) {
+        if (msg) msg.textContent = e.message;
+      }
+    });
+  }
+  body.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-tok]');
+    if (!b) return;
+    const id = b.dataset.id;
+    try {
+      if (b.dataset.tok === 'del') {
+        if (!confirm('吊销这个令牌？正在用它跑的脚本会立刻 401。')) return;
+        await api('/api/tokens/delete', { method: 'POST', body: { id } });
+      } else {
+        const cur = TOK.find((t) => t.id === id);
+        await api('/api/tokens/update', { method: 'POST', body: { id, enabled: !(cur && cur.enabled) } });
+      }
+      loadTokens().catch(() => {});
+    } catch (e) {
+      alert(e.message);
+    }
+  });
+});
