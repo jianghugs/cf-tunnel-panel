@@ -1309,4 +1309,44 @@ const EN_V0430 = {
 };
 Object.assign(EN, EN_V0430);
 
+// v0.29.74 首次配置向导（/setup）
+const EN_V0440 = {
+  '首次配置': 'First-time setup',
+  '面板还没连上 Cloudflare。按下面四步走完，公网就能访问了；没配完之前，「隧道出口 / 代理规则 / 工具箱 / 设置」会一直把你送回这里。': 'The panel is not connected to Cloudflare yet. Finish the four steps below and your services become reachable from the internet; until then Tunnels / Proxy rules / Toolbox / Settings keep sending you back here.',
+  '先看看总览': 'Go to overview',
+  '进度': 'Progress',
+  '填 Cloudflare 凭证': 'Enter your Cloudflare credentials',
+  '建隧道、写 DNS 都要它，三分钟能拿完': 'Needed for tunnels and DNS records - about three minutes of work',
+  '怎么申请 API Token（点开看步骤）': 'How to create an API Token (click to expand)',
+  'Cloudflare 后台 → 右上头像 →': 'Cloudflare dashboard, avatar in the top right, then',
+  '权限加三条：': 'Add three permissions:',
+  'Account Resources 选你的账号，Zone Resources 选要用的域名；创建后 token': 'Set Account Resources to your account and Zone Resources to the domain you use. After creating, the token',
+  '只显示一次': 'is shown only once',
+  '，当场复制。': ', so copy it right away.',
+  'Account ID 在后台首页右侧栏（或域名 Overview 页右下角）；Zone ID 在目标域名 Overview 页右下角。': 'The Account ID is in the right sidebar of the dashboard home (or at the bottom right of a domain Overview page); the Zone ID is at the bottom right of the target domain Overview page.',
+  'Zone ID（域名 ID）': 'Zone ID (domain ID)',
+  '填了才能自动建 CNAME；不填就得自己在后台建': 'Needed to create the CNAME automatically; leave it empty and you must add the record yourself',
+  '保存并验证': 'Save and verify',
+  '建隧道出口': 'Create a tunnel exit',
+  '一键把 Cloudflare 隧道、公共主机名、DNS 记录和本机出口都建好': 'Create the Cloudflare tunnel, public hostname, DNS record and local exit in one go',
+  '要写在 Cloudflare 里的完整域名，不带 http://': 'The full hostname to use in Cloudflare, without http://',
+  '上游（本机服务）': 'Upstream (local service)',
+  '面板默认走 Caddy 的 8080': 'The panel goes through Caddy on 8080 by default',
+  '开始建': 'Create now',
+  '先看会做什么': 'Preview the plan',
+  '建面板入口规则': 'Add the panel entry rule',
+  'Caddy 按「域名 + 路径」把请求转给上游；面板自己要一条': 'Caddy forwards requests by host and path; the panel needs a rule of its own',
+  '面板自己的端口（本机 8090/8095 哪一色在跑就用哪个）': "The panel's own port (use whichever of 8090 and 8095 is running)",
+  '建这条规则': 'Add this rule',
+  '公网自测，然后收工': 'Public self-test, then you are done',
+  '六段链路逐段给结论：规则 → 出口 → Caddy → 上游 → 公网 → 拦截': 'Six links checked one by one: rule, exit, Caddy, upstream, public, blocks',
+  '跑一次自测': 'Run the self-test',
+  '完成配置': 'Finish setup',
+  '先跳过': 'Skip for now',
+  'Cloudflare 那边还没准备好、或者你在别处先配着，可以先跳过把这页关掉': 'If Cloudflare is not ready yet, or you are configuring it somewhere else, you can skip and close this page',
+  '我知道还没配完，先跳过': 'I know it is not finished - skip for now',
+  '跳过会记审计；之后在「设置 → 首次配置向导」可以重新打开': 'Skipping is recorded in the audit log; you can reopen the wizard later in Settings, First-time setup',
+};
+Object.assign(EN, EN_V0440);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

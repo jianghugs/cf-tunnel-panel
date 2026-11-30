@@ -812,3 +812,22 @@ table { font-variant-numeric: tabular-nums; }
 .permopt em{grid-column:2;font-style:normal;font-size:var(--fs-2xs);color:var(--dim);line-height:1.45}
 .permopt .chk{grid-row:1 / span 2;margin-top:1px}
 @media (max-width:720px){.permgrid{grid-template-columns:1fr}}
+
+/* ---- 24 首次配置向导（/setup） ---- */
+.obsteps{display:flex;flex-direction:column;gap:6px;margin:12px 0 0}
+.obstep{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel2)}
+.obstep.done{border-color:var(--ok-line);background:var(--ok-soft)}
+.obstep-n{flex:0 0 20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--panel3);color:var(--dim);font-size:var(--fs-xs)}
+.obstep.done .obstep-n{background:var(--ok);color:#fff}
+.obstep-t{display:flex;flex-direction:column;gap:2px;min-width:0}
+.obstep-t b{font-weight:600}
+.obstep-t span{font-size:var(--fs-sm);color:var(--dim)}
+.obres{display:flex;gap:8px;align-items:flex-start;padding:6px 10px;border-left:3px solid var(--line2);background:var(--panel2);border-radius:6px;margin:6px 0}
+.obres.ok{border-left-color:var(--ok)}
+.obres.err{border-left-color:var(--err)}
+.obres-n{flex:0 0 14px;font-weight:700}
+.obres.ok .obres-n{color:var(--ok)}
+.obres.err .obres-n{color:var(--err)}
+.obres div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.obres span{font-size:var(--fs-sm);color:var(--dim);word-break:break-all}
+.row-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}

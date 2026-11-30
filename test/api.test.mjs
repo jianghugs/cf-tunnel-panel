@@ -576,6 +576,19 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('删掉后列表里没有了', !(lu2J.users || []).some((u) => u.user === 'qa-usr1'), String((lu2J.users || []).length));
 }
 
+// ---- 首次配置向导（v0.29.74）----
+{
+  const ob = await j('/api/onboard');
+  ok('首次配置向导: 能读状态 [200]', ob.status === 200 && ob.d.ok === true, String(ob.status));
+  ok('首次配置向导: 四步齐全', Array.isArray(ob.d.steps) && ob.d.steps.length === 4, (ob.d.steps || []).map((s) => s.key).join(','));
+  ok('首次配置向导: 已配置时不拦', ob.d.needed === false, JSON.stringify({ needed: ob.d.needed, configured: ob.d.configured }));
+  ok('首次配置向导: 带面板端口', typeof ob.d.panelPort === 'number' && ob.d.panelPort > 0, String(ob.d.panelPort));
+  const sk = await j('/api/onboard/skip', { method: 'POST', body: {} });
+  ok('首次配置向导: 管理员能跳过 [200]', sk.status === 200 && sk.d.ok === true, String(sk.status));
+  const rs = await j('/api/onboard/reset', { method: 'POST', body: {} });
+  ok('首次配置向导: 能重新打开', rs.status === 200 && rs.d.ok === true && rs.d.status.needed === false, String(rs.status));
+}
+
 // ---- 新查询接口 ----
 const tr = await j('/api/traffic?hours=6');
 ok('/api/traffic 结构正确', tr.d.ok && Array.isArray(tr.d.buckets) && tr.d.buckets.length === 6, String(tr.d.buckets && tr.d.buckets.length));

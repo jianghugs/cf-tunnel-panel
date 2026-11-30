@@ -1,0 +1,103 @@
+<div class="content">
+  <div class="topbar">
+    <div>
+      <h1>首次配置</h1>
+      <div class="sub">面板还没连上 Cloudflare。按下面四步走完，公网就能访问了；没配完之前，「隧道出口 / 代理规则 / 工具箱 / 设置」会一直把你送回这里。</div>
+    </div>
+    <div class="right"><a class="btn ghost" href="/">先看看总览</a></div>
+  </div>
+
+  <div class="card" id="obProgCard">
+    <div class="hd"><h2>进度</h2><div class="sub" id="obProgSub">读取中…</div></div>
+    <div class="bd"><div class="obsteps" id="obSteps"></div></div>
+  </div>
+
+  <div class="card" id="obStep1">
+    <div class="hd">
+      <h2><span class="obnum">1</span>填 Cloudflare 凭证</h2>
+      <div class="sub">建隧道、写 DNS 都要它，三分钟能拿完</div>
+    </div>
+    <div class="bd">
+      <details class="tut">
+        <summary>怎么申请 API Token（点开看步骤）</summary>
+        <ol class="tut-steps">
+          <li>Cloudflare 后台 → 右上头像 → <b>My Profile</b> → <b>API Tokens</b> → <b>Create Token</b> → 选 <b>Create Custom Token</b>。</li>
+          <li>权限加三条：<b>Account · Cloudflare Tunnel · Edit</b>、<b>Zone · DNS · Edit</b>、<b>Account · Account Settings · Read</b>。</li>
+          <li>Account Resources 选你的账号，Zone Resources 选要用的域名；创建后 token <b>只显示一次</b>，当场复制。</li>
+          <li>Account ID 在后台首页右侧栏（或域名 Overview 页右下角）；Zone ID 在目标域名 Overview 页右下角。</li>
+        </ol>
+      </details>
+      <div class="form-grid">
+        <div class="field"><label>Account ID</label><input id="obAcc" placeholder="32 位十六进制" autocomplete="off" /><span class="hint" id="obAccHint"></span></div>
+        <div class="field"><label>Zone ID（域名 ID）</label><input id="obZone" placeholder="32 位十六进制" autocomplete="off" /><span class="hint">填了才能自动建 CNAME；不填就得自己在后台建</span></div>
+        <div class="field"><label>API Token</label><input id="obToken" type="password" placeholder="粘贴 token（已保存过就留空不改）" autocomplete="off" /><span class="hint" id="obTokenHint"></span></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn primary" id="obVerify">保存并验证</button>
+        <span class="hint" id="obMsg1" role="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="obStep2">
+    <div class="hd">
+      <h2><span class="obnum">2</span>建隧道出口</h2>
+      <div class="sub">一键把 Cloudflare 隧道、公共主机名、DNS 记录和本机出口都建好</div>
+    </div>
+    <div class="bd">
+      <div class="form-grid">
+        <div class="field"><label>公网域名</label><input id="obHost" placeholder="panel.example.com" autocomplete="off" /><span class="hint">要写在 Cloudflare 里的完整域名，不带 http://</span></div>
+        <div class="field"><label>上游（本机服务）</label><input id="obService" value="http://127.0.0.1:8080" /><span class="hint">面板默认走 Caddy 的 8080</span></div>
+        <div class="field"><label>隧道名字</label><input id="obName" placeholder="panel-xxx（留空自动起一个）" autocomplete="off" /></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn primary" id="obCreate">开始建</button>
+        <button class="btn ghost" id="obDry">先看会做什么</button>
+        <span class="hint" id="obMsg2" role="status"></span>
+      </div>
+      <div id="obStep2Out" class="obres hidden"></div>
+    </div>
+  </div>
+
+  <div class="card" id="obStep3">
+    <div class="hd">
+      <h2><span class="obnum">3</span>建面板入口规则</h2>
+      <div class="sub">Caddy 按「域名 + 路径」把请求转给上游；面板自己要一条</div>
+    </div>
+    <div class="bd">
+      <div class="form-grid">
+        <div class="field"><label>域名</label><input id="obRuleHost" placeholder="panel.example.com" autocomplete="off" /></div>
+        <div class="field"><label>上游</label><input id="obRuleUp" value="http://127.0.0.1:8090" /><span class="hint">面板自己的端口（本机 8090/8095 哪一色在跑就用哪个）</span></div>
+      </div>
+      <div class="row-actions">
+        <button class="btn primary" id="obRule">建这条规则</button>
+        <span class="hint" id="obMsg3" role="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="obStep4">
+    <div class="hd">
+      <h2><span class="obnum">4</span>公网自测，然后收工</h2>
+      <div class="sub">六段链路逐段给结论：规则 → 出口 → Caddy → 上游 → 公网 → 拦截</div>
+    </div>
+    <div class="bd">
+      <div class="row-actions">
+        <button class="btn" id="obDiag">跑一次自测</button>
+        <button class="btn primary" id="obFinish">完成配置</button>
+        <span class="hint" id="obMsg4" role="status"></span>
+      </div>
+      <pre class="log collapsed" id="obDiagOut"></pre>
+    </div>
+  </div>
+
+  <div class="card" id="obSkipCard">
+    <div class="hd"><h2>先跳过</h2><div class="sub">Cloudflare 那边还没准备好、或者你在别处先配着，可以先跳过把这页关掉</div></div>
+    <div class="bd">
+      <div class="row-actions">
+        <button class="btn ghost" id="obSkip">我知道还没配完，先跳过</button>
+        <span class="hint">跳过会记审计；之后在「设置 → 首次配置向导」可以重新打开</span>
+      </div>
+    </div>
+  </div>
+</div>

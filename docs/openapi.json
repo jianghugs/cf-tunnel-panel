@@ -1476,6 +1476,94 @@
         }
       }
     },
+    "/api/onboard": {
+      "get": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "首次配置向导状态：是否已连上 Cloudflare、四步进度、是否已跳过",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/onboard/complete": {
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "标记首次配置完成（要求已配好 Cloudflare；仅内置管理员）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/onboard/reset": {
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "重新打开首次配置向导（仅内置管理员）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/onboard/skip": {
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "先跳过首次配置（写审计，之后可在设置页重开；仅内置管理员）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
     "/api/openapi": {
       "get": {
         "tags": [

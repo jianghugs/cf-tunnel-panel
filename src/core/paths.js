@@ -50,6 +50,8 @@ const PAGES = [
   { path: '/observe', file: 'observe', title: '观测', ico: '◔' },
   { path: '/monitor', file: 'monitor', title: '监控', ico: '◈' },
   { path: '/settings', file: 'settings', title: '设置', ico: '⚙' },
+  // 首次配置向导：hidden 表示不进侧栏导航，只在还没连上 Cloudflare 时把人带过来
+  { path: '/setup', file: 'setup', title: '首次配置', ico: '✦', hidden: true },
 ];
 // Caddy 把 access log 以 JSON 行写到这里；Caddy 容器里挂在 /logs，面板侧读同一份文件
 const CADDY_LOG_DIR = process.env.CADDY_LOG_DIR || '/logs';

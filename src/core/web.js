@@ -30,7 +30,7 @@ function pageShell(active, body, lang = 'zh') {
   // 备份实例的页面也要显示「另一个实例刚改过的」配置
   try { require('./state').maybeReloadState(1000); } catch {}
   const title = state.settings.panelTitle || 'Cloudflare 隧道面板';
-  const nav = PAGES.map((pg) => {
+  const nav = PAGES.filter((pg) => !pg.hidden).map((pg) => {
     const on = pg.path === active ? ' active' : '';
     return `<a class="${on ? 'active' : ''}" href="${pg.path}"><span class="ico">${pg.ico}</span><span>${i18n.t(lang, pg.title)}</span></a>`;
   }).join('');

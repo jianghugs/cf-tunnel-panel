@@ -118,6 +118,8 @@ const _routesMonitor = require('./routes/monitor');
 const _routesTunnels = require('./routes/tunnels');
 const _routesDiag = require('./routes/diag');
 const _routesVersions = require('./routes/versions');
+const _routesOnboard = require('./routes/onboard');
+const _onboard = require('./core/onboard');
 
 async function handler(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
@@ -407,6 +409,19 @@ async function handler(req, res) {
     return sendBenchBlob(req, res, url);
   }
 
+  // 首次配置向导的闸门：还没连上 Cloudflare 时，配置页一律跳 /setup。
+  // 只锁「隧道出口 / 代理规则 / 工具箱 / 设置」这几页（总览、观测、监控照旧能看），
+  // 且只对内置管理员生效——运维/只读账号本来就没有配置权，不该被绕进向导。
+  if (req.method === 'GET' && (auth.role || 'admin') === 'admin') {
+    try {
+      const ob = _onboard.status();
+      if (ob.needed && _onboard.isConfigPage(p)) {
+        res.writeHead(302, { Location: '/setup', 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+    } catch (e) { log(`首次配置闸门判断失败：${e.message}`, 'panel'); }
+  }
+
   // 新版多页面
   const page = PAGES.find((x) => x.path === p || x.path === p.replace(/\/$/, ''));
   if (page) {
@@ -500,6 +515,8 @@ async function handler(req, res) {
     await _routesOps.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesUsers.handle(p, req, res, url);
+    if (res.writableEnded || res.headersSent) return;
+    await _routesOnboard.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesSettings.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;

@@ -171,6 +171,10 @@
     [
       "/api/history",
       "观测数据"
+    ],
+    [
+      "/api/onboard",
+      "系统与鉴权"
     ]
   ],
   "summaries": {
@@ -275,6 +279,10 @@
     "/api/cf/dns/{id}/delete": "删除一条 DNS 记录",
     "/api/shares/{id}/delete": "提前作废一条一次性分享链接（Caddy 里同步摘掉）",
     "/api/caddy/log": "Caddy 自身日志（启动 / admin API / 证书 / 自动 https），与访问日志分开写",
-    "GET /api/peers/summary": "聚合本机与所有已配置节点的健康摘要（只读观测）"
+    "GET /api/peers/summary": "聚合本机与所有已配置节点的健康摘要（只读观测）",
+    "GET /api/onboard": "首次配置向导状态：是否已连上 Cloudflare、四步进度、是否已跳过",
+    "POST /api/onboard/complete": "标记首次配置完成（要求已配好 Cloudflare；仅内置管理员）",
+    "POST /api/onboard/skip": "先跳过首次配置（写审计，之后可在设置页重开；仅内置管理员）",
+    "POST /api/onboard/reset": "重新打开首次配置向导（仅内置管理员）"
   }
 }
