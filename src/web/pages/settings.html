@@ -11,8 +11,8 @@
   <nav class="subnav" aria-label="设置分区">
     <span class="sngrp">常用</span>
     <a href="#sec-site">站点</a><a href="#sec-maint">维护</a><a href="#sec-security">安全</a><a href="#sec-notify">通知</a>
-    <a href="#sec-login">登录</a><a href="#sec-sessions">会话</a><a href="#sec-viewer">只读</a><a href="#sec-totp">双因子</a>
-    <a href="#sec-operator">运维</a><a href="#sec-nhist">通知记录</a>
+    <a href="#sec-login">登录</a><a href="#sec-sessions">会话</a><a href="#sec-users">用户与权限</a><a href="#sec-totp">双因子</a>
+    <a href="#sec-nhist">通知记录</a>
     <span class="sngrp">进阶</span>
     <a href="#sec-backup">备份</a><a href="#sec-grafana">监控嵌入</a><a href="#sec-io">导入导出</a><a href="#sec-code">配置即代码</a><a href="#sec-about">关于</a>
     <a href="#sec-version">版本</a><a href="#sec-peers">其他节点</a>
@@ -143,15 +143,18 @@
     </div>
   </div>
 
-  <div id="sec-viewer" class="card">
-    <div class="hd"><h2>只读账号</h2><div class="sub">给「只想看看状态」的人：能看所有页面，改不了任何配置</div></div>
+  <div id="sec-users" class="card">
+    <div class="hd"><h2>用户与权限</h2><div class="sub">新建的用户默认只读；勾上权限点才会放开对应能力</div></div>
     <div class="bd">
       <div class="form-grid">
-        <div class="field"><label>只读用户名（留空 = 关闭）</label><input id="viewerUser" autocomplete="off" /></div>
-        <div class="field"><label>只读密码</label><input id="viewerPass" type="password" autocomplete="new-password" placeholder="留空 = 不修改" /></div>
+        <div class="field"><label>用户名</label><input id="newUserName" autocomplete="off" placeholder="字母数字与 . _ - @，1–40 位" /></div>
+        <div class="field"><label>初始密码</label><input id="newUserPass" type="password" autocomplete="new-password" placeholder="至少 6 位" /></div>
+        <div class="field"><label>角色</label><select id="newUserRole"><option value="viewer" selected>只读（默认）</option><option value="operator">运维</option><option value="admin">管理员</option><option value="custom">自定义</option></select></div>
+        <div class="field"><label>备注（可选）</label><input id="newUserNote" autocomplete="off" placeholder="比如：值班同学" /></div>
       </div>
-      <div class="row" style="margin-top:12px"><button class="sm" id="btnViewer">保存只读账号</button><span class="muted" id="viewerMsg"></span></div>
-      <div class="hint">只读账号用浏览器 Basic 登录，GET 一律放行、写操作返回 403。首次设置必须同时给密码。</div>
+      <div class="row" style="margin-top:12px"><button class="primary sm" id="btnAddUser">添加用户</button><span class="muted" id="userMsg"></span></div>
+      <div class="tbl-wrap" style="margin-top:14px"><table class="stackable" id="userTable"><thead><tr><th>用户</th><th>角色</th><th>权限</th><th>最后登录</th><th>状态</th><th>操作</th></tr></thead><tbody></tbody></table></div>
+      <div class="hint">内置管理员（就是「面板登录」那栏的账号）不在这张表里：不能删、不能降权。只读用户可以看所有页面，写操作会被后端拦成 403。改角色或勾权限不用重新登录，下一个请求就生效；改密码、停用、删号会立刻踢掉这个账号的全部会话。管理员角色等于全部权限，自定义角色按勾选的权限点放行。</div>
     </div>
   </div>
 
@@ -194,25 +197,6 @@
     </div>
   </div>
 
-  <div id="sec-operator" class="card">
-    <div class="hd"><h2>运维账号（operator）</h2><div class="sub">能改隧道和规则，但碰不到凭证类设置</div></div>
-    <div class="bd">
-      <div class="form-grid">
-        <div class="field"><label>运维用户名（留空 = 关闭）</label><input id="operUser" autocomplete="off" /></div>
-        <div class="field"><label>运维密码</label><input id="operPass" type="password" autocomplete="new-password" placeholder="留空 = 不修改" /></div>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="sm" id="btnOper">保存运维账号</button><span class="muted" id="operMsg"></span></div>
-      <div class="tbl-wrap" style="margin-top:12px"><table class="stackable"><thead><tr><th>能力</th><th>admin</th><th>operator</th><th>viewer</th></tr></thead><tbody>
-        <tr><td data-label="能力">看所有页面与状态</td><td data-label="admin">✅</td><td data-label="operator">✅</td><td data-label="viewer">✅</td></tr>
-        <tr><td data-label="能力">改隧道 / 规则 / 分享 / 维护模式</td><td data-label="admin">✅</td><td data-label="operator">✅</td><td data-label="viewer">—</td></tr>
-        <tr><td data-label="能力">公共主机名增删</td><td data-label="admin">✅</td><td data-label="operator">✅</td><td data-label="viewer">—</td></tr>
-        <tr><td data-label="能力">通知 / Cloudflare 凭证 / 面板口令</td><td data-label="admin">✅</td><td data-label="operator">—</td><td data-label="viewer">—</td></tr>
-        <tr><td data-label="能力">导入、回滚整份配置</td><td data-label="admin">✅</td><td data-label="operator">—</td><td data-label="viewer">—</td></tr>
-        <tr><td data-label="能力">踢别人的会话 / 二次验证</td><td data-label="admin">✅</td><td data-label="operator">—</td><td data-label="viewer">—</td></tr>
-      </tbody></table></div>
-      <div class="hint">角色是白名单式的：operator 只放行列出的写接口，新增接口默认对它关闭。</div>
-    </div>
-  </div>
 
   <div id="sec-nhist" class="card flush">
     <div class="hd"><h2>通知发送记录</h2><div class="sub">最近 50 条，包含被静默/冷却拦下的</div><div class="right"><button class="sm ghost" id="btnNotifyHist">刷新</button></div></div>

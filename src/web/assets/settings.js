@@ -324,7 +324,6 @@ async function save() {
     caddyListen: $('#caddyListen').value.trim(),
     notFoundBody: $('#notFoundBody').value,
     peers: parsePeersBox(),
-    maintenance: { on: $('#maintOn').checked, body: $('#maintBody').value, retryAfter: Number($('#maintRetry').value) || 300 },
     security: {
       ipDeny: $('#ipDeny').value.trim(),
       rateLimit: { enabled: $('#rlOn').checked, rps: Number($('#rlRps').value) || 20, burst: Number($('#rlBurst').value) || 40 },
@@ -363,10 +362,16 @@ async function save() {
     theme: (($('#grafTheme') || {}).value || ''),
     panels: gpanels,
   };
+  // 维护模式单独一个端点：有「维护与静默」权限就能开，不必连带拿到改凭证的权限
+  let maintErr = '';
+  try {
+    await api('/api/maintenance', { method: 'POST', body: { maintenance: { on: $('#maintOn').checked, body: $('#maintBody').value, retryAfter: Number($('#maintRetry').value) || 300 } } });
+  } catch (e) { maintErr = e.message; }
   try {
     const r = await api('/api/settings', { method: 'POST', body });
     const warn = (r && Array.isArray(r.warnings)) ? r.warnings : [];
     if (warn.length) toast('设置已保存，但有 ' + warn.length + ' 项没生效：' + warn[0], 'warn', 8000);
+    else if (maintErr) toast('设置已保存，但维护模式没存上：' + maintErr, 'warn', 8000);
     else toast('设置已保存并下发', 'ok');
     const d = await loadState();
     ST = d;
@@ -374,7 +379,9 @@ async function save() {
     if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', false);
     loadBackups();
   } catch (e) {
-    toast('保存失败：' + e.message, 'err');
+    if (maintErr) toast('保存失败：' + e.message + '（维护模式也没存上：' + maintErr + '）', 'err');
+    else if (String(e.message || '').indexOf('权限') >= 0) toast('维护模式已保存；其余设置需要「站点设置」权限', 'warn', 8000);
+    else toast('保存失败：' + e.message, 'err');
   }
 }
 
@@ -534,20 +541,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  $('#btnViewer').addEventListener('click', async () => {
-    const user = $('#viewerUser').value.trim();
-    const pass = $('#viewerPass').value;
-    try {
-      const d = await api('/api/viewer', { method: 'POST', body: { user, pass } });
-      $('#viewerPass').value = '';
-      $('#viewerMsg').textContent = d.viewer.user ? `只读账号 ${d.viewer.user} 已生效${d.relogin ? '（旧会话已全部失效）' : ''}` : '已关闭只读账号';
-      toast(d.viewer.user ? '只读账号已保存' : '只读账号已关闭', 'ok');
-      loadNotifyHist();
-    } catch (e) {
-      $('#viewerMsg').textContent = e.message;
-    }
-  });
-
   $('#btnNotifyHist').addEventListener('click', loadNotifyHist);
   $('#btnSysRefresh').addEventListener('click', loadSystem);
 
@@ -578,16 +571,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadState().then((d) => {
     ST = d; fill();
-    const v = (d.state.settings || {}).viewer || {};
     const tp = (S.settings && S.settings.totp) || {};
     const on = !!tp.enabled;
     const eOn = $('#totpOn'), eOff = $('#totpOff');
     if (eOn && eOff) { eOn.classList.toggle('hidden', !on); eOff.classList.toggle('hidden', on); }
     if ($('#totpLeft')) $('#totpLeft').textContent = on ? `剩余恢复码 ${tp.recoveryLeft || 0} 个` : '';
-    const op = (S.settings && S.settings.operator) || {};
-    if ($('#operUser')) { $('#operUser').value = op.user || ''; $('#operUser').placeholder = op.hasPass ? `当前运维账号：${op.user}` : '不填 = 不开启'; }
-    $('#viewerUser').value = v.user || '';
-    $('#viewerUser').placeholder = v.hasPass ? '当前只读账号：' + v.user : '不填 = 不开启只读账号';
+    loadUsers().catch(() => {});
   }).catch(() => {});
   loadBackups();
   loadNotifyHist();
@@ -762,20 +751,130 @@ $('#btnTotpDisable').addEventListener('click', async () => {
   } catch (e) { $('#totpDisableMsg').textContent = e.message; }
 });
 
-// ---- 运维账号 ----
-$('#btnOper').addEventListener('click', async () => {
-  const user = ($('#operUser').value || '').trim();
-  const pass = $('#operPass').value || '';
-  if (user && !pass) { $('#operMsg').textContent = '首次设置运维账号要同时给密码'; return; }
+// ---- 用户与权限（v0.29.73：多用户 + 逐用户权限点） ----
+let UD = { root: {}, users: [], points: [], roles: [] };
+let editId = '';
+
+async function loadUsers() {
+  const d = await api('/api/users');
+  if (!d || d.ok === false) throw new Error((d && d.error) || '读不到用户列表');
+  UD = d;
+  renderUsers();
+}
+
+function permLabel(key) {
+  const p = (UD.points || []).find((x) => x.key === key);
+  return p ? p.label : key;
+}
+
+function renderUsers() {
+  const tb = $('#userTable tbody');
+  if (!tb) return;
+  const pts = UD.points || [];
+  const root = UD.root || {};
+  const rows = [];
+  rows.push(`<tr><td data-label="用户"><b>${esc(root.user || 'admin')}</b> <span class="tag acc">内置管理员</span></td><td data-label="角色"><span class="tag">管理员</span></td><td data-label="权限" class="muted">全部 ${pts.length} 项</td><td data-label="最后登录" class="mono">—</td><td data-label="状态"><span class="tag ok">启用</span></td><td data-label="操作" class="muted">不可修改</td></tr>`);
+  for (const u of (UD.users || [])) {
+    const perms = (u.perms || []).map((k) => `<span class="permchip">${esc(permLabel(k))}</span>`).join('') || '<span class="muted">只看不改</span>';
+    const last = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('zh-CN', { hour12: false }) : '从未登录';
+    rows.push(`<tr class="${editId === u.id ? 'editing' : ''}"><td data-label="用户"><b>${esc(u.user)}</b>${u.note ? ` <span class="muted">${esc(u.note)}</span>` : ''}</td><td data-label="角色"><span class="tag">${esc(u.roleLabel || u.role)}</span></td><td data-label="权限">${perms}</td><td data-label="最后登录" class="mono">${esc(last)}</td><td data-label="状态">${u.enabled === false ? '<span class="tag err">已停用</span>' : '<span class="tag ok">启用</span>'}</td><td data-label="操作"><button class="sm ghost" data-uact="edit" data-id="${esc(u.id)}">改权限</button> <button class="sm ghost" data-uact="pass" data-id="${esc(u.id)}">改密码</button> <button class="sm ghost" data-uact="toggle" data-id="${esc(u.id)}">${u.enabled === false ? '启用' : '停用'}</button> <button class="sm ghost danger" data-uact="del" data-id="${esc(u.id)}">删除</button></td></tr>`);
+    if (editId === u.id) {
+      const boxes = pts.map((p) => `<label class="permopt"><input type="checkbox" class="chk" data-perm="${esc(p.key)}" ${(u.perms || []).includes(p.key) ? 'checked' : ''} /><b>${esc(p.label)}</b><em>${esc(p.hint || '')}</em></label>`).join('');
+      const opts = (UD.roles || []).map((r) => `<option value="${esc(r.key)}" ${u.role === r.key ? 'selected' : ''}>${esc(r.label)}</option>`).join('');
+      rows.push(`<tr class="editrow"><td colspan="6"><div class="editbox">
+        <div class="row"><label class="muted">角色</label><select id="editRole">${opts}</select><label class="muted">备注</label><input id="editNote" value="${esc(u.note || '')}" placeholder="比如：值班同学" /></div>
+        <div class="permgrid" id="editPerms">${boxes}</div>
+        <div class="row" style="margin-top:10px"><button class="primary sm" id="btnEditSave">保存</button><button class="sm ghost" id="btnEditCancel">取消</button><span class="muted" id="editMsg"></span></div>
+      </div></td></tr>`);
+    }
+  }
+  tb.innerHTML = rows.join('');
+}
+
+async function saveUserEdit() {
+  const u = (UD.users || []).find((x) => x.id === editId);
+  if (!u) return;
+  const role = $('#editRole').value;
+  const perms = Array.from(document.querySelectorAll('#editPerms input[data-perm]:checked')).map((x) => x.dataset.perm);
+  const note = $('#editNote').value.trim();
   try {
-    const d = await api('/api/operator', { method: 'POST', body: { user, pass } });
-    if (!d.ok) throw new Error(d.error || '保存失败');
-    $('#operPass').value = '';
-    $('#operMsg').textContent = user ? '已保存（旧会话已全部失效）' : '已关闭运维账号';
-    toast('运维账号已更新', 'ok');
-    await refresh();
-  } catch (e) { $('#operMsg').textContent = e.message; }
+    const d = await api('/api/users/update', { method: 'POST', body: { id: editId, role, perms, note } });
+    if (!d || d.ok === false) throw new Error((d && d.error) || '保存失败');
+    editId = '';
+    await loadUsers();
+    toast('权限已更新，下一个请求就生效', 'ok');
+  } catch (e) {
+    if ($('#editMsg')) $('#editMsg').textContent = e.message;
+  }
+}
+
+document.addEventListener('click', async (e) => {
+  const tg = e.target;
+  if (tg && tg.id === 'btnEditSave') return saveUserEdit();
+  if (tg && tg.id === 'btnEditCancel') { editId = ''; renderUsers(); return; }
+  const b = tg && tg.closest ? tg.closest('[data-uact]') : null;
+  if (!b) return;
+  const u = (UD.users || []).find((x) => x.id === b.dataset.id);
+  if (!u) return;
+  const act = b.dataset.uact;
+  if (act === 'edit') { editId = editId === u.id ? '' : u.id; renderUsers(); return; }
+  if (act === 'pass') {
+    const np = prompt(`给 ${u.user} 设置新密码（至少 6 位）`);
+    if (!np) return;
+    try {
+      const d = await api('/api/users/update', { method: 'POST', body: { id: u.id, pass: np } });
+      if (!d || d.ok === false) throw new Error((d && d.error) || '改密码失败');
+      toast(`已改 ${u.user} 的密码，该账号旧会话全部失效`, 'ok');
+      await loadUsers();
+    } catch (err) { toast('改密码失败：' + err.message, 'err'); }
+    return;
+  }
+  if (act === 'toggle') {
+    const on = u.enabled === false;
+    try {
+      const d = await api('/api/users/update', { method: 'POST', body: { id: u.id, enabled: on } });
+      if (!d || d.ok === false) throw new Error((d && d.error) || '操作失败');
+      toast(on ? `已启用 ${u.user}` : `已停用 ${u.user}，他的会话全部失效`, 'ok');
+      await loadUsers();
+    } catch (err) { toast('操作失败：' + err.message, 'err'); }
+    return;
+  }
+  if (act === 'del') {
+    if (!confirm(`删除用户 ${u.user}？删掉后他会立刻掉线，且不可恢复。`)) return;
+    try {
+      const d = await api('/api/users/delete', { method: 'POST', body: { id: u.id } });
+      if (!d || d.ok === false) throw new Error((d && d.error) || '删除失败');
+      if (editId === u.id) editId = '';
+      toast(`已删除 ${u.user}`, 'ok');
+      await loadUsers();
+    } catch (err) { toast('删除失败：' + err.message, 'err'); }
+  }
 });
+
+(function bindAddUser() {
+  const btn = $('#btnAddUser');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    const user = ($('#newUserName').value || '').trim();
+    const pass = $('#newUserPass').value || '';
+    const role = $('#newUserRole').value || 'viewer';
+    const note = ($('#newUserNote').value || '').trim();
+    if (!user) { $('#userMsg').textContent = '先填个用户名'; return; }
+    if (pass.length < 6) { $('#userMsg').textContent = '密码至少 6 位'; return; }
+    try {
+      const d = await api('/api/users', { method: 'POST', body: { user, pass, role, note } });
+      if (!d || d.ok === false) throw new Error((d && d.error) || '创建失败');
+      $('#newUserName').value = '';
+      $('#newUserPass').value = '';
+      $('#newUserNote').value = '';
+      $('#userMsg').textContent = `已创建 ${d.user.user}（${d.user.roleLabel}）` + (d.user.role === 'viewer' ? '——默认只读，要放开权限就点「改权限」' : '');
+      await loadUsers();
+      toast('用户已创建', 'ok');
+    } catch (e) {
+      $('#userMsg').textContent = e.message;
+    }
+  });
+})();
 
 // 设置项搜索：按卡片标题 + 正文做包含匹配（不区分大小写），没命中的整张卡隐藏
 function applyCardSearch() {

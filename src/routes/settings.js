@@ -31,13 +31,42 @@ const {
   syncTunnels,
   notify,
   http,
+  perm,
   authOf,
 } = require('./_deps');
 
 async function handle(p, req, res, url) {
+  // 维护模式单独一个端点：这样「能开维护」和「能改凭证」可以分开授权。
+  if (p === '/api/maintenance' && req.method === 'POST') {
+    try {
+      const mb = await readBody(req);
+      const m = (mb && mb.maintenance) || {};
+      const prev = state.settings.maintenance || { on: false, body: '', retryAfter: 300 };
+      state.settings.maintenance = {
+        on: !!m.on,
+        body: String(m.body === undefined ? prev.body : m.body).slice(0, 2000),
+        retryAfter: Math.max(1, Math.min(86400, Number(m.retryAfter) || 300)),
+      };
+      await pushCaddy();
+      saveState('maintenance');
+      auditRecord({
+        actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200,
+        action: state.settings.maintenance.on ? '开启维护模式' : '关闭维护模式',
+        target: state.settings.maintenance.on ? `retry-after ${state.settings.maintenance.retryAfter}s` : '',
+      });
+      return sendJson(res, 200, { ok: true, maintenance: state.settings.maintenance, caddy: caddy });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+
   if (p === '/api/settings' && req.method === 'POST') {
     try {
       const body = await readBody(req);
+      // 凭证类字段（Cloudflare / 通知渠道）是独立权限点：只有「凭证与口令」能写。
+      if ((body.cf || body.notify) && !perm.can(authOf(req), 'credentials')) {
+        return sendJson(res, 403, { ok: false, code: 'forbidden', error: '没有权限：需要「凭证与口令」权限' });
+      }
       if (typeof body.caddyListen === 'string' && body.caddyListen.trim()) {
         const v = body.caddyListen.trim();
         if (!/^(:\d+|[\d.]+:\d+)$/.test(v)) throw new Error('监听地址格式应为 :8080 或 127.0.0.1:8080');

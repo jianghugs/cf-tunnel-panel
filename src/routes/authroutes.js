@@ -20,6 +20,7 @@ const {
   secret,
   totp,
   perm,
+  users,
   authOf,
 } = require('./_deps');
 
@@ -52,20 +53,19 @@ async function handle(p, req, res, url) {
   }
 
   // ---------- 运维账号（admin 专属，perm 已挡） ----------
+  // v0.29.73 起落到用户表的 operator 槽位；老接口保留，语义仍是「只留一个」。
   if (p === '/api/operator' && req.method === 'POST') {
-    const body = await readBody(req);
-    const oUser = String(body.user || '').trim();
-    const oPass = String(body.pass || '');
-    if (oUser && !/^[\w.@-]{1,40}$/.test(oUser)) return sendJson(res, 400, { ok: false, error: '账号只能是字母数字和 . _ @ -' });
-    if (oUser && oPass && oPass.length < 6) return sendJson(res, 400, { ok: false, error: '运维账号密码至少 6 位' });
-    state.operator.user = oUser;
-    if (!oUser) state.operator.pass = '';
-    else if (oPass) state.operator.pass = secret.hash(oPass);
-    saveState('operator');
-    clearBasicCache();
-    const kicked = oUser ? session.revokeUser(oUser, authOf(req).sid) : 0;
-    log(oUser ? `运维账号已设置：${oUser}` + (kicked ? `（该账号 ${kicked} 个会话已失效）` : '') : '运维账号已关闭', 'panel');
-    return sendJson(res, 200, { ok: true, operator: { user: oUser, hasPass: !!state.operator.pass }, revoked: kicked, relogin: kicked > 0 });
+    try {
+      const body = await readBody(req);
+      const r = users.upsertSlot('operator', body);
+      saveState('users');
+      clearBasicCache();
+      const kicked = r.revokedUser ? session.revokeUser(r.revokedUser, authOf(req).sid) : 0;
+      log(r.user ? `运维账号已设置：${r.user}` + (kicked ? `（该账号 ${kicked} 个会话已失效）` : '') : '运维账号已关闭', 'panel');
+      return sendJson(res, 200, { ok: true, operator: { user: r.user, hasPass: r.hasPass }, revoked: kicked, relogin: kicked > 0 });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
   }
 
   // ---------- 二次验证 TOTP（admin 专属） ----------

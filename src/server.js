@@ -111,6 +111,7 @@ const _routesCf = require('./routes/cf');
 const _routesAuthroutes = require('./routes/authroutes');
 const _routesOps = require('./routes/ops');
 const _routesSettings = require('./routes/settings');
+const _routesUsers = require('./routes/users');
 const _routesRules = require('./routes/rules');
 const _routesObserve = require('./routes/observe');
 const _routesMonitor = require('./routes/monitor');
@@ -347,7 +348,7 @@ async function handler(req, res) {
   req.__who = auth.who || '(未登录)';
   // 角色权限矩阵：admin 全通；operator 只能碰运维类写接口；viewer 只读
   if (auth.ok) {
-    const gate = perm.check(auth.role || 'admin', req.method, p);
+    const gate = perm.check(auth, req.method, p);
     if (!gate.ok) return sendJson(res, 403, { ok: false, error: gate.error, code: gate.code || 'forbidden' });
   }
   // 备份实例：只读。登录/登出放行（用户得能签进来看看状态），其余写操作一律 409，
@@ -422,7 +423,8 @@ async function handler(req, res) {
       mode: lease.isLeader() ? 'leader' : 'standby',
       // 角色要下发：前端据此把「只读账号点一下才 403」变成「一开始就禁用」
       role: auth.role || 'admin',
-      canWrite: (auth.role || 'admin') !== 'viewer' && lease.isLeader(),
+      perms: perm.permsOf(auth),
+      canWrite: perm.canWrite(auth) && lease.isLeader(),
       state: {
         settings: publicSettings(),
         tunnels: publicTunnels(),
@@ -496,6 +498,8 @@ async function handler(req, res) {
     await _routesAuthroutes.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesOps.handle(p, req, res, url);
+    if (res.writableEnded || res.headersSent) return;
+    await _routesUsers.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesSettings.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
@@ -638,6 +642,14 @@ function migrateSecrets() {
     state.viewer.pass = secret.hash(state.viewer.pass);
     changed = true;
     log('只读口令已从明文迁移为 bcrypt 哈希', 'panel');
+  }
+  // 用户表（v0.29.73）：从旧单槽位迁移过来的口令可能是明文，统一转 bcrypt
+  for (const u of (state.users || [])) {
+    if (u && u.pass && !secret.isHash(u.pass)) {
+      u.pass = secret.hash(u.pass);
+      changed = true;
+      log(`用户 ${u.user} 的口令已从明文迁移为 bcrypt 哈希`, 'panel');
+    }
   }
   if (changed) saveState('migrate-secrets');
 }

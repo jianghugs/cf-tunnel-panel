@@ -28,6 +28,7 @@ const {
   dockerContainers,
   _notify,
   notify,
+  users,
   authOf,
 } = require('./_deps');
 
@@ -108,25 +109,17 @@ async function handle(p, req, res, url) {
     return sendJson(res, 200, await dockerContainers());
   }
 
-  // ---- 通知测试
+  // ---- 只读账号：v0.29.73 起落到用户表的 viewer 槽位（老接口保留，语义仍是「只留一个」）
   if (p === '/api/viewer' && req.method === 'POST') {
     try {
       const body = await readBody(req);
-      const user = String(body.user || '').trim();
-      const pass = String(body.pass || '');
-      if (user && !/^[\w.@-]{1,40}$/.test(user)) throw new Error('只读账号名只能用字母数字和 . _ - @');
-      if (user && pass && pass.length < 6) throw new Error('只读密码至少 6 位');
-      if (!user) state.viewer = { user: '', pass: '' };
-      else {
-        state.viewer = { user, pass: pass ? secret.hash(pass) : ((state.viewer && state.viewer.pass) || '') };
-        if (!state.viewer.pass) throw new Error('只读账号还要给一个密码');
-      }
-      saveState('viewer');
+      const r = users.upsertSlot('viewer', body);
+      saveState('users');
       clearBasicCache();
-      // 只踢「这个只读账号」自己的会话：管理员在设置页加/改只读账号，不该把自己踢下线
-      const kickedViewer = user ? session.revokeUser(user, authOf(req).sid) : 0;
-      log(user ? `已设置只读账号 ${user}` + (kickedViewer ? `（该账号 ${kickedViewer} 个会话已失效）` : '') : '已关闭只读账号', 'panel');
-      return sendJson(res, 200, { ok: true, viewer: { user: state.viewer.user, hasPass: !!state.viewer.pass }, relogin: kickedViewer > 0, revoked: kickedViewer });
+      // 只踢这张卡自己的账号：管理员在设置页改只读账号，不该把自己踢下线
+      const kickedViewer = r.revokedUser ? session.revokeUser(r.revokedUser, authOf(req).sid) : 0;
+      log(r.user ? `已设置只读账号 ${r.user}` + (kickedViewer ? `（该账号 ${kickedViewer} 个会话已失效）` : '') : '已关闭只读账号', 'panel');
+      return sendJson(res, 200, { ok: true, viewer: { user: r.user, hasPass: r.hasPass }, relogin: kickedViewer > 0, revoked: kickedViewer });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
     }

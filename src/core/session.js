@@ -21,7 +21,7 @@ const TTL_MS = 7 * 24 * 3600 * 1000;        // 普通登录：7 天
 const REMEMBER_MS = 30 * 24 * 3600 * 1000;  // 记住我：30 天
 const IDLE_MS = 12 * 3600 * 1000;           // 12 小时无活动也失效
 const MAX_SESSIONS = 50;
-const ROLES = ['admin', 'operator', 'viewer'];
+const ROLES = ['admin', 'operator', 'viewer', 'custom'];
 
 /** key = sha256(cookie 值) -> { key, user, role, ip, ua, createdAt, lastSeenAt, expiresAt, ttl } */
 const sessions = new Map();

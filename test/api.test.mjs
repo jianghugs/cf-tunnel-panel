@@ -512,6 +512,70 @@ const roBadUser = await rawFetch(B + '/api/viewer', { method: 'POST', headers: {
 ok('只读账号名非法被拒', roBadUser.status === 400, String(roBadUser.status));
 await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: '' }) });
 
+// ---- 多用户与权限点（v0.29.73） ----
+{
+  const hdr = { 'Content-Type': 'application/json', Authorization: basic };
+  const lu = await rawFetch(B + '/api/users', { headers: { Authorization: basic } });
+  const luJ = await lu.json().catch(() => ({}));
+  ok('用户列表：200 且带权限点', lu.status === 200 && Array.isArray(luJ.points) && luJ.points.length >= 10, String(lu.status) + '/' + String((luJ.points || []).length));
+  ok('用户列表：内置管理员不可编辑', !!(luJ.root && luJ.root.builtin), JSON.stringify(luJ.root || {}));
+
+  const del0 = await rawFetch(B + '/api/users/delete', { method: 'POST', headers: hdr, body: JSON.stringify({ id: 'root' }) });
+  ok('内置管理员不能被删（400）', del0.status === 400, String(del0.status));
+
+  const mk = await rawFetch(B + '/api/users', { method: 'POST', headers: hdr, body: JSON.stringify({ user: 'qa-usr1', pass: 'qauser1pass', role: 'viewer', note: 'API 测试' }) });
+  const mkJ = await mk.json().catch(() => ({}));
+  const uid = (mkJ.user || {}).id;
+  ok('新建用户默认只读', mk.status === 200 && mkJ.user && mkJ.user.role === 'viewer' && (mkJ.user.perms || []).length === 0, String(mk.status));
+
+  const dup = await rawFetch(B + '/api/users', { method: 'POST', headers: hdr, body: JSON.stringify({ user: 'qa-usr1', pass: 'qauser1pass' }) });
+  ok('重名用户被拒（400）', dup.status === 400, String(dup.status));
+  const shortPw = await rawFetch(B + '/api/users', { method: 'POST', headers: hdr, body: JSON.stringify({ user: 'qa-usr2', pass: '123' }) });
+  ok('短密码被拒（400）', shortPw.status === 400, String(shortPw.status));
+
+  const uLogin = await rawFetch(B + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'qa-usr1', pass: 'qauser1pass' }) });
+  const uCk = String(uLogin.headers.get('set-cookie') || '').split(';')[0];
+  ok('新用户可以登录', uLogin.status === 200 && /^cfp_sid=/.test(uCk), String(uLogin.status));
+
+  const uState = await rawFetch(B + '/api/state', { headers: { cookie: uCk } });
+  const uStateJ = await uState.json().catch(() => ({}));
+  ok('默认用户是只读（perms 空、canWrite false）', uStateJ.role === 'viewer' && Array.isArray(uStateJ.perms) && uStateJ.perms.length === 0 && uStateJ.canWrite === false, JSON.stringify({ role: uStateJ.role, perms: uStateJ.perms, canWrite: uStateJ.canWrite }));
+  const uWrite = await rawFetch(B + '/api/routes', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: uCk }, body: JSON.stringify({ routes: [] }) });
+  ok('只读用户写规则被拦（403）', uWrite.status === 403, String(uWrite.status));
+
+  // 给权限点：同一会话下一个请求就生效（不需要重新登录）
+  const up = await rawFetch(B + '/api/users/update', { method: 'POST', headers: hdr, body: JSON.stringify({ id: uid, role: 'custom', perms: ['maintenance'] }) });
+  ok('改权限点返回 200', up.status === 200, String(up.status));
+  const uState2 = await rawFetch(B + '/api/state', { headers: { cookie: uCk } });
+  const uState2J = await uState2.json().catch(() => ({}));
+  ok('权限改动不用重新登录就生效', uState2J.role === 'custom' && (uState2J.perms || []).indexOf('maintenance') >= 0 && uState2J.canWrite === true, JSON.stringify({ role: uState2J.role, perms: uState2J.perms, canWrite: uState2J.canWrite }));
+  const uMaint = await rawFetch(B + '/api/maintenance', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: uCk }, body: JSON.stringify({ maintenance: { on: false } }) });
+  ok('有「维护与静默」权限点就能开关维护模式', uMaint.status === 200, String(uMaint.status));
+  const uSet = await rawFetch(B + '/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: uCk }, body: JSON.stringify({ panelTitle: 'hacked-by-custom' }) });
+  const uSetJ = await uSet.json().catch(() => ({}));
+  ok('没有「站点设置」权限点就拦（403 且说明缺哪项）', uSet.status === 403 && /权限/.test(String(uSetJ.error || '')), String(uSet.status) + ' ' + String(uSetJ.error || ''));
+
+  // 改密码：踢掉该账号会话，管理员不受影响
+  const chpw = await rawFetch(B + '/api/users/update', { method: 'POST', headers: hdr, body: JSON.stringify({ id: uid, pass: 'qauser1pass2' }) });
+  ok('改用户密码返回 200', chpw.status === 200, String(chpw.status));
+  await new Promise((r) => setTimeout(r, 300));
+  const uAfter = await rawFetch(B + '/api/state', { headers: { cookie: uCk } });
+  ok('改密码后旧会话失效', uAfter.status === 401 || uAfter.status === 302, String(uAfter.status));
+  const adminStill = await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
+  ok('改他人密码不影响管理员', adminStill.status === 200, String(adminStill.status));
+
+  // 停用 → 登录被拒；删除 → 列表里消失
+  const dis = await rawFetch(B + '/api/users/update', { method: 'POST', headers: hdr, body: JSON.stringify({ id: uid, enabled: false }) });
+  ok('停用用户返回 200', dis.status === 200, String(dis.status));
+  const disLogin = await rawFetch(B + '/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: 'qa-usr1', pass: 'qauser1pass2' }) });
+  ok('停用后不能登录', disLogin.status === 401, String(disLogin.status));
+  const del = await rawFetch(B + '/api/users/delete', { method: 'POST', headers: hdr, body: JSON.stringify({ id: uid }) });
+  ok('删除用户返回 200', del.status === 200, String(del.status));
+  const lu2 = await rawFetch(B + '/api/users', { headers: { Authorization: basic } });
+  const lu2J = await lu2.json().catch(() => ({}));
+  ok('删掉后列表里没有了', !(lu2J.users || []).some((u) => u.user === 'qa-usr1'), String((lu2J.users || []).length));
+}
+
 // ---- 新查询接口 ----
 const tr = await j('/api/traffic?hours=6');
 ok('/api/traffic 结构正确', tr.d.ok && Array.isArray(tr.d.buckets) && tr.d.buckets.length === 6, String(tr.d.buckets && tr.d.buckets.length));

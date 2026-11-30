@@ -40,6 +40,7 @@ const guard = require('../core/guard');
 const lease = require('../core/lease');
 const totp = require('../core/totp');
 const perm = require('../core/perm');
+const users = require('../core/users');
 const _caddy = require('../core/caddy');
 const { buildCaddyConfig, buildMatch, buildRouteHandlers, caddy, cloudflareRanges, lastSkipped, maintPage, tunnelHostOf, PANEL_SLOT_RE, panelSlots } = _caddy;
 const _pusher = require('../core/pusher');
@@ -191,6 +192,7 @@ module.exports = {
   lease,
   totp,
   perm,
+  users,
   _caddy,
   buildCaddyConfig,
   buildMatch,

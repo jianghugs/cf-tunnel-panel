@@ -49,6 +49,10 @@
       "系统与鉴权"
     ],
     [
+      "/api/users",
+      "系统与鉴权"
+    ],
+    [
       "/api/openapi",
       "系统与鉴权"
     ],
@@ -110,6 +114,10 @@
     ],
     [
       "/api/notify",
+      "监控体检"
+    ],
+    [
+      "/api/maintenance",
       "监控体检"
     ],
     [
@@ -210,7 +218,10 @@
     "/api/tunnel/start": "兼容旧版：启动出口",
     "/api/tunnel/stop": "兼容旧版：停止出口",
     "/api/caddy/push": "把当前规则表手动下发给 Caddy（推送为单飞串行，飞完会补推最新状态）",
-    "/api/operator": "运维账号相关操作",
+    "/api/operator": "兼容旧版：只保留一个运维账号（等价于用户表里一个 operator 用户）",
+    "/api/users": "列出用户、内置管理员与可分配的权限点",
+    "/api/users/update": "修改用户的角色、权限点、密码、启用状态或备注（改密码或停用会立刻踢掉该账号会话）",
+    "/api/users/delete": "删除一个用户（内置管理员不可删）",
     "/api/logs": "面板日志（按级别与关键词过滤）",
     "/api/logs/stream": "面板日志实时流（SSE）",
     "/api/logs/download": "下载面板日志文件",
@@ -241,13 +252,14 @@
     "/api/notify/history": "通知发送记录",
     "/api/notify/test": "发一条测试通知",
     "/api/notify/resend": "重发某条通知",
+    "/api/maintenance": "开关维护模式（独立端点，有「维护与静默」权限点即可）",
     "/api/system": "系统信息：版本、代码哈希、角色、实例名、数据目录等",
     "/api/docker/containers": "读取本机容器列表（需要挂 docker.sock 且在 docker 组内）",
     "/api/curl": "服务端代发一次 HTTP 请求，回显状态码、耗时与响应头",
     "/api/ws-test": "WebSocket 升级自测",
     "/api/qr": "生成登录 / 分享二维码",
     "/api/panel-auth": "面板自身的鉴权方式与状态",
-    "/api/viewer": "只读账号的登录与权限",
+    "/api/viewer": "兼容旧版：只保留一个只读账号（等价于用户表里一个 viewer 用户）",
     "/api/totp/setup": "生成二次验证密钥与扫码信息",
     "/api/totp/enable": "校验一次性口令并启用二次验证",
     "/api/totp/disable": "关闭二次验证",

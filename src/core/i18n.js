@@ -1294,4 +1294,19 @@ const EN_V0410 = { '新设备登录': 'New device sign-in', '新设备登录面�
 Object.assign(EN, EN_V0410);
 
 
+const EN_V0430 = {
+  '用户与权限': 'Users & permissions',
+  '新建的用户默认只读；勾上权限点才会放开对应能力': 'New users are read-only by default; tick a permission to open that capability',
+  '初始密码': 'Initial password',
+  '只读（默认）': 'Read-only (default)',
+  '自定义': 'Custom',
+  '备注（可选）': 'Note (optional)',
+  '添加用户': 'Add user',
+  '用户': 'User',
+  '权限': 'Permissions',
+  '最后登录': 'Last sign-in',
+  '内置管理员（就是「面板登录」那栏的账号）不在这张表里：不能删、不能降权。只读用户可以看所有页面，写操作会被后端拦成 403。改角色或勾权限不用重新登录，下一个请求就生效；改密码、停用、删号会立刻踢掉这个账号的全部会话。管理员角色等于全部权限，自定义角色按勾选的权限点放行。': 'The built-in admin (the account in "Panel sign-in") never appears in this table: it cannot be deleted or downgraded. Read-only users can open every page, while write calls are blocked with 403. Changing a role or ticking permissions takes effect on the next request, with no need to sign in again; changing a password, disabling or deleting a user kills every session of that account immediately. The Admin role means all permissions; the Custom role allows exactly the permissions ticked.',
+};
+Object.assign(EN, EN_V0430);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

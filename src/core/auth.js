@@ -16,6 +16,29 @@ const audit = require('./audit');
 const { notify } = require('./notify');
 const _state = require('./state');
 const state = _state.stateProxy;
+const users = require('./users');
+
+/**
+ * 按用户名解析「当前」角色与权限：
+ *   内置管理员（state.panel.user）→ admin；用户表里的记录 → 它的角色/权限项；
+ *   都找不到但有旧会话角色 → 用旧角色兜一次（升级前签发的会话不至于立刻失效）。
+ * 返回 null 表示这个账号已经不存在或已被停用。
+ */
+function roleInfo(name, fallbackRole) {
+  const u = String(name || '').trim();
+  const root = String((state.panel && state.panel.user) || '');
+  if (u && root && u === root) return { role: 'admin', perms: users.POINT_KEYS.slice(), uid: 'root' };
+  const ent = users.find(u);
+  if (ent) {
+    if (ent.enabled === false) return null;
+    return { role: ent.role, perms: users.effective(ent), uid: ent.id };
+  }
+  if (fallbackRole) {
+    return { role: fallbackRole, perms: fallbackRole === 'admin' ? users.POINT_KEYS.slice() : (users.ROLE_POINTS[fallbackRole] || []), uid: '' };
+  }
+  return null;
+}
+
 function authOk(req) {
   return checkAuth(req).ok;
 }
@@ -24,7 +47,6 @@ function authOk(req) {
  *  认证优先级：① 会话 cookie（浏览器正常登录）→ ② Basic（curl / 脚本 / Prometheus）。 */
 function checkAuth(req) {
   const { user, pass } = state.panel || {};
-  const viewer = state.viewer || {};
   if (!user) return { ok: true, tried: false, readonly: false, who: '(未设口令)', via: 'none' };
   const sess = session.fromReq(req);
   if (sess) {
@@ -41,18 +63,31 @@ function checkAuth(req) {
       log(`会话 ${String(sess.rawId || sess.key || '').slice(0, 8)} 的来源 IP 变化：${prev} → ${ipNow}`, 'panel');
       notify('sessionIp', '面板会话换了 IP', `账号：${sess.user}\n原 IP：${prev}\n新 IP：${ipNow}\n时间：${new Date().toLocaleString('zh-CN')}\n\n如果不是你本人切换网络，说明这个 cookie 被复制走了，去「设置 → 登录会话」把它踢掉。`).catch(() => {});
     }
-    const role = sess.role || 'admin';
-    const ro = role === 'viewer';
-    const roleTag = role === 'viewer' ? '只读·会话' : role === 'operator' ? '运维·会话' : '会话';
-    return { ok: true, tried: false, readonly: ro, role, who: `${sess.user}（${roleTag}）`, via: 'session', sid: sess.rawId || sess.id || sess.key, session: sess };
+    // 角色/权限每次请求都按「当前用户记录」重算：降权、停用、删号立刻在下一个请求生效。
+    const info = roleInfo(sess.user, sess.role);
+    if (!info) {
+      // 账号被删/被停用：这个会话当场作废，别让它继续挂着。
+      try { session.revoke(sess.rawId || sess.id || sess.key); } catch (e) { /* 已经过期就算了 */ }
+      return { ok: false, tried: false, readonly: false, role: null, who: `${sess.user}（账号已停用）`, via: 'session' };
+    }
+    const role = info.role;
+    const perms = info.perms || [];
+    const ro = role === 'viewer' || perms.length === 0;
+    const roleTag = role === 'viewer' ? '只读·会话' : role === 'operator' ? '运维·会话' : role === 'custom' ? '自定义·会话' : '会话';
+    return { ok: true, tried: false, readonly: ro, role, perms, uid: info.uid, who: `${sess.user}（${roleTag}）`, via: 'session', sid: sess.rawId || sess.id || sess.key, session: sess };
   }
   const h = req.headers.authorization || '';
   if (!h.startsWith('Basic ')) return { ok: false, tried: false, readonly: false, who: '(未登录)', via: 'none' };
   const [u, p] = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':');
-  const oper = state.operator || {};
-  if (u === user && verifyBasicCached(u, p, pass)) return { ok: true, tried: true, readonly: false, role: 'admin', who: u, via: 'basic' };
-  if (oper.user && u === oper.user && verifyBasicCached(u, p, oper.pass)) return { ok: true, tried: true, readonly: false, role: 'operator', who: `${u}（运维）`, via: 'basic' };
-  if (viewer.user && u === viewer.user && verifyBasicCached(u, p, viewer.pass)) return { ok: true, tried: true, readonly: true, role: 'viewer', who: `${u}（只读）`, via: 'basic' };
+  if (u === user && verifyBasicCached(u, p, pass)) {
+    return { ok: true, tried: true, readonly: false, role: 'admin', perms: users.POINT_KEYS.slice(), uid: 'root', who: u, via: 'basic' };
+  }
+  const ent = users.find(u);
+  if (ent && ent.enabled !== false && ent.pass && verifyBasicCached(u, p, ent.pass)) {
+    const perms = users.effective(ent);
+    const label = users.ROLE_LABEL[ent.role] || ent.role;
+    return { ok: true, tried: true, readonly: perms.length === 0, role: ent.role, perms, uid: ent.id, who: `${u}（${label}）`, via: 'basic' };
+  }
   return { ok: false, tried: true, readonly: false, role: null, who: `${u || '(空)'}（口令错误）`, via: 'basic' };
 }
 
@@ -103,20 +138,21 @@ function maybeNotifyNewIp(known, ip, user, role) {
 
 function login({ user, pass, ip = '', ua = '', remember = false }) {
   const admin = state.panel || {};
-  const oper = state.operator || {};
-  const viewer = state.viewer || {};
   const u = String(user || '');
   const p = String(pass || '');
   let role = '';
   if (admin.user && u === admin.user && secret.verify(admin.pass, p)) role = 'admin';
-  else if (oper.user && u === oper.user && secret.verify(oper.pass, p)) role = 'operator';
-  else if (viewer.user && u === viewer.user && secret.verify(viewer.pass, p)) role = 'viewer';
+  else {
+    const ent = users.find(u);
+    if (ent && ent.enabled !== false && ent.pass && secret.verify(ent.pass, p)) role = ent.role;
+  }
   if (!role) return null;
   if (state.totp && state.totp.enabled && state.totp.secret) {
     return { needTotp: true, role, user: u, challenge: issueChallenge(u, role) };
   }
   const known = knownIps();
   const s = session.create({ user: u, role, ip, ua, remember: !!remember });
+  users.touchLogin(u);
   maybeNotifyNewIp(known, ip, u, role);
   return s;
 }

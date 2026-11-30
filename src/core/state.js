@@ -99,6 +99,10 @@ function defaultState() {
     // 一次性分享链接：/s/<token>/ → 上游，到期自动失效
     shares: [],
     panel: { user: '', pass: '' },
+    // 多用户：每项 { id, user, pass(bcrypt), role, perms, enabled, note, createdAt, lastLoginAt }
+    // 内置管理员仍在 panel 里，不在这张表上（不可删、不可降权）。
+    users: [],
+    // 下面两个是 v0.29.73 之前的单槽位账号，启动时迁移进 users 后清空（保留字段只为兼容旧备份导入）。
     viewer: { user: '', pass: '' },
     operator: { user: '', pass: '' },
     totp: { enabled: false, secret: '', pending: '', recovery: [] },
@@ -141,6 +145,32 @@ function newTunnel(patch = {}) {
 
 // v2（单隧道 state.tunnel）→ v3（state.tunnels 数组）
 function migrateState(obj) {
+  // 老的「只读账号 / 运维账号」单槽位 → 用户表里的两条记录（同名同哈希），迁完把旧字段清空。
+  // 幂等：清空后再进来什么都不做；账号名已被 users 占用时跳过，避免覆盖用户后来改的东西。
+  if (!Array.isArray(obj.users)) obj.users = [];
+  for (const slot of ['viewer', 'operator']) {
+    const old = obj[slot] && typeof obj[slot] === 'object' ? obj[slot] : null;
+    if (!old) continue;
+    const name = String(old.user || '').trim();
+    const hash = String(old.pass || '');
+    if (name && hash && !obj.users.some((u) => u && u.user === name)) {
+      obj.users.push({
+        id: 'u' + rid().replace(/[^0-9a-z]/gi, '').slice(0, 12),
+        user: name,
+        pass: hash,
+        role: slot === 'operator' ? 'operator' : 'viewer',
+        perms: [],
+        slot,
+        enabled: true,
+        note: slot === 'operator' ? '从旧运维账号迁移' : '从旧只读账号迁移',
+        createdAt: Date.now(),
+        lastLoginAt: 0,
+      });
+      log(`已把旧的${slot === 'operator' ? '运维' : '只读'}账号 ${name} 迁移进用户表`, 'panel');
+    }
+    old.user = '';
+    old.pass = '';
+  }
   // 老的单通道配置升成数组（保留原字段，读不到 channels 时仍能回落）
   const nt = obj.settings && obj.settings.notify;
   if (nt && !Array.isArray(nt.channels)) {
@@ -396,8 +426,12 @@ function publicSettings() {
     theme: (s.grafana && s.grafana.theme) || '',
     panels: ((s.grafana && s.grafana.panels) || []).slice(0, 3),
   };
-  s.viewer = { user: (state.viewer && state.viewer.user) || '', hasPass: !!(state.viewer && state.viewer.pass) };
-  s.operator = { user: (state.operator && state.operator.user) || '', hasPass: !!(state.operator && state.operator.pass) };
+  // v0.29.73 起这两个槽位落在用户表里（用 slot 字段认），旧前端与旧备份仍按同样 schema 读
+  const slotOne = (slot) => (state.users || []).find((u) => u && u.slot === slot) || null;
+  const _v = slotOne('viewer');
+  const _o = slotOne('operator');
+  s.viewer = { user: (_v && _v.user) || '', hasPass: !!(_v && _v.pass) };
+  s.operator = { user: (_o && _o.user) || '', hasPass: !!(_o && _o.pass) };
   s.totp = { enabled: !!(state.totp && state.totp.enabled), recoveryLeft: ((state.totp && state.totp.recovery) || []).length };
   delete s.totp.secret;
   s.notify = {

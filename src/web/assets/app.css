@@ -798,3 +798,17 @@ table { font-variant-numeric: tabular-nums; }
 .share-url{font-size:11.5px;word-break:break-all}
 .share-cd{font-variant-numeric:tabular-nums}
 .share-ops{align-items:flex-start}
+
+/* ---- 用户与权限（v0.29.73） ---- */
+.permchip{display:inline-block;margin:0 4px 4px 0;padding:1px 7px;border:1px solid var(--line2);border-radius:999px;background:var(--panel2);font-size:var(--fs-2xs);color:var(--fg-2)}
+#userTable tr.editing>td{background:var(--acc-soft)}
+#userTable tr.editrow>td{background:var(--panel2);border-top:0}
+.editbox{padding:10px 12px;border:1px dashed var(--line);border-radius:var(--radius);background:var(--panel)}
+.editbox .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.editbox input:not([type=checkbox]),.editbox select{width:auto;min-width:140px}
+.permgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;margin-top:10px}
+.permopt{display:grid;grid-template-columns:20px minmax(0,1fr);gap:2px 8px;align-items:start;padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius-sm);background:var(--panel2);cursor:pointer}
+.permopt b{font-size:var(--fs-sm);font-weight:600;line-height:1.3}
+.permopt em{grid-column:2;font-style:normal;font-size:var(--fs-2xs);color:var(--dim);line-height:1.45}
+.permopt .chk{grid-row:1 / span 2;margin-top:1px}
+@media (max-width:720px){.permgrid{grid-template-columns:1fr}}

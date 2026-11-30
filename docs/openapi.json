@@ -1300,6 +1300,28 @@
         }
       }
     },
+    "/api/maintenance": {
+      "post": {
+        "tags": [
+          "监控体检"
+        ],
+        "summary": "开关维护模式（独立端点，有「维护与静默」权限点即可）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
     "/api/match": {
       "post": {
         "tags": [
@@ -1481,7 +1503,7 @@
         "tags": [
           "系统与鉴权"
         ],
-        "summary": "运维账号相关操作",
+        "summary": "兼容旧版：只保留一个运维账号（等价于用户表里一个 operator 用户）",
         "responses": {
           "200": {
             "description": "成功返回 JSON，包含 ok: true 与结果字段"
@@ -2330,6 +2352,92 @@
         }
       }
     },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "列出用户、内置管理员与可分配的权限点",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "列出用户、内置管理员与可分配的权限点",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/users/delete": {
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "删除一个用户（内置管理员不可删）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/users/update": {
+      "post": {
+        "tags": [
+          "系统与鉴权"
+        ],
+        "summary": "修改用户的角色、权限点、密码、启用状态或备注（改密码或停用会立刻踢掉该账号会话）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
     "/api/version/latest": {
       "get": {
         "tags": [
@@ -2421,7 +2529,7 @@
         "tags": [
           "系统与鉴权"
         ],
-        "summary": "只读账号的登录与权限",
+        "summary": "兼容旧版：只保留一个只读账号（等价于用户表里一个 viewer 用户）",
         "responses": {
           "200": {
             "description": "成功返回 JSON，包含 ok: true 与结果字段"
