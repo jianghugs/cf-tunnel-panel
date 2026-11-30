@@ -2,6 +2,17 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.83
+
+## 内部整理：分享统计的日志扫描器合并、CI 自检修绿
+
+这一版没有功能变化，只修上一版引入的两处内部问题：
+
+- `src/core/sharestats.js` 里原本复制了一份与 `src/core/insight.js` 相同的访问日志扫描器；现在改成从 `insight` 导入 `forEachAccess`（并把它加进 `insight` 的导出面），重复代码去掉
+- 那份副本里的日志标记字符串含有 `http.` 字样，被仓库自带的 `tools/check-requires.js` 判成「用了 http 模块却没 require」→ CI 的 `语法检查 + 冒烟` 因此红了一次。合并后自检通过（68 个文件 0 处问题）
+
+线上行为不变：`0.29.82` 与 `0.29.83` 的分享统计接口输出一致（生产实测 `hits/uniqIps/byStatus/recent` 均正常）。
+
 ## v0.29.82
 
 ## 分享统计：过期的也能看了
