@@ -2,6 +2,22 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.75
+
+## 首次配置向导的收尾修正
+
+命名隧道会把自己的域名存在 `publicHostname` 里，而向导第 4 步原来只看 `state.tunnels[].publicUrl`——那个字段对命名隧道永远是空的。于是像本机这种早就通了的生产面板，向导会一直显示「4 步里完成了 3 步 / 还没有能对外访问的地址」。
+
+改成用 `registry.publicUrlOf()` 判定（命名隧道取 `publicHostname`，快速隧道取运行时 url），现在打开 `/setup` 是 4/4。
+
+判定逻辑本身没变：`configured` 只要求前 3 步（凭证 / 出口 / 规则），第 4 步是给人看的自检提示，不影响闸门。
+
+## 验证
+
+- 临时实例（生产数据副本）：`configured=true`、四步全绿、`公网地址：https://demo.jianghugs.shop`
+- 生产 API：393/393；DOM：236/236；i18n 未收录 0；OpenAPI 106 路径 / 114 操作
+- 顺手把 AGENTS.md 的测试基线更新到本版（含「临时实例 380/380 + 跳过 13 条」的解释与临时 data 目录要先删 `.leader.json` 的提醒）
+
 ## v0.29.74
 
 ## 首次配置向导
