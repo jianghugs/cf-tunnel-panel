@@ -117,11 +117,21 @@ jobs:
         env:
           PANEL_URL: http://127.0.0.1:8199
           PANEL_PROXY_PORT: '8299'
-        run: timeout 600 node test/dom.test.cjs
+        run: |
+          set -o pipefail
+          timeout 600 node test/dom.test.cjs 2>&1 | tee /tmp/dom.out
 
+      # 失败时把失败行变成 check-run 注解（公共仓库可以匿名读出来，省得去网页里翻日志）
       - name: 失败时打印服务端日志
         if: failure()
-        run: tail -60 /tmp/panel.log
+        run: |
+          echo "--- DOM 失败行 ---"
+          grep -E '^(FAIL|HARNESS)' /tmp/dom.out | head -25 || true
+          grep -E '^(FAIL|HARNESS)' /tmp/dom.out | head -25 | while IFS= read -r line; do
+            echo "::error title=DOM 断言::$line"
+          done
+          echo "--- 面板日志（尾 40 行）---"
+          tail -40 /tmp/panel.log || true
 
   e2e:
     name: 真 Caddy 端到端
