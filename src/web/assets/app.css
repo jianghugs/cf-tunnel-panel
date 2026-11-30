@@ -807,6 +807,9 @@ table { font-variant-numeric: tabular-nums; }
 .sstat-bar{flex:1 1 auto;min-width:2px;border-radius:1px;background:var(--acc);opacity:.75}
 .sstat-tbl{margin:6px 0 0}
 .sstat-tbl td,.sstat-tbl th{font-size:var(--fs-xs);padding:3px 6px}
+.share-exp{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
+.sstat-row{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;padding:3px 0;font-size:var(--fs-sm)}
+.sstat-row>b,.sstat-row b{font-variant-numeric:tabular-nums}
 
 /* ---- 用户与权限（v0.29.73） ---- */
 .permchip{display:inline-block;margin:0 4px 4px 0;padding:1px 7px;border:1px solid var(--line2);border-radius:999px;background:var(--panel2);font-size:var(--fs-2xs);color:var(--fg-2)}

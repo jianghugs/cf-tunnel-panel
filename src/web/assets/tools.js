@@ -54,7 +54,7 @@ async function loadShares() {
       box.innerHTML = `<div class="empty empty-act">
           <div class="t">还没有分享链接</div>
           <div class="hint">填好上面三项点「生成链接」，会得到一个带 token 的临时地址。到期会自动从 Caddy 摘掉，不用手动删。</div>
-        </div>`;
+        </div>` + EXPIRED_BTN;
       return;
     }
     box.innerHTML = list.map((s) => `<div class="share-item">
@@ -73,7 +73,9 @@ async function loadShares() {
           <button class="sm ghost" data-stat="${esc(s.token)}">统计</button>
           <button class="sm danger" data-del="${esc(s.id)}">删除</button>
         </div>
-      </div>`).join('');
+      </div>`).join('') + EXPIRED_BTN;
+    // 20 秒轮询会整块重渲染，把正在看的统计抽屉重新打开（数据有 20 秒缓存，不会重复读日志）
+    if (_statOpen) showShareStat(_statOpen);
   } catch (e) {
     box.innerHTML = `<div class="hint err">${esc(e.message)}</div>`;
   }
@@ -84,10 +86,35 @@ async function loadShares() {
  * 点「统计」在卡片内展开（再点收起）。访客 IP / UA 明细是否可见由后端按角色裁剪。
  */
 let _sstat = null;
+let _statOpen = null;
+const EXPIRED_BTN = '<div class="share-exp"><button class="sm ghost" data-expired="1">查看最近过期的分享</button><div id="shareExpired"></div></div>';
+
+/** 已过期的分享不在 /api/shares 里，但日志还留着访问记录：单独按需拉一次 */
+async function loadExpiredShares() {
+  const box = $('#shareExpired');
+  if (!box) return;
+  if (box.dataset.open === '1') { box.dataset.open = '0'; box.innerHTML = ''; return; }
+  box.dataset.open = '1';
+  box.innerHTML = '<div class="muted">读取日志…</div>';
+  try {
+    if (!_sstat || Date.now() - _sstat.at > 20000) _sstat = { at: Date.now(), d: await api('/api/shares/stats?hours=24') };
+    const d = _sstat.d;
+    if (!d.available) { box.innerHTML = '<div class="hint">Caddy 访问日志还读不到（可能刚重建）。</div>'; return; }
+    const dead = (d.tokens || []).filter((t) => !t.active && t.hits > 0).slice(0, 12);
+    if (!dead.length) { box.innerHTML = '<div class="muted">最近 24 小时没有被访问过的过期分享。</div>'; return; }
+    box.innerHTML = '<div class="sstat">'
+      + dead.map((t) => '<div class="sstat-row"><span class="mono">' + esc(t.short) + '…</span><span><b>' + t.hits + '</b> 次</span><span>' + esc(t.sizeText) + '</span><span class="muted">最近 ' + esc(t.lastText) + '</span></div>').join('')
+      + '<div class="muted">最近 24 小时，最多 12 条；token 只显示前 8 位。</div></div>';
+  } catch (e) {
+    box.innerHTML = '<div class="hint err">' + esc(e.message) + '</div>';
+  }
+}
+
 async function showShareStat(token) {
   const box = document.querySelector('[data-statbox="' + token + '"]');
   if (!box) return;
-  if (box.dataset.open === '1') { box.dataset.open = '0'; box.innerHTML = ''; return; }
+  if (box.dataset.open === '1') { box.dataset.open = '0'; box.innerHTML = ''; _statOpen = null; return; }
+  _statOpen = token;
   box.dataset.open = '1';
   box.innerHTML = '<div class="muted">读取日志…</div>';
   try {
@@ -232,6 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#shareList').addEventListener('click', async (e) => {
     const c = e.target.closest('[data-copy]');
     if (c) return copyText(c.dataset.copy);
+    if (e.target.closest('[data-expired]')) return loadExpiredShares();
     const st = e.target.closest('[data-stat]');
     if (st) return showShareStat(st.dataset.stat);
     const d = e.target.closest('[data-del]');
