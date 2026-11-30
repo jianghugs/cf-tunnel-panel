@@ -12,6 +12,7 @@
  */
 // 必须用 stateProxy：state.js 里的 state 是 let，重新加载后旧引用会指向过期对象
 const { stateProxy: state } = require('./state');
+const { publicUrlOf } = require('./registry');
 
 // 未完成向导时锁这些页面（方案 B：总览 / 观测 / 监控 照旧能看）
 const CONFIG_PAGES = ['/tunnels', '/rules', '/tools', '/settings'];
@@ -25,7 +26,8 @@ function steps() {
   const cf = cfCfg();
   const tunnels = state.tunnels || [];
   const routes = state.routes || [];
-  const pubs = tunnels.filter((t) => t && t.publicUrl).map((t) => t.publicUrl);
+  // 公网地址要以实际配置为准：命名隧道看 publicHostname，快速隧道看运行时 url
+  const pubs = tunnels.map((t) => (t && publicUrlOf(t)) || t.publicUrl || '').filter(Boolean);
   return [
     {
       key: 'cf',
