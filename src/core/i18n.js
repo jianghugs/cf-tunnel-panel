@@ -1433,5 +1433,24 @@ const EN_V0480 = {
 };
 Object.assign(EN, EN_V0480);
 
+// v0.29.81 分享访问统计
+const EN_V0490 = {
+  '统计': 'Stats',
+  '读取日志…': 'Reading log…',
+  '这个窗口内没有访问记录。': 'No access in this window.',
+  'Caddy 访问日志还读不到（可能刚重建）。': 'Caddy access log is not readable yet (maybe just rebuilt).',
+  '只读账号：访客 IP / UA 明细已隐藏。': 'Read-only account: visitor IP / UA details are hidden.',
+  '统计窗口': 'Window',
+  '小时，取自 Caddy 访问日志': 'h, computed from the Caddy access log',
+  '（日志量大，较早部分可能没算全）': ' (heavy log, earlier part may be missing)',
+  '次': 'hits',
+  '个来源': 'sources',
+  '最近': 'last',
+  '时间': 'Time',
+  '来源 IP': 'Source IP',
+  '状态': 'Status',
+};
+Object.assign(EN, EN_V0490);
+
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

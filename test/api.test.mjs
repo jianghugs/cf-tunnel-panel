@@ -633,6 +633,15 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('计划任务: 只允许白名单任务', bad.status === 400 || bad.status === 403);
 }
 
+// ---- v0.29.81 分享访问统计（IP/UA 明细只给管理员与运维） ----
+{
+  const s = await j('/api/shares/stats?hours=24');
+  ok('分享统计: 能读 [200]', s.status === 200 && s.d.ok === true, '[' + s.status + ']');
+  ok('分享统计: 窗口与令牌列表齐全', s.d.hours === 24 && Array.isArray(s.d.tokens) && typeof s.d.totals === 'object', JSON.stringify({ hours: s.d.hours }));
+  ok('分享统计: 管理员可见 IP/UA 明细', s.d.detail === true && s.d.role === 'admin', JSON.stringify({ detail: s.d.detail, role: s.d.role }));
+  ok('分享统计: 窗口被钳在 72 小时', (await j('/api/shares/stats?hours=999')).d.hours === 72, '');
+}
+
 // ---- 新查询接口 ----
 const tr = await j('/api/traffic?hours=6');
 ok('/api/traffic 结构正确', tr.d.ok && Array.isArray(tr.d.buckets) && tr.d.buckets.length === 6, String(tr.d.buckets && tr.d.buckets.length));

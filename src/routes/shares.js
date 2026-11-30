@@ -21,8 +21,10 @@ const {
   shareUrl,
   http,
   crypto,
+  authOf,
 } = require('./_deps');
 const QRCode = require('qrcode');
+const sharestats = require('../core/sharestats');
 
 async function handle(p, req, res, url) {
   if (p === '/api/shares' && req.method === 'GET') {
@@ -33,6 +35,15 @@ async function handle(p, req, res, url) {
       return { ...s, url: u, qr, leftSec: Math.max(0, Math.round((s.expiresAt - Date.now()) / 1000)) };
     }));
     return sendJson(res, 200, { shares });
+  }
+  if (p === '/api/shares/stats' && req.method === 'GET') {
+    const hours = Number((url && url.searchParams.get('hours')) || 24);
+    const r = sharestats.collect(hours);
+    const who = authOf(req);
+    const canDetail = who.role === 'admin' || who.role === 'operator';
+    // 访客 IP / UA 明细只给内置管理员与运维；只读账号只拿汇总数字
+    if (!canDetail) r.tokens = r.tokens.map((t) => Object.assign({}, t, { recent: [], uaTop: [] }));
+    return sendJson(res, 200, Object.assign({ ok: true, detail: canDetail, role: who.role || 'admin' }, r));
   }
   if (p === '/api/shares' && req.method === 'POST') {
     try {

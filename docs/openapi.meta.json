@@ -311,6 +311,7 @@
     "POST /api/tokens/update": "启用或停用一个 API 令牌",
     "/api/ops/cron": "宿主机 crontab 与各计划任务最近一次写入时间、日志尾巴（读 tools/cron-status.sh 的快照）",
     "POST /api/ops/cron/run": "手动排一次计划任务（只支持 git-snapshot / prune-logs，由宿主机 ops-agent 一分钟内执行）",
-    "/api/ha/slots": "HA 两色槽位快照：blue :8090 与 green :8095 各自的 /healthz、版本、模式、隧道数"
+    "/api/ha/slots": "HA 两色槽位快照：blue :8090 与 green :8095 各自的 /healthz、版本、模式、隧道数",
+    "/api/shares/stats": "一次性分享链接的访问统计（访客 IP / UA 明细仅管理员与运维可见）"
   }
 }

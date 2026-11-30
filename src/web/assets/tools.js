@@ -66,14 +66,58 @@ async function loadShares() {
           <div><strong>${esc(s.name)}</strong> <span class="tag">${esc(s.upstream)}</span></div>
           <div class="mono share-url">${esc(s.url)}</div>
           <div class="muted share-cd" data-countdown="${s.expiresAt}">${fmtLeft(s.leftSec)}</div>
+          <div class="share-stat" data-statbox="${esc(s.token)}"></div>
         </div>
         <div class="row share-ops">
           <button class="sm ghost" data-copy="${esc(s.url)}">复制</button>
+          <button class="sm ghost" data-stat="${esc(s.token)}">统计</button>
           <button class="sm danger" data-del="${esc(s.id)}">删除</button>
         </div>
       </div>`).join('');
   } catch (e) {
     box.innerHTML = `<div class="hint err">${esc(e.message)}</div>`;
+  }
+}
+
+/**
+ * 分享链接的访问统计：一次拉 24 小时窗口，20 秒内复用，
+ * 点「统计」在卡片内展开（再点收起）。访客 IP / UA 明细是否可见由后端按角色裁剪。
+ */
+let _sstat = null;
+async function showShareStat(token) {
+  const box = document.querySelector('[data-statbox="' + token + '"]');
+  if (!box) return;
+  if (box.dataset.open === '1') { box.dataset.open = '0'; box.innerHTML = ''; return; }
+  box.dataset.open = '1';
+  box.innerHTML = '<div class="muted">读取日志…</div>';
+  try {
+    if (!_sstat || Date.now() - _sstat.at > 20000) _sstat = { at: Date.now(), d: await api('/api/shares/stats?hours=24') };
+    const d = _sstat.d;
+    if (!d.available) { box.innerHTML = '<div class="hint">Caddy 访问日志还读不到（可能刚重建）。</div>'; return; }
+    const row = (d.tokens || []).find((x) => x.token === token);
+    if (!row) { box.innerHTML = '<div class="hint">这个窗口内没有访问记录。</div>'; return; }
+    const max = Math.max(1, ...row.buckets.map((b) => b.n));
+    // 整窗口一条都没有时不要画 24 根 2px 的短柱（看起来像一排虚线，像坏了）
+    const hasBars = row.buckets.some((b) => b.n > 0);
+    const bars = hasBars
+      ? '<div class="sstat-bars">' + row.buckets.map((b) => '<span class="sstat-bar" style="height:' + Math.max(2, Math.round((b.n / max) * 26)) + 'px" title="' + esc(b.hour) + ' · ' + b.n + ' 次"></span>').join('') + '</div>'
+      : '';
+    const uaLine = row.uaTop && row.uaTop.length
+      ? '<div class="muted">UA：' + row.uaTop.map((u) => esc(u.ua) + ' ×' + u.n).join('、') + '</div>' : '';
+    const rows = row.recent && row.recent.length
+      ? '<table class="tbl sstat-tbl"><thead><tr><th>时间</th><th>来源 IP</th><th>状态</th><th>耗时</th></tr></thead><tbody>'
+        + row.recent.map((r) => '<tr><td class="mono">' + esc(r.at) + '</td><td class="mono">' + esc(r.ip) + '</td><td>' + r.status + '</td><td class="mono">' + r.dur + 'ms</td></tr>').join('')
+        + '</tbody></table>'
+      : '<div class="muted">' + (d.detail ? '这个窗口内没有访问记录。' : '只读账号：访客 IP / UA 明细已隐藏。') + '</div>';
+    box.innerHTML = '<div class="sstat">'
+      + '<div class="sstat-sum"><b>' + row.hits + '</b> 次 · <b>' + row.uniqIps + '</b> 个来源 · ' + esc(row.sizeText)
+      + (row.lastText ? ' · 最近 ' + esc(row.lastText) : '') + '</div>'
+      + bars
+      + uaLine + rows
+      + '<div class="muted">统计窗口 ' + d.hours + ' 小时，取自 Caddy 访问日志' + (d.partial ? '（日志量大，较早部分可能没算全）' : '') + '。</div>'
+      + '</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="hint err">' + esc(e.message) + '</div>';
   }
 }
 
@@ -188,6 +232,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#shareList').addEventListener('click', async (e) => {
     const c = e.target.closest('[data-copy]');
     if (c) return copyText(c.dataset.copy);
+    const st = e.target.closest('[data-stat]');
+    if (st) return showShareStat(st.dataset.stat);
     const d = e.target.closest('[data-del]');
     if (d) {
       if (!confirm('删除这条分享链接？')) return;

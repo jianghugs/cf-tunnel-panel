@@ -125,9 +125,16 @@ function _trafficByPath(hours = 12, top = 4) {
     const method = o.method || req.method || 'GET';
     let name = '(未匹配规则)';
     let rid = '', rpath = '', rtun = '';
+    // 一次性分享的路由由 buildCaddyConfig() 动态生成，不在 state.routes 里，simulateMatch 认不出；
+    // 不单独归组的话它们会全被算进「未匹配规则」，让未匹配数虚高。
+    const isShare = /^\/s\/[\w-]+(?:\/|$)/.test(uri);
     try {
-      const m = simulateMatch(uri, host, method);
-      if (m && m.rule && m.rule.name) {
+      const m = isShare ? null : simulateMatch(uri, host, method);
+      if (isShare) {
+        name = '一次性分享';
+        rid = 'share';
+        rpath = '/s/*';
+      } else if (m && m.rule && m.rule.name) {
         name = m.rule.name;
         rid = m.rule.id || '';
         rpath = m.rule.path || '';
