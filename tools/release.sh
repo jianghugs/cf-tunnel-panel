@@ -205,8 +205,9 @@ if d.get("drift") is not False:
   fi
 fi
 
-  # 旧镜像回收：面板镜像每版约 460MB，只留最近 2 个 tag
-  if command -v docker >/dev/null 2>&1; then
+  # 旧镜像回收：面板镜像每版约 460MB，只留最近 2 个 tag。
+  # 只在 --build 时才有新镜像产生，不带 --build 的发布不该动本机镜像。
+  if [ "$DO_BUILD" -eq 1 ] && command -v docker >/dev/null 2>&1; then
     OLDIMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' \
       | grep '^cf-tunnel-panel:' | grep -v ':local' \
       | sort -k2 -r | tail -n +3 | cut -d' ' -f1)
