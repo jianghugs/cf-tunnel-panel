@@ -2,6 +2,25 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.72
+
+## 本版做了什么
+
+- **发版同时推 Docker Hub**：`.github/workflows/release.yml` 现在一次构建同时推 `ghcr.io/jianghugs/cf-tunnel-panel` 与 `jianghugs/cf-tunnel-panel`，CI 侧是多架构（linux/amd64 + linux/arm64）。没配 `DOCKERHUB_TOKEN` 时自动降级为只推 ghcr，并在日志里打 warning，不会让整个 release 挂掉。
+- **`tools/release.sh --push-hub`**：本机发版链路可选把刚验证过的镜像打 tag 推到 `jianghugs/cf-tunnel-panel:<版本>` 与 `:latest`（单架构 amd64）。推送发生在「本机 /healthz 校验 + 公网校验」都通过之后，保证发布出去的镜像就是刚跑起来的那份。
+- **修复 `tools/release.sh` 旧镜像回收的作用域**：那段回收逻辑原来缩进落在 `if [ "$DO_BUILD" -eq 1 ]` 外面，导致不带 `--build` 的纯文档/脚本发布也会删本机旧镜像；现在只在真的构建镜像时执行。
+
+## 验证
+
+- `bash -n tools/release.sh` 通过；`release.sh --dry` 计划里出现「7. 推送 Docker Hub」。
+- workflow YAML 解析通过（11 个 step），各 step 的 shell 片段单独跑过：有 token → `on=true`，无 token → `on=false`，`images` 多行输出格式正确。
+- 上一版（0.29.71）已手工补推过一次 Hub 做冒烟：`0.29.71` 与 `latest` 两个 tag 都在，匿名可直接拉取，镜像内 `.code-hash` 与线上 leader 的 `code`/`imageCode` 一致。
+
+## 升级建议
+
+- 想用预构建镜像：`docker pull jianghugs/cf-tunnel-panel:0.29.72`
+- 本机部署仍走原有滚动升级 / HA 逐色换镜像流程，行为不变。
+
 ## v0.29.71
 
 # v0.29.71
