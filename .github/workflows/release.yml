@@ -32,6 +32,21 @@ jobs:
             echo "历史版本回填（最高版本是 $latest）→ 跳过镜像构建，只建 Release"
           fi
 
+      # Docker Hub 是「有 token 就推、没配就跳过」：不把 secret 设成硬依赖，
+      # 否则没配 secret 的 fork 或历史回填 tag 会把整个 release 拖挂。
+      - id: hub
+        if: steps.gate.outputs.build == 'true'
+        env:
+          TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+            echo "已配置 DOCKERHUB_TOKEN → 同时推 Docker Hub"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::没配置 secrets.DOCKERHUB_TOKEN，本次只推 ghcr.io"
+          fi
+
       - uses: docker/setup-buildx-action@v3
         if: steps.gate.outputs.build == 'true'
 
@@ -42,11 +57,31 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: docker/login-action@v3
+        if: steps.gate.outputs.build == 'true' && steps.hub.outputs.on == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME || 'jianghugs' }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 同一批镜像层推两个仓库：metadata-action 支持多行 images
+      - id: images
+        if: steps.gate.outputs.build == 'true'
+        env:
+          REPO: ${{ github.repository }}
+          HUB: ${{ steps.hub.outputs.on }}
+        run: |
+          {
+            echo 'images<<EOF'
+            echo "ghcr.io/$REPO"
+            if [ "$HUB" = "true" ]; then echo "jianghugs/cf-tunnel-panel"; fi
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - id: meta
         if: steps.gate.outputs.build == 'true'
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ${{ steps.images.outputs.images }}
           tags: |
             type=ref,event=tag
             type=semver,pattern={{version}}
@@ -71,6 +106,7 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           BUILT: ${{ steps.gate.outputs.build }}
+          HUB: ${{ steps.hub.outputs.on }}
         run: |
           ver="${GITHUB_REF_NAME#v}"
           echo "ver=$ver" >> "$GITHUB_OUTPUT"
@@ -93,7 +129,7 @@ jobs:
               print('这个版本的详细变更见 [CHANGELOG.md](https://github.com/%s/blob/main/CHANGELOG.md)。' % repo)
 
           if os.environ.get('BUILT') != 'true':
-              # 历史版本回填：没有对应的 ghcr 镜像，别给 user 一条会 404 的 docker pull
+              # 历史版本回填：没有对应的镜像，别给 user 一条会 404 的 docker pull
               print()
               print('> 历史版本补打的 tag：只记录该版本的发布点，未构建镜像。')
               raise SystemExit(0)
@@ -106,6 +142,9 @@ jobs:
           print('```bash')
           print('docker pull ghcr.io/%s:%s' % (repo, ver))
           print('docker pull ghcr.io/%s:latest' % repo)
+          if os.environ.get('HUB') == 'true':
+              print('docker pull jianghugs/cf-tunnel-panel:%s' % ver)
+              print('docker pull jianghugs/cf-tunnel-panel:latest')
           print('```')
           PY
           echo "----- release-notes.md -----"

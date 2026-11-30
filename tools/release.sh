@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # 一键发版：升版本 → 写 CHANGELOG → 提交 → 打 tag → push →（可选）构建镜像并滚动升级
 # 用法：
-#   tools/release.sh 0.29.5 --notes-file /tmp/notes.md [--build] [--no-push] [--dry] [--force]
+#   tools/release.sh 0.29.5 --notes-file /tmp/notes.md [--build] [--push-hub] [--no-push] [--dry] [--force]
 # 说明：
 #   --notes-file  Release/CHANGELOG 的正文（markdown 列表），必填；脚本把它插到 CHANGELOG 顶部
 #   --build       额外构建镜像、打 tag、跑 tools/rolling-upgrade.sh --apply，并校验 /healthz
+#   --push-hub    构建完把镜像推到 Docker Hub（jianghugs/cf-tunnel-panel，$VERSION + latest）；需先 docker login
 #   --no-push     只本地提交与打 tag，不 push（想先复核时用）
 #   --dry         只打印将要做什么，不写任何文件
 #   --force       允许工作区不干净 / 版本号没变
 set -euo pipefail
 
-VERSION=""; NOTES=""; DO_BUILD=0; NO_PUSH=0; DRY=0; FORCE=0
+VERSION=""; NOTES=""; DO_BUILD=0; NO_PUSH=0; DRY=0; FORCE=0; PUSH_HUB=0
 PANEL_PORT="${PANEL_PORT:-8090}"
 
 while [ $# -gt 0 ]; do
@@ -18,10 +19,11 @@ while [ $# -gt 0 ]; do
     0.*|[0-9]*) VERSION="$1"; shift ;;
     --notes-file) NOTES="${2:-}"; shift 2 ;;
     --build) DO_BUILD=1; shift ;;
+    --push-hub) PUSH_HUB=1; shift ;;
     --no-push) NO_PUSH=1; shift ;;
     --dry) DRY=1; shift ;;
     --force) FORCE=1; shift ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/p' "$0"; exit 0 ;;
     *) echo "未知参数：$1" >&2; exit 2 ;;
   esac
 done
@@ -62,6 +64,7 @@ cat <<EOF
   4. git tag               : v$VERSION
   5. git push              : origin ${BRANCH}$([ "$NO_PUSH" -eq 1 ] && echo "（已跳过）")
 $([ "$DO_BUILD" -eq 1 ] && echo "  6. 构建镜像 + 滚动升级 + 校验 /healthz（端口 $PANEL_PORT）" || echo "  6. 跳过镜像构建（要构建加 --build）")
+$([ "$PUSH_HUB" -eq 1 ] && echo "  7. 推送 Docker Hub  : ${HUB_REPO:-jianghugs/cf-tunnel-panel}:$VERSION 与 :latest" || true)
 EOF
 if [ "$DRY" -eq 1 ]; then echo; echo "（--dry 到此为止，没有写入任何文件）"; exit 0; fi
 
@@ -185,6 +188,21 @@ if d.get("drift") is not False:
     [ "$PCODE" = "200" ] || die "公网不通（$PCODE）：查 cloudflared 是否在线、8080 上是不是只有生产 Caddy"
     echo "✅ 公网校验通过"
   fi
+
+  # 推到 Docker Hub：放在「本机 + 公网都验过」之后 —— 发布出去的镜像必须是已经跑起来过的那份。
+  # 认证靠本机已有的 /root/.docker/config.json（docker login 一次即可），脚本不再收 token。
+  if [ "$PUSH_HUB" -eq 1 ]; then
+    HUB_REPO="${HUB_REPO:-jianghugs/cf-tunnel-panel}"
+    step "推送 Docker Hub（$HUB_REPO）"
+    if [ ! -s "$HOME/.docker/config.json" ]; then
+      die "本机没有 docker 登录凭据，先执行：docker login -u jianghugs"
+    fi
+    docker tag "cf-tunnel-panel:$VERSION" "$HUB_REPO:$VERSION"
+    docker tag "cf-tunnel-panel:$VERSION" "$HUB_REPO:latest"
+    docker push "$HUB_REPO:$VERSION"
+    docker push "$HUB_REPO:latest"
+    echo "✅ 已推送 https://hub.docker.com/r/$HUB_REPO （$VERSION + latest，单架构 amd64）"
+  fi
 fi
 
   # 旧镜像回收：面板镜像每版约 460MB，只留最近 2 个 tag
@@ -203,5 +221,6 @@ cat <<EOF
 接下来可以核对：
   Release : https://github.com/jianghugs/cf-tunnel-panel/releases/tag/v$VERSION
   CI      : curl -sL "https://api.github.com/repos/jianghugs/cf-tunnel-panel/actions/runs?per_page=1" | grep -E '"conclusion"|"name"'
-  镜像    : docker pull ghcr.io/jianghugs/cf-tunnel-panel:$VERSION
+  镜像    : docker pull ghcr.io/jianghugs/cf-tunnel-panel:$VERSION$([ "$PUSH_HUB" -eq 1 ] && echo "
+            docker pull ${HUB_REPO:-jianghugs/cf-tunnel-panel}:$VERSION")
 EOF
