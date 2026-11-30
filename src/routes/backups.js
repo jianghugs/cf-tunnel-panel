@@ -30,7 +30,11 @@ const {
   notify,
   users,
   authOf,
+  auditRecord,
+  clientIpOf,
 } = require('./_deps');
+
+const remotebackup = require('../core/remotebackup');
 
 async function handle(p, req, res, url) {
   if (p === '/api/backups/diff' && req.method === 'GET') {
@@ -105,6 +109,84 @@ async function handle(p, req, res, url) {
   }
 
   // ---- Docker 容器（一键加规则）
+  // ---- 异地备份（SSH）：配置 / 私钥 / 测试连通 / 立即备份 ----
+  if (p === '/api/backup/remote' && req.method === 'GET') {
+    const rb = remotebackup.validate(state.settings.remoteBackup || {});
+    return sendJson(res, 200, {
+      ok: true,
+      cfg: {
+        enabled: rb.enabled, host: rb.host, port: rb.port, user: rb.user, dir: rb.dir,
+        keep: rb.keep, hours: rb.hours, hasKey: remotebackup.hasKey(),
+        keyHint: rb.keyHint || remotebackup.fingerprint() || '',
+      },
+      last: { at: rb.lastRunAt || 0, ok: rb.lastOk, msg: rb.lastMsg || '', size: rb.lastSize || 0 },
+    });
+  }
+  if (p === '/api/backup/remote' && req.method === 'POST') {
+    try {
+      const body = await readBody(req);
+      const rb = remotebackup.validate(body || {});
+      const prev = state.settings.remoteBackup || {};
+      state.settings.remoteBackup = {
+        enabled: rb.enabled, host: rb.host, port: rb.port, user: rb.user, dir: rb.dir,
+        keep: rb.keep, hours: rb.hours,
+        lastRunAt: prev.lastRunAt || 0,
+        lastOk: prev.lastOk === undefined ? null : prev.lastOk,
+        lastMsg: prev.lastMsg || '', lastSize: prev.lastSize || 0,
+        keyHint: prev.keyHint || remotebackup.fingerprint() || '',
+      };
+      await saveState('remote-backup');
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: req.method, path: p, status: 200,
+        action: '修改异地备份配置', target: 'host=' + (rb.host || '空') + ' dir=' + rb.dir });
+      return sendJson(res, 200, { ok: true });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+  if (p === '/api/backup/remote/key' && req.method === 'POST') {
+    try {
+      const body = await readBody(req);
+      const r = remotebackup.saveKey(body && body.key);
+      state.settings.remoteBackup = Object.assign({}, state.settings.remoteBackup || {}, { keyHint: r.keyHint });
+      await saveState('remote-backup-key');
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: req.method, path: p, status: 200,
+        action: '保存异地备份私钥', target: r.keyHint });
+      return sendJson(res, 200, { ok: true, keyHint: r.keyHint });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+  if (p === '/api/backup/remote/test' && req.method === 'POST') {
+    try {
+      const r = await remotebackup.test(state.settings.remoteBackup || {});
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: req.method, path: p, status: r.ok ? 200 : 400,
+        action: '测试异地备份连通', target: r.ok ? 'ok' : String(r.error || 'fail').slice(0, 120) });
+      return sendJson(res, r.ok ? 200 : 400, r);
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+  if (p === '/api/backup/remote/run' && req.method === 'POST') {
+    const cfg = state.settings.remoteBackup || {};
+    try {
+      const r = await remotebackup.backup(cfg);
+      const mb = (r.size / 1048576).toFixed(2);
+      state.settings.remoteBackup = Object.assign({}, cfg, {
+        lastRunAt: Date.now(), lastOk: true, lastSize: r.size,
+        lastMsg: `已推送 ${r.name}（${mb} MB）` + (r.pruned ? `，远端清了 ${r.pruned} 份旧备份` : ''),
+      });
+      await saveState('remote-backup-run');
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: req.method, path: p, status: 200,
+        action: '异地备份', target: r.name });
+      log(`异地备份成功：${r.name}（${mb} MB）→ ${r.remote}`, 'panel');
+      return sendJson(res, 200, { ok: true, name: r.name, size: r.size, remote: r.remote, pruned: r.pruned });
+    } catch (e) {
+      state.settings.remoteBackup = Object.assign({}, cfg, { lastRunAt: Date.now(), lastOk: false, lastMsg: e.message });
+      try { await saveState('remote-backup-run'); } catch { /* ignore */ }
+      log('异地备份失败：' + e.message, 'panel');
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
   if (p === '/api/docker/containers' && req.method === 'GET') {
     return sendJson(res, 200, await dockerContainers());
   }

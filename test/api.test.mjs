@@ -589,6 +589,25 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('首次配置向导: 能重新打开', rs.status === 200 && rs.d.ok === true && rs.d.status.needed === false, String(rs.status));
 }
 
+// ---- v0.29.79 异地备份（SSH）----
+{
+  const r = await j('/api/backup/remote');
+  ok('异地备份: 能读配置', r.status === 200 && r.d.ok === true && typeof r.d.cfg.hasKey === 'boolean', String(r.status));
+  ok('异地备份: 不回显私钥', !JSON.stringify(r.d.cfg || {}).includes('PRIVATE KEY'));
+  const badHost = await j('/api/backup/remote', { method: 'POST', body: { host: 'h o s t' } });
+  ok('异地备份: 非法主机名被拒', badHost.status === 400, String(badHost.status));
+  const badDir = await j('/api/backup/remote', { method: 'POST', body: { dir: '/root/../etc' } });
+  ok('异地备份: 含 .. 的远端目录被拒', badDir.status === 400, String(badDir.status));
+  const badPort = await j('/api/backup/remote', { method: 'POST', body: { port: 99999 } });
+  ok('异地备份: 非法端口被拒', badPort.status === 400, String(badPort.status));
+  const badKey = await j('/api/backup/remote/key', { method: 'POST', body: { key: 'not-a-key' } });
+  ok('异地备份: 非私钥内容被拒', badKey.status === 400, String(badKey.status));
+  const noRun = await j('/api/backup/remote/run', { method: 'POST', body: {} });
+  ok('异地备份: 没配主机时运行被拒', noRun.status === 400 && /主机|私钥/.test(noRun.d.error || ''), String(noRun.status));
+  const noTest = await j('/api/backup/remote/test', { method: 'POST', body: {} });
+  ok('异地备份: 没配主机时测试被拒', noTest.status === 400, String(noTest.status));
+}
+
 // ---- 新查询接口 ----
 const tr = await j('/api/traffic?hours=6');
 ok('/api/traffic 结构正确', tr.d.ok && Array.isArray(tr.d.buckets) && tr.d.buckets.length === 6, String(tr.d.buckets && tr.d.buckets.length));

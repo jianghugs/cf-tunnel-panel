@@ -1359,5 +1359,31 @@ const EN_V0450 = {
 };
 Object.assign(EN, EN_V0450);
 
+// v0.29.79 异地备份（SSH）
+const EN_V0460 = {
+  '异地备份': 'Offsite backup',
+  '异地备份（SSH）': 'Offsite backup (SSH)',
+  '把 state.json、规则备份、配置快照打包推到另一台机器。私钥只存在本机（data/remote-backup，权限 600），界面只显示指纹':
+    'Pushes state.json, rule backups and config snapshots to another machine. The private key stays on this host only (data/remote-backup, mode 600); the UI shows just its fingerprint',
+  '目标机要能 SSH 登录': 'The target must accept SSH login',
+  '端口': 'Port',
+  '远端目录': 'Remote directory',
+  '不存在会自动创建': 'Created if missing',
+  '远端保留份数': 'Copies to keep remotely',
+  '间隔（小时）': 'Interval (hours)',
+  '启用定时备份（只在主实例上跑，每 10 分钟检查一次）': 'Enable scheduled backups (leader only, checked every 10 minutes)',
+  'SSH 私钥': 'SSH private key',
+  '还没有私钥': 'No key yet',
+  '保存配置': 'Save settings',
+  '保存私钥': 'Save key',
+  '测试连接': 'Test connection',
+  '立即备份一次': 'Back up now',
+  '目标机只需要': 'The target only needs',
+  '，不要求装 rsync。备份内容是': '; rsync is not required. Backed up files:',
+  '。私钥在容器里若能直接被 ssh 读到即可，口令登录不支持（BatchMode）。':
+    '. The key must be readable by ssh inside the container; password auth is not supported (BatchMode).',
+};
+Object.assign(EN, EN_V0460);
+
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

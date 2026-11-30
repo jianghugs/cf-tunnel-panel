@@ -1079,3 +1079,101 @@ document.addEventListener('DOMContentLoaded', () => {
     location.href = '/setup';
   });
 });
+
+
+// ---- 异地备份（SSH，v0.29.79）----
+async function loadRemoteBackup() {
+  const tag = $('#rbState');
+  if (!tag) return;
+  try {
+    const d = await api('/api/backup/remote');
+    const c = d.cfg || {};
+    const set = (id, v) => { const el = $(id); if (el) el.value = v == null ? '' : v; };
+    set('#rbHost', c.host);
+    set('#rbPort', c.port || 22);
+    set('#rbUser', c.user || 'root');
+    set('#rbDir', c.dir || '/root/cfp-backup');
+    set('#rbKeep', c.keep || 7);
+    set('#rbHours', c.hours || 24);
+    if ($('#rbEnabled')) $('#rbEnabled').checked = c.enabled === true;
+    if ($('#rbKeyHint')) {
+      $('#rbKeyHint').textContent = c.hasKey
+        ? '已保存私钥（' + (c.keyHint || '指纹未知') + '），要换就重新粘一份再点「保存私钥」'
+        : '还没有私钥：把目标机登录用的私钥粘进来';
+    }
+    const configured = !!c.host && c.hasKey;
+    const lastOk = (d.last || {}).ok;
+    tag.textContent = !configured ? '未配置' : (lastOk === false ? '上次失败' : '已配置');
+    tag.className = 'tag ' + (!configured ? '' : (lastOk === false ? 'err' : 'ok'));
+    const L = d.last || {};
+    if ($('#rbLast')) {
+      $('#rbLast').textContent = L.at
+        ? '上次运行：' + new Date(L.at).toLocaleString() + ' · ' + (L.ok ? '成功' : '失败') + ' · ' + (L.msg || '')
+        : '还没跑过备份';
+    }
+  } catch (e) {
+    tag.textContent = '读不到';
+    tag.className = 'tag err';
+  }
+}
+
+function rbBody() {
+  const num = (id, dft) => { const v = Number($(id) ? $(id).value : ''); return Number.isFinite(v) && v > 0 ? v : dft; };
+  return {
+    enabled: !!($('#rbEnabled') && $('#rbEnabled').checked),
+    host: ($('#rbHost') ? $('#rbHost').value : '').trim(),
+    port: num('#rbPort', 22),
+    user: ($('#rbUser') ? $('#rbUser').value : '').trim() || 'root',
+    dir: ($('#rbDir') ? $('#rbDir').value : '').trim() || '/root/cfp-backup',
+    keep: num('#rbKeep', 7),
+    hours: num('#rbHours', 24),
+  };
+}
+
+function rbMsg(text, bad) {
+  const el = $('#rbMsg');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'hint' + (bad ? ' err' : '');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadRemoteBackup().catch(() => {});
+  const save = $('#btnRbSave');
+  if (save) save.addEventListener('click', async () => {
+    try {
+      await api('/api/backup/remote', { method: 'POST', body: rbBody() });
+      rbMsg('配置已保存' + (rbBody().enabled ? '，主实例会按间隔自动备份' : '（定时备份未启用）'), false);
+      await loadRemoteBackup();
+    } catch (e) { rbMsg('保存失败：' + (e.message || e), true); }
+  });
+  const key = $('#btnRbKey');
+  if (key) key.addEventListener('click', async () => {
+    const pem = ($('#rbKey') ? $('#rbKey').value : '').trim();
+    if (!pem) return rbMsg('先把私钥粘到上面的框里', true);
+    try {
+      const r = await api('/api/backup/remote/key', { method: 'POST', body: { key: pem } });
+      if ($('#rbKey')) $('#rbKey').value = '';
+      rbMsg('私钥已保存（' + (r.keyHint || '') + '），建议顺手点一下「测试连接」', false);
+      await loadRemoteBackup();
+    } catch (e) { rbMsg('私钥保存失败：' + (e.message || e), true); }
+  });
+  const test = $('#btnRbTest');
+  if (test) test.addEventListener('click', async () => {
+    rbMsg('正在连…', false);
+    try {
+      const r = await api('/api/backup/remote/test', { method: 'POST', body: {} });
+      rbMsg(r.message || '连通正常', false);
+    } catch (e) { rbMsg('连不上：' + (e.message || e), true); }
+  });
+  const run = $('#btnRbRun');
+  if (run) run.addEventListener('click', async () => {
+    run.disabled = true;
+    rbMsg('正在打包上传…', false);
+    try {
+      const r = await api('/api/backup/remote/run', { method: 'POST', body: {} });
+      rbMsg('已推送 ' + r.name + '（' + (r.size / 1048576).toFixed(2) + ' MB → ' + r.remote + '）', false);
+    } catch (e) { rbMsg('备份失败：' + (e.message || e), true); }
+    finally { run.disabled = false; loadRemoteBackup().catch(() => {}); }
+  });
+});

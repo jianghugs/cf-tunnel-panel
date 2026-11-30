@@ -603,6 +603,22 @@ function startLeaderWork() {
   // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
   // leaderMode 防重入，tick 只挂一次。
   setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
+  // 异地备份定时：每 10 分钟看一眼，到点（默认 24h）就把 state/backups/config 推一次。
+  // 只在 leader 上挂（standby 不推），leaderMode 防重入保证只挂一次。
+  require('./core/remotebackup').startScheduler(
+    () => (state.settings && state.settings.remoteBackup) || {},
+    async (ok, msg, size) => {
+      try {
+        const cfg = (state.settings && state.settings.remoteBackup) || {};
+        state.settings.remoteBackup = Object.assign({}, cfg, {
+          lastRunAt: Date.now(), lastOk: ok, lastMsg: msg, lastSize: size || 0,
+        });
+        await saveState('remote-backup-auto');
+        log(`异地备份${ok ? '成功' : '失败'}：${msg}`, 'panel');
+      } catch (e) {
+        log('异地备份结果写回失败：' + e.message, 'panel');
+      }
+    });
 }
 leaderMode = lease.init(require('path').join(DATA_DIR, '.leader.json'), {
   onPromote: () => { try { startLeaderWork(); } catch (e) { log('接管失败：' + e.message, 'panel'); } },

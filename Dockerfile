@@ -18,7 +18,7 @@ FROM ${NODE_IMAGE}
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl tzdata \
+ && apt-get install -y --no-install-recommends ca-certificates curl tzdata openssh-client \
  && rm -rf /var/lib/apt/lists/*
 
 # cloudflared 走 Cloudflare 的网络，容器内需要能访问 7844/443 出站

@@ -161,6 +161,10 @@
       "日志审计"
     ],
     [
+      "/api/backup",
+      "备份恢复"
+    ],
+    [
       "/api/backups",
       "备份恢复"
     ],
@@ -238,6 +242,11 @@
     "/api/config/snapshots": "列出配置快照",
     "/api/config/snapshot": "GET 读取某个快照内容；POST 把当前配置存为新快照",
     "/api/config/apply": "把某个快照应用回运行态",
+    "/api/backup/remote": "读取异地备份配置与上次运行结果",
+    "POST /api/backup/remote": "保存异地备份配置（SSH 主机、远端目录、间隔、保留份数）",
+    "/api/backup/remote/key": "保存异地备份用的 SSH 私钥（只落本机，返回指纹）",
+    "/api/backup/remote/test": "测试异地备份连通性（登录 + 建目录 + 目录可写）",
+    "/api/backup/remote/run": "立刻执行一次异地备份（打包 state/backups/config 推到远端）",
     "/api/backups": "列出配置备份（按时间倒序，最多保留 20 份）",
     "/api/backups/diff": "两个备份之间的差异对比",
     "/api/backups/download": "下载某个备份文件",

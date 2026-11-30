@@ -241,6 +241,114 @@
         }
       }
     },
+    "/api/backup/remote": {
+      "get": {
+        "tags": [
+          "备份恢复"
+        ],
+        "summary": "读取异地备份配置与上次运行结果",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "备份恢复"
+        ],
+        "summary": "保存异地备份配置（SSH 主机、远端目录、间隔、保留份数）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/backup/remote/key": {
+      "post": {
+        "tags": [
+          "备份恢复"
+        ],
+        "summary": "保存异地备份用的 SSH 私钥（只落本机，返回指纹）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/backup/remote/run": {
+      "post": {
+        "tags": [
+          "备份恢复"
+        ],
+        "summary": "立刻执行一次异地备份（打包 state/backups/config 推到远端）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/backup/remote/test": {
+      "post": {
+        "tags": [
+          "备份恢复"
+        ],
+        "summary": "测试异地备份连通性（登录 + 建目录 + 目录可写）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
     "/api/backups": {
       "get": {
         "tags": [

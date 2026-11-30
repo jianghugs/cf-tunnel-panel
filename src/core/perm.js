@@ -18,7 +18,7 @@ const POINT_PATHS = {
   maintenance: [/^\/api\/maintenance$/, /^\/api\/monitor\/(mute|unmute)$/],
   settings: [/^\/api\/settings$/, /^\/api\/peers(\/|$)/, /^\/api\/onboard(\/|$)/],
   credentials: [/^\/api\/cf(\/|$)/, /^\/api\/panel-auth$/, /^\/api\/totp(\/|$)/, /^\/api\/notify(\/|$)/, /^\/api\/drill$/],
-  backups: [/^\/api\/backups(\/|$)/, /^\/api\/import$/, /^\/api\/config(\/|$)/, /^\/api\/versions\/rollback$/],
+  backups: [/^\/api\/backups(\/|$)/, /^\/api\/backup(\/|$)/, /^\/api\/import$/, /^\/api\/config(\/|$)/, /^\/api\/versions\/rollback$/],
   logs: [/^\/api\/logs(\/|$)/, /^\/api\/audit(\/|$)/, /^\/api\/caddy\/log$/],
   tools: [/^\/api\/curl$/, /^\/api\/ws-test$/, /^\/api\/bench(\/|$)/, /^\/api\/qr$/, /^\/api\/docker(\/|$)/, /^\/api\/diag$/, /^\/api\/selfcheck(\/|$)/],
   users: [/^\/api\/users(\/|$)/, /^\/api\/viewer$/, /^\/api\/operator$/],

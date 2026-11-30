@@ -57,6 +57,12 @@ function defaultState() {
       // 其他节点（多机器 federation）：把别的机器上的面板 /healthz 收进来做只读观测。
       // 只读（版本/角色/隧道/漂移），不共享 session/state，不做跨机控制。
       peers: [],                 // [{id, name, url, enabled}]
+      // 异地备份（SSH）：把 state.json / backups / config 打包推到另一台机器。
+      // 私钥只存 data/remote-backup/id_ed25519（0600），这里只留指纹。
+      remoteBackup: {
+        enabled: false, host: '', port: 22, user: 'root', dir: '/root/cfp-backup',
+        keep: 7, hours: 24, lastRunAt: 0, lastOk: null, lastMsg: '', lastSize: 0, keyHint: '',
+      },
     },
     // 多个隧道出口：每个 = 一条独立的 cloudflared 进程
     // 可以同时跑「快速隧道 + 命名隧道」或「多个命名隧道（不同账号/域名）」

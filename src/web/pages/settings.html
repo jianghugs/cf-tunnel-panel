@@ -14,7 +14,7 @@
     <a href="#sec-login">登录</a><a href="#sec-sessions">会话</a><a href="#sec-users">用户与权限</a><a href="#sec-totp">双因子</a>
     <a href="#sec-nhist">通知记录</a>
     <span class="sngrp">进阶</span>
-    <a href="#sec-backup">备份</a><a href="#sec-grafana">监控嵌入</a><a href="#sec-io">导入导出</a><a href="#sec-code">配置即代码</a><a href="#sec-about">关于</a>
+    <a href="#sec-backup">备份</a><a href="#sec-remote">异地备份</a><a href="#sec-grafana">监控嵌入</a><a href="#sec-io">导入导出</a><a href="#sec-code">配置即代码</a><a href="#sec-about">关于</a>
     <a href="#sec-version">版本</a><a href="#sec-peers">其他节点</a><a href="#sec-onboard">首次配置</a>
     <a href="#sec-tunnelhelp" class="snh" title="怎么申请隧道 token">?</a>
   </nav>
@@ -207,6 +207,34 @@
     <div class="hd"><h2>备份与回滚</h2><div class="sub">每次保存都会留一份，最多 20 份</div><div class="right"><button class="sm ghost" id="btnBackupRefresh">刷新</button></div></div>
     <div class="bd tight" id="backupList"><div class="empty">读取中…</div></div>
     <div class="bd tight" id="diffOut"></div>
+  </div>
+  <div id="sec-remote" class="card">
+    <div class="hd"><h2>异地备份（SSH）</h2>
+      <div class="sub">把 state.json、规则备份、配置快照打包推到另一台机器。私钥只存在本机（data/remote-backup，权限 600），界面只显示指纹</div>
+      <div class="right"><span class="tag" id="rbState">读取中…</span></div></div>
+    <div class="bd stack">
+      <div class="form-grid">
+        <div class="field"><label>主机</label><input id="rbHost" placeholder="192.168.0.108 或 nas.local"><span class="hint">目标机要能 SSH 登录</span></div>
+        <div class="field"><label>端口</label><input id="rbPort" value="22"></div>
+        <div class="field"><label>用户名</label><input id="rbUser" value="root"></div>
+        <div class="field"><label>远端目录</label><input id="rbDir" value="/root/cfp-backup"><span class="hint">不存在会自动创建</span></div>
+        <div class="field"><label>远端保留份数</label><input id="rbKeep" value="7"></div>
+        <div class="field"><label>间隔（小时）</label><input id="rbHours" value="24"></div>
+      </div>
+      <label class="chk-line"><input type="checkbox" id="rbEnabled"> <span>启用定时备份（只在主实例上跑，每 10 分钟检查一次）</span></label>
+      <div class="field"><label>SSH 私钥</label>
+        <textarea id="rbKey" rows="3" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+        <span class="hint" id="rbKeyHint">还没有私钥</span></div>
+      <div class="row-actions">
+        <button class="primary" id="btnRbSave">保存配置</button>
+        <button class="ghost" id="btnRbKey">保存私钥</button>
+        <button class="ghost" id="btnRbTest">测试连接</button>
+        <button class="ghost" id="btnRbRun">立即备份一次</button>
+      </div>
+      <div class="hint" id="rbMsg">—</div>
+      <div class="hint" id="rbLast">—</div>
+      <div class="hint">目标机只需要 <span class="mono">ssh</span> 与 <span class="mono">tar</span>，不要求装 rsync。备份内容是 <span class="mono">state.json</span>、<span class="mono">sessions.json</span>、<span class="mono">backups/</span>、<span class="mono">config/</span>。私钥在容器里若能直接被 ssh 读到即可，口令登录不支持（BatchMode）。</div>
+    </div>
   </div>
 
   <div id="sec-io" class="card">

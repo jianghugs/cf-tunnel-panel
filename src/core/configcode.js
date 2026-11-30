@@ -8,7 +8,8 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const KEEP_TOTAL = 80;   // 一共留 80 份
+const KEEP_TOTAL = 40;   // 一共留 40 份（另外按时间清一轮：见 writeSnapshot）
+const KEEP_DAYS = 30;    // 超过 30 天的快照直接删（低流量机器上「存一次留一份」会一直堆到上限）
 const KEEP_PLAIN = 10;   // 最近 10 份保持明文（方便直接看 / diff），更老的压成 .json.gz
 const isSnap = (f) => (f.endsWith('.json') || f.endsWith('.json.gz')) && f !== 'last-applied.json';
 
@@ -120,6 +121,13 @@ function writeSnapshot(dataDir, cfg, label = 'apply') {
   const all = fs.readdirSync(dir).filter(isSnap).sort();
   for (const f of all.slice(0, Math.max(0, all.length - KEEP_TOTAL))) {
     try { fs.unlinkSync(path.join(dir, f)); } catch { /* ignore */ }
+  }
+  // 再按时间清一轮：数量上限之外还要有时间上限，否则「每月动一次配置」的机器
+  // 会把几十天前的快照一直留到凑满 40 份
+  const cutoff = Date.now() - KEEP_DAYS * 86400000;
+  for (const f of fs.readdirSync(dir).filter(isSnap)) {
+    const p = path.join(dir, f);
+    try { if (fs.statSync(p).mtimeMs < cutoff) fs.unlinkSync(p); } catch { /* ignore */ }
   }
   // 老快照压 gzip：80 份明文要 600KB+，压完只剩三分之一，读的时候 parse 一次没差别
   const kept = fs.readdirSync(dir).filter(isSnap).sort();

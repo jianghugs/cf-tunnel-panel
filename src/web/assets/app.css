@@ -831,3 +831,6 @@ table { font-variant-numeric: tabular-nums; }
 .obres div{display:flex;flex-direction:column;gap:2px;min-width:0}
 .obres span{font-size:var(--fs-sm);color:var(--dim);word-break:break-all}
 .row-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+
+.chk-line{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm);color:var(--fg)}
+.chk-line input{margin:0}

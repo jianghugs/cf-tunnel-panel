@@ -1,18 +1,16 @@
-# Prometheus 告警规则（cf-tunnel-panel v0.20.0）
+# Prometheus 告警规则（cf-tunnel-panel）
 #
 # 用法：
 #   1) 把本文件放到 Prometheus 的 rules 目录，在 prometheus.yml 里引用：
 #        rule_files:
 #          - /etc/prometheus/rules/cf-tunnel-panel.yml
-#   2) 抓取配置（每台实例各一个 target；集群视角指标两台一致，抓一台也够）：
+#   2) 抓取配置：三个 target 各有用处 —— 8080 是「业务视角」（经 Caddy 转到当前 leader），
+#      8090/8095 是两色实例本身。HA 常驻时三个都要抓；只抓 8080 会让 standby 在监控里消失，
+#      而且 8080 的上游是 round_robin，抓到的 cf_role 会在 leader/standby 之间跳（见 LeaderFlapping）。
 #        - job_name: cf-tunnel-panel
 #          metrics_path: /metrics
 #          static_configs:
-#            - targets: ['192.168.1.55:8090', '192.168.1.55:8095']
-#          relabel_configs:
-#            # 8095 可能长期停着（备份槽位），down 的 target 用下面的 PanelDown 规则排除
-#            - source_labels: [__address__]
-#              target_label: instance
+#            - targets: ['127.0.0.1:8080', '127.0.0.1:8090', '127.0.0.1:8095']
 #
 # 注意：/metrics 是免登录的（只有聚合计数，不含配置细节），所以不需要 basic_auth。
 # 如果外面还套了 Cloudflare Access 或反代鉴权，请给 Prometheus 配 basic_auth 或用内网直连。
@@ -46,7 +44,10 @@ groups:
             两条隧道会全部停摆。看日志里 `[lease]` 相关的行。
 
       - alert: LeaderFlapping
-        expr: changes(cf_role{role="leader"}[15m]) > 3
+        # 必须排除 8080：那个 target 经 Caddy round_robin 到两色，cf_role 每次抓取都在
+        # leader/standby 之间跳，changes() 会一路涨（实测 15 分钟 51 次）——纯假告警。
+        # 只认 8090/8095 各自的指标，它们反映真实的租约变更。
+        expr: changes(cf_role{role="leader", instance!="127.0.0.1:8080"}[15m]) > 3
         for: 5m
         labels:
           severity: warning
@@ -118,8 +119,11 @@ groups:
             常见是 state.json 权限、Caddy admin 不可达、或某个 core 模块抛异常。
 
       - alert: PanelAuthScan
-        expr: increase(cf_panel_requests_total{status="4xx"}[10m]) > 200
-        for: 10m
+        # 阈值 200 太敏感：跑一轮 api.test.mjs、diag 探针、或者健康检查打错路径都能凑出几百个 4xx。
+        # 4xx 是聚合桶（分不出 401/403 与 404），所以放宽到 800/10min 且连续 15 分钟才报；
+        # 真被扫的时候量级是几千到几万。要临时静音用面板「监控 → 告警静默」。
+        expr: increase(cf_panel_requests_total{status="4xx"}[10m]) > 800
+        for: 15m
         labels:
           severity: warning
         annotations:
