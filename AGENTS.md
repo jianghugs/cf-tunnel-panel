@@ -41,10 +41,15 @@ bash tools/release.sh <ver> --notes-file /tmp/notes-<ver>.md --build --force
 它会：改 `package.json` → 往 `CHANGELOG.md` 插该版本段（**不要手写，否则脚本会拒绝**）→ `git add -A` 提交 →
 打 tag → push（带 6 次重试）→ `--build` 构建镜像 → 滚动升级（blue↔green）→ 断言 `/healthz`。
 
-发布后等 1–2 分钟再查 Release 与 ghcr 短 tag（workflow 有延迟）：
+镜像会同时推到 **ghcr.io**（CI 构建，amd64+arm64）与 **Docker Hub `jianghugs/cf-tunnel-panel`**
+（CI 侧靠 secret `DOCKERHUB_TOKEN`，没配就只推 ghcr 并留一条 warning；本机侧用 `--push-hub` 补推，
+单架构）。`--push-hub` 在「本机 + 公网都验过」之后才推，发布出去的镜像一定是跑起来过的那份。
+
+发布后等 1–2 分钟再查 Release 与 ghcr / Docker Hub 短 tag（workflow 有延迟）：
 
 ```bash
 curl -s https://api.github.com/repos/jianghugs/cf-tunnel-panel/releases/latest | grep tag_name
+curl -s "https://hub.docker.com/v2/repositories/jianghugs/cf-tunnel-panel/tags?page_size=5" | head -c 400
 curl -s https://panel.jianghugs.shop/healthz      # version / mode / code / imageCode / drift
 ```
 

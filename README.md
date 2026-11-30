@@ -206,13 +206,21 @@ Gotcha worth knowing: Alertmanager 0.28 rejects `http_config.headers` (`field he
 ## Releases and prebuilt images
 
 Every tagged version publishes a [GitHub Release](https://github.com/jianghugs/cf-tunnel-panel/releases)
-and a multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io`:
+and a multi-arch image (`linux/amd64`, `linux/arm64`) to `ghcr.io`, mirrored to Docker Hub
+(`jianghugs/cf-tunnel-panel`) when the `DOCKERHUB_TOKEN` repository secret is set:
 
 ```bash
 docker pull ghcr.io/jianghugs/cf-tunnel-panel:0.29.4     # exact version
 docker pull ghcr.io/jianghugs/cf-tunnel-panel:0.29       # latest 0.29.x
 docker pull ghcr.io/jianghugs/cf-tunnel-panel:latest     # newest
+
+docker pull jianghugs/cf-tunnel-panel:0.29.71            # same layers, Docker Hub mirror
+docker pull jianghugs/cf-tunnel-panel:latest
 ```
+
+To also push from your own machine (single-arch amd64, useful when CI is queued or the
+secret is not configured yet), run `docker login -u jianghugs` once and add `--push-hub`
+to the release command.
 
 Release notes come straight from the matching section of `CHANGELOG.md`.
 
