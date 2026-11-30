@@ -412,7 +412,8 @@ async function handler(req, res) {
   // 首次配置向导的闸门：还没连上 Cloudflare 时，配置页一律跳 /setup。
   // 只锁「隧道出口 / 代理规则 / 工具箱 / 设置」这几页（总览、观测、监控照旧能看），
   // 且只对内置管理员生效——运维/只读账号本来就没有配置权，不该被绕进向导。
-  if (req.method === 'GET' && (auth.role || 'admin') === 'admin') {
+  // CI / 自动化里不想被向导拦（它们的 data 目录本来就是空的），设 PANEL_ONBOARD_GATE=0 即可
+  if (req.method === 'GET' && (auth.role || 'admin') === 'admin' && process.env.PANEL_ONBOARD_GATE !== '0') {
     try {
       const ob = _onboard.status();
       if (ob.needed && _onboard.isConfigPage(p)) {

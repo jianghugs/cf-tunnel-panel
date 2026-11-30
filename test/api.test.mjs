@@ -581,7 +581,7 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   const ob = await j('/api/onboard');
   ok('首次配置向导: 能读状态 [200]', ob.status === 200 && ob.d.ok === true, String(ob.status));
   ok('首次配置向导: 四步齐全', Array.isArray(ob.d.steps) && ob.d.steps.length === 4, (ob.d.steps || []).map((s) => s.key).join(','));
-  ok('首次配置向导: 已配置时不拦', ob.d.needed === false, JSON.stringify({ needed: ob.d.needed, configured: ob.d.configured }));
+  ok('首次配置向导: 拦截判定自洽', ob.d.needed === (!ob.d.configured && !ob.d.done && !ob.d.skipped), JSON.stringify({ needed: ob.d.needed, configured: ob.d.configured, done: ob.d.done, skipped: ob.d.skipped }));
   ok('首次配置向导: 带面板端口', typeof ob.d.panelPort === 'number' && ob.d.panelPort > 0, String(ob.d.panelPort));
   const sk = await j('/api/onboard/skip', { method: 'POST', body: {} });
   ok('首次配置向导: 管理员能跳过 [200]', sk.status === 200 && sk.d.ok === true, String(sk.status));
