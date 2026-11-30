@@ -25,6 +25,8 @@ const {
 } = require('./_deps');
 
 const { probePeers } = require('../core/peers');
+const fs = require('fs');
+const { log } = require('../core/util');
 
 // 一键体检缓存：连点、或者概览/监控两个页面同时打开时，20 秒内复用上一次结果
 // （出口探测要打公网、Caddy/Prometheus/Grafana 各一次，是最贵的一组检查）
@@ -178,6 +180,43 @@ async function handle(p, req, res, url) {
 
   // HA 两色：blue :8090 / green :8095 各自的 /healthz 快照。
   // 一色在场时另一色本来就该是「没监听」，所以这里不做告警，只如实把两格都摆出来。
+  // 宿主机计划任务快照：容器里看不到 crontab，只能读 tools/cron-status.sh 写下的文件
+  if (p === '/api/ops/cron' && req.method === 'GET') {
+    const { DATA_DIR } = require('../core/paths');
+    const f = path.join(DATA_DIR, 'ops', 'cron-status.json');
+    let data = null;
+    try {
+      data = JSON.parse(fs.readFileSync(f, 'utf8'));
+    } catch (e) {
+      const miss = e && e.code === 'ENOENT';
+      return sendJson(res, 200, {
+        ok: true,
+        available: false,
+        hint: miss
+          ? '宿主机还没写过 cron 快照：把 tools/cron-status.sh 加进 crontab（*/5 * * * *）即可'
+          : `读不到 cron 快照：${e.message}`,
+      });
+    }
+    return sendJson(res, 200, Object.assign({ ok: true, available: true }, data));
+  }
+
+  // 面板里点「立即执行」：只排队，真正跑的是宿主机 tools/ops-agent.sh（白名单两个脚本）
+  if (p === '/api/ops/cron/run' && req.method === 'POST') {
+    if ((authOf(req).role || 'admin') !== 'admin') return sendJson(res, 403, { ok: false, error: '只有管理员能手动执行计划任务' });
+    const { DATA_DIR } = require('../core/paths');
+    const body = await readBody(req);
+    const job = String(body.job || '').trim();
+    const JOBS = ['git-snapshot', 'prune-logs'];
+    if (!JOBS.includes(job)) return sendJson(res, 400, { ok: false, error: '只支持 ' + JOBS.join(' / ') });
+    const dir = path.join(DATA_DIR, 'ops');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'cron-run.json'), JSON.stringify({ job, at: Date.now(), by: authOf(req).who }, null, 1));
+    auditRecord({ action: '手动执行计划任务', target: job, ip: clientIpOf(req), actor: authOf(req).who, method: req.method, path: p, status: 200, ms: 0 });
+    log('已排队手动执行计划任务：' + job, 'panel');
+    return sendJson(res, 200, { ok: true, job, hint: '宿主机 cron 一分钟内执行' });
+  }
+
+
   if (p === '/api/ha/slots' && req.method === 'GET') {
     const probe = (port) => new Promise((resolve) => {
       const rq = http.request({ host: '127.0.0.1', port, path: '/healthz', method: 'GET', timeout: 3000 }, (r) => {

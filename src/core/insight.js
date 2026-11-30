@@ -424,14 +424,22 @@ let histTick = 0;
 // Caddy 的 access.log 只覆盖「经由代理的业务流量」，面板自己的 /api 请求不在里面。
 // 想回答「面板最近是不是被谁狂扫」就得自己数：这里只做内存计数（每实例一份，
 // 进程重启归零），通过 /metrics 暴露，别指望它当持久审计（那是 audit.log 的活）。
-const panelReq = { total: 0, since: Date.now(), byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 }, byPath: new Map() };
+const panelReq = { total: 0, since: Date.now(), byStatus: { '2xx': 0, '3xx': 0, '4xx': 0, '5xx': 0 }, byCode: {}, loginFail: 0, byPath: new Map() };
 
 function countPanelReq(status, pathname) {
   panelReq.total += 1;
   const cls = status >= 500 ? '5xx' : status >= 400 ? '4xx' : status >= 300 ? '3xx' : '2xx';
   panelReq.byStatus[cls] = (panelReq.byStatus[cls] || 0) + 1;
+  const key = String(pathname).split('?')[0];
+  // 4xx 是个聚合桶，分不出「被扫 401/403」和「正常 404」；这里再按真实状态码记一份，
+  // 好让告警收紧到 401/403，而不是被自己的测试和探针噪声顶到 800 次。
+  const code = String(status | 0);
+  if (Number(code) >= 400 && Number(code) < 600 && Object.keys(panelReq.byCode).length < 40) {
+    panelReq.byCode[code] = (panelReq.byCode[code] || 0) + 1;
+  }
+  // 登录失败单独数：密码爆破要盯的是这个，不是所有 4xx。
+  if (Number(code) === 401 && key === '/api/login') panelReq.loginFail += 1;
   if (panelReq.byPath.size < 300) {
-    const key = String(pathname).split('?')[0];
     panelReq.byPath.set(key, (panelReq.byPath.get(key) || 0) + 1);
   }
   return panelReq;
@@ -440,7 +448,7 @@ function countPanelReq(status, pathname) {
 function panelReqSnapshot() {
   const top = [...panelReq.byPath.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10)
     .map(([k, v]) => ({ path: k, count: v }));
-  return { total: panelReq.total, since: panelReq.since, byStatus: { ...panelReq.byStatus }, top };
+  return { total: panelReq.total, since: panelReq.since, byStatus: { ...panelReq.byStatus }, byCode: { ...panelReq.byCode }, loginFail: panelReq.loginFail, top };
 }
 
 // Caddy 访问日志目录占用：抓取时扫目录，30 秒缓存（目录里就几个文件，代价可忽略）。
@@ -557,6 +565,12 @@ function metricsText() {
   lines.push('# HELP cf_panel_requests_total 面板自身收到的请求（不含静态资源，每实例内存计数）');
   lines.push('# TYPE cf_panel_requests_total counter');
   for (const [k, v] of Object.entries(pr.byStatus)) lines.push(`cf_panel_requests_total{status="${k}"} ${v}`);
+  lines.push('# HELP cf_panel_status_total 面板请求按真实状态码计数（同一份数据的细分视角）');
+  lines.push('# TYPE cf_panel_status_total counter');
+  for (const [k, v] of Object.entries(pr.byCode || {})) lines.push(`cf_panel_status_total{code="${k}"} ${v}`);
+  lines.push('# HELP cf_panel_login_fail_total /api/login 的 401 次数（看爆破用这个，不看聚合 4xx）');
+  lines.push('# TYPE cf_panel_login_fail_total counter');
+  lines.push(`cf_panel_login_fail_total ${pr.loginFail || 0}`);
   lines.push('# HELP cf_panel_uptime_seconds 面板进程运行时长');
   lines.push('# TYPE cf_panel_uptime_seconds gauge');
   lines.push(`cf_panel_uptime_seconds ${Math.round((Date.now() - pr.since) / 1000)}`);

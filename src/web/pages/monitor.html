@@ -62,6 +62,12 @@
     <div class="bd" id="upHealthBody"><div class="empty">正在查询…</div></div>
   </div>
 
+  <div class="card" id="cronCard">
+    <div class="hd"><h2>计划任务</h2><div class="sub">宿主机 cron 的快照（面板容器看不到 crontab，由 tools/cron-status.sh 每 5 分钟写一份）</div>
+      <div class="right"><button class="sm ghost" id="btnCronRefresh">刷新</button></div></div>
+    <div class="bd tight" id="cronBody"><div class="empty">读取中…</div></div>
+  </div>
+
   <div class="card">
     <div class="hd"><h2>抓取目标</h2><div class="sub">Prometheus 每 15 秒抓一次面板的 /metrics（免登录）</div>
       <div class="right"><span class="muted mono" id="monPromUrl"></span></div></div>

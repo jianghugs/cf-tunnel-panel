@@ -608,6 +608,14 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('异地备份: 没配主机时测试被拒', noTest.status === 400, String(noTest.status));
 }
 
+// ---- v0.29.80：计划任务面板 ----
+{
+  const r = await j('/api/ops/cron');
+  ok('计划任务: 能读快照（没写过也算 200）', r.status === 200 && r.d.ok === true && typeof r.d.available === 'boolean');
+  const bad = await j('/api/ops/cron/run', { method: 'POST', body: { job: 'rm -rf /' } });
+  ok('计划任务: 只允许白名单任务', bad.status === 400 || bad.status === 403);
+}
+
 // ---- 新查询接口 ----
 const tr = await j('/api/traffic?hours=6');
 ok('/api/traffic 结构正确', tr.d.ok && Array.isArray(tr.d.buckets) && tr.d.buckets.length === 6, String(tr.d.buckets && tr.d.buckets.length));

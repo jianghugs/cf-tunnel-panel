@@ -1738,6 +1738,50 @@
         }
       }
     },
+    "/api/ops/cron": {
+      "get": {
+        "tags": [
+          "监控体检"
+        ],
+        "summary": "宿主机 crontab 与各计划任务最近一次写入时间、日志尾巴（读 tools/cron-status.sh 的快照）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
+    "/api/ops/cron/run": {
+      "post": {
+        "tags": [
+          "监控体检"
+        ],
+        "summary": "手动排一次计划任务（只支持 git-snapshot / prune-logs，由宿主机 ops-agent 一分钟内执行）",
+        "responses": {
+          "200": {
+            "description": "成功返回 JSON，包含 ok: true 与结果字段"
+          },
+          "400": {
+            "description": "参数或后端错误，JSON 里 error 字段给出原因"
+          },
+          "401": {
+            "description": "未登录或会话过期"
+          },
+          "409": {
+            "description": "本实例为备份槽位（STANDBY），写操作被拒绝"
+          }
+        }
+      }
+    },
     "/api/panel-auth": {
       "post": {
         "tags": [

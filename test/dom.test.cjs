@@ -558,6 +558,7 @@ chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.queryS
   {
     const { dom, doc } = await open('/monitor', 2500);
 chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySelector('#btnHaRefresh'));
+    chk('监控: 有计划任务卡', !!doc.querySelector('#cronBody') && !!doc.querySelector('#btnCronRefresh'), '');
     chk('监控: 页面有四张概览卡', doc.querySelectorAll('#monStats .stat').length === 4, String(doc.querySelectorAll('#monStats .stat').length));
     chk('监控: 渲染了抓取目标表或空态', !!doc.querySelector('#monTargetBody') && doc.querySelector('#monTargetBody').innerHTML.length > 20, '');
     chk('监控: 侧栏有监控入口', !!doc.querySelector('.side .nav a[href="/monitor"]'), '');

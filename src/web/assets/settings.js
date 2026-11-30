@@ -290,6 +290,7 @@ function fill() {
   if ($('#evErrorSpike')) $('#evErrorSpike').checked = !!(n.events && n.events.errorSpike);
   if ($('#evLoginFail')) $('#evLoginFail').checked = !!(n.events && n.events.loginFail);
   if ($('#evAuthScan')) $('#evAuthScan').checked = !!(n.events && n.events.authScan);
+  if ($('#evProm')) $('#evProm').checked = !(n.events && n.events.promAlert === false);
   $('#notifyCool').value = n.cooldownSec === undefined ? 300 : n.cooldownSec;
   $('#notifyQuiet').value = n.quietHours || '';
   const tpl = n.template || {};
@@ -335,7 +336,8 @@ async function save() {
         tunnelUp: $('#evTunnelUp') ? $('#evTunnelUp').checked : true,
         errorSpike: $('#evErrorSpike') ? $('#evErrorSpike').checked : true,
         authScan: $('#evAuthScan') ? $('#evAuthScan').checked : true,
-        loginFail: $('#evLoginFail') ? $('#evLoginFail').checked : true },
+        loginFail: $('#evLoginFail') ? $('#evLoginFail').checked : true,
+        promAlert: $('#evProm') ? $('#evProm').checked : true },
       cooldownSec: Number($('#notifyCool').value) || 0,
       quietHours: $('#notifyQuiet').value.trim(),
       template: {

@@ -25,6 +25,43 @@ exec >>"$LOG" 2>&1
 exec 9>"$OPS/.agent.lock"
 flock -n 9 || exit 0
 
+# ---- 面板「计划任务 → 立即执行」队列（只跑白名单里的两个脚本）----
+RUNQ="$OPS/cron-run.json"
+if [ -f "$RUNQ" ]; then
+  JOB="$(python3 -c 'import json,sys
+try:
+    print((json.load(open(sys.argv[1])) or {}).get("job",""))
+except Exception:
+    print("")' "$RUNQ" 2>/dev/null || true)"
+  case "$JOB" in
+    git-snapshot) TARGET="$ROOT/tools/git-snapshot.sh" ;;
+    prune-logs)   TARGET="$ROOT/tools/prune-logs.sh" ;;
+    *)            TARGET="" ;;
+  esac
+  if [ -z "$TARGET" ]; then
+    echo "$(date -Is) 未知的计划任务：[${JOB}]，丢弃"
+    rm -f "$RUNQ"
+  else
+    echo "$(date -Is) 手动触发计划任务 ${JOB} 开始"
+    T0=$(date +%s)
+    bash "$TARGET" >>"$ROOT/data/logs/$(basename "$TARGET" .sh).log" 2>&1
+    RC=$?
+    T1=$(date +%s)
+    python3 - "$OPS/cron-run-result.json" "$JOB" "$RC" "$((T1 - T0))" <<'PY'
+import json, os, sys, time
+p, job, rc, secs = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
+d = {"job": job, "at": int(time.time() * 1000), "code": rc, "ok": rc == 0, "seconds": secs}
+tmp = p + ".tmp"
+json.dump(d, open(tmp, "w"), ensure_ascii=False)
+os.chmod(tmp, 0o644)
+os.replace(tmp, p)
+PY
+    chown 1000:1000 "$OPS/cron-run-result.json" 2>/dev/null || true
+    echo "$(date -Is) 手动触发计划任务 ${JOB} 结束，exit=${RC}"
+    rm -f "$RUNQ"
+  fi
+fi
+
 [ -f "$REQ" ] || exit 0
 say() { echo "$(date -Is) $*"; }
 

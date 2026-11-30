@@ -1385,5 +1385,24 @@ const EN_V0460 = {
 };
 Object.assign(EN, EN_V0460);
 
+// ---- v0.29.80：计划任务面板 ----
+const EN_V0470 = {
+  '计划任务': 'Scheduled jobs',
+  '宿主机 cron 的快照（面板容器看不到 crontab，由 tools/cron-status.sh 每 5 分钟写一份）': 'Snapshot of host cron (the panel container cannot see crontab; tools/cron-status.sh writes it every 5 minutes)',
+  '读不到计划任务：': 'Cannot read scheduled jobs: ',
+  '宿主机还没写过 cron 快照': 'The host has not written a cron snapshot yet',
+  '立即执行': 'Run now',
+  '最近输出': 'Recent output',
+  '最近写入': 'Last written',
+  '从未运行': 'never',
+  '（空）': '(empty)',
+  '无输出': 'no output',
+  '改 crontab 后等 5 分钟，或点刷新。': 'After editing crontab wait 5 minutes, or click refresh.',
+  '快照时间：': 'Snapshot: ',
+  '上一次手动执行：': 'Last manual run: ',
+  'Prometheus 告警（转发到上面这些通道）': 'Prometheus alerts (forwarded to the channels above)',
+};
+Object.assign(EN, EN_V0470);
+
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

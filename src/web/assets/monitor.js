@@ -510,3 +510,64 @@ document.addEventListener('DOMContentLoaded', () => {
   const b = $('#btnHaRefresh');
   if (b) b.addEventListener('click', () => loadHaSlots().catch(() => {}));
 });
+
+// ---- 计划任务（宿主机 cron 快照）----
+async function loadCron() {
+  const box = document.getElementById('cronBody');
+  if (!box) return;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const since = (ms) => {
+    if (!ms) return '从未运行';
+    const d = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    if (d < 60) return d + ' 秒前';
+    if (d < 3600) return Math.round(d / 60) + ' 分钟前';
+    if (d < 86400) return Math.round(d / 3600) + ' 小时前';
+    return Math.round(d / 86400) + ' 天前';
+  };
+  try {
+    const d = await api('/api/ops/cron');
+    if (!d.available) {
+      box.innerHTML = '<div class="empty">' + esc(d.hint || '宿主机还没写过 cron 快照') + '</div>';
+      return;
+    }
+    const lastTxt = (d.lastRun && d.lastRun.job)
+      ? '上一次手动执行：' + d.lastRun.job + ' · ' + since(d.lastRun.at) + ' · ' + (d.lastRun.ok ? '成功' : '失败（exit ' + d.lastRun.code + '）')
+      : '';
+    const rows = (d.entries || []).map((e) => '<tr>' +
+      '<td class="mono nowrap">' + esc(e.schedule || '—') + '</td>' +
+      '<td><div>' + esc(e.job) + '</div><div class="sub">' + esc(e.desc || '') + '</div></td>' +
+      '<td class="nowrap">' + esc(since(e.logMtime)) + '<div class="sub">' + (e.logBytes ? Math.round(e.logBytes / 1024) + ' KB' : '无输出') + '</div></td>' +
+      '<td><details><summary class="sub">最近输出</summary><pre class="log">' + esc((e.tail || []).join('\n') || '（空）') + '</pre></details></td>' +
+      '<td class="nowrap"><button class="sm ghost" data-cron="' + esc(e.job) + '">立即执行</button></td>' +
+      '</tr>').join('');
+    box.innerHTML = '<div class="tbl-wrap"><table class="stackable"><thead><tr><th>计划</th><th>任务</th><th>最近写入</th><th>日志</th><th class="nowrap">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+      + (lastTxt ? '<div class="hint">' + esc(lastTxt) + '</div>' : '')
+      + '<div class="hint">快照时间：' + esc(since(d.at)) + '。改 crontab 后等 5 分钟，或点刷新。</div>'
+      + '<div class="muted" id="cronMsg"></div>';
+  } catch (e) {
+    box.innerHTML = '<div class="empty">读不到计划任务：' + esc(e.message) + '</div>';
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const btn = document.getElementById('btnCronRefresh');
+  if (btn) btn.addEventListener('click', () => loadCron());
+  const box = document.getElementById('cronBody');
+  if (!box) return;
+  loadCron().catch(() => {});
+  box.addEventListener('click', async (ev) => {
+    const b = ev.target.closest('[data-cron]');
+    if (!b) return;
+    const msg = document.getElementById('cronMsg');
+    const job = b.dataset.cron;
+    if (!confirm('现在就在宿主机上跑一次 ' + job + '？')) return;
+    b.disabled = true;
+    try {
+      const r = await api('/api/ops/cron/run', { method: 'POST', body: { job } });
+      if (msg) msg.textContent = r.ok ? '已排队，宿主机 cron 一分钟内执行（稍后刷新看结果）' : (r.error || '提交失败');
+      setTimeout(() => loadCron().catch(() => {}), 3000);
+    } catch (e) {
+      if (msg) msg.textContent = e.message;
+    }
+    b.disabled = false;
+  });
+});

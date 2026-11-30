@@ -118,11 +118,20 @@ groups:
             面板 API 报错了。看容器日志（LOG_STDOUT=1 才有）与 `/api/audit`，
             常见是 state.json 权限、Caddy admin 不可达、或某个 core 模块抛异常。
 
+      - alert: LoginFailBurst
+        # 只看 /api/login 的 401：真正的口令爆破（面板自带 8 次失败锁 IP 10 分钟，所以响了通常是多 IP 在试）
+        expr: increase(cf_panel_login_fail_total[5m]) > 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5 分钟内 {{ $value }} 次登录失败（疑似在试口令）"
+          description: |
+            看「观测 → 可疑访问（401/403）」，必要时开 TOTP、收紧口令或在 Cloudflare 侧加 WAF。
+
       - alert: PanelAuthScan
-        # 阈值 200 太敏感：跑一轮 api.test.mjs、diag 探针、或者健康检查打错路径都能凑出几百个 4xx。
-        # 4xx 是聚合桶（分不出 401/403 与 404），所以放宽到 800/10min 且连续 15 分钟才报；
-        # 真被扫的时候量级是几千到几万。要临时静音用面板「监控 → 告警静默」。
-        expr: increase(cf_panel_requests_total{status="4xx"}[10m]) > 800
+        # 只盯 401/403（真扫的形态），不再被正常 404 拉高：自己跑一轮 api.test.mjs 只有个位数 401。
+        expr: increase(cf_panel_status_total{code=~"401|403"}[10m]) > 300
         for: 15m
         labels:
           severity: warning
