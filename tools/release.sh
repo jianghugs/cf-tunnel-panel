@@ -207,9 +207,13 @@ fi
 
   # 旧镜像回收：面板镜像每版约 460MB，只留最近 2 个 tag。
   # 只在 --build 时才有新镜像产生，不带 --build 的发布不该动本机镜像。
+  # 回收范围要同时覆盖两个仓库：本地构建的 cf-tunnel-panel:<ver>
+  # 与 --push-hub 打出来的 jianghugs/cf-tunnel-panel:<ver>（漏掉后者会白占 1.4GB）。
+  # :local 是 HA 起容器用的别名、:latest 是 Docker Hub 的浮动 tag，都不动。
   if [ "$DO_BUILD" -eq 1 ] && command -v docker >/dev/null 2>&1; then
     OLDIMG=$(docker images --format '{{.Repository}}:{{.Tag}} {{.CreatedAt}}' \
-      | grep '^cf-tunnel-panel:' | grep -v ':local' \
+      | grep -E '^(cf-tunnel-panel|jianghugs/cf-tunnel-panel):' \
+      | grep -vE ':(local|latest) ' \
       | sort -k2 -r | tail -n +3 | cut -d' ' -f1)
     if [ -n "$OLDIMG" ]; then
       echo "$OLDIMG" | xargs -r docker rmi >/dev/null 2>&1 || true

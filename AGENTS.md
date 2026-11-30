@@ -152,6 +152,8 @@ npm run verify       # 再加 smoke + local-e2e（有 npm 的机器或 CI）
 已知假失败模式：改完代码刚重启时，固定 `sleep` 等待会抖 → 用 `waitFor(fn, 8000)`（`test/dom.test.cjs` 里已有）。
 `jsdom` 的 `localStorage` 每次 `open()` 都是新的，别指望跨「刷新」保留状态。
 
+同一实例上先跑过 `api.test.mjs` 再跑 `dom.test.cjs` 会互相污染：API 套件收尾的「还原规则」在临时实例上常失败（`HTTP 400`），只留下一两条没有 host 的测试规则，于是 DOM 里 `规则页: 主机名用徽标显示` 会假失败（规则存在、`.rule [data-k="host"]` 也在，但 host 为空自然没有 `.badge-host`）。跑 DOM 前先重新 `cp -a data` 拿一份干净数据。
+
 验「未命中 → 404」别用 fetch 直打 `127.0.0.1:8080`：本部署有一条 `host=127.0.0.1 path=/` 的兜底规则（带 basicAuth），任何路径都会被它接住变成 401。要换一个没有任何规则匹配的 Host（`e2e-caddy.mjs` 已改成 `rawGet(path, 'e2e-no-rule.example.test')`）。
 
 ### 跑 node：一律用 tools/node.sh

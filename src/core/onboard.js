@@ -60,11 +60,17 @@ function status() {
   const list = steps();
   const configured = list.slice(0, 3).every((s) => s.done);
   const ob = (state.settings && state.settings.onboarded) || {};
-  const done = !!ob.done;
-  const skipped = !done && !!ob.skipped;
+  const obDone = !!ob.done;
+  const skipped = !obDone && !!ob.skipped;
+  // 自愈：四步里前三步都齐了（Token + 隧道 + 规则），却从没记过「走完向导」——
+  // 这种基本是向导上线之前就配好的老机器，直接视为已完成，别一直提示「没配完」。
+  // 只读推导，不写 state：status() 保持纯读，下次 /api/onboard/complete 才落盘。
+  const autoDone = configured && !obDone && !skipped;
+  const done = obDone || autoDone;
   return {
     configured,
     done,
+    autoDone,
     skipped,
     needed: !configured && !done && !skipped,
     cf: cfCfg(),
