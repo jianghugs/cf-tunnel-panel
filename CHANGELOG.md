@@ -2,6 +2,75 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.78
+
+# v0.29.78
+
+## 第二批优化：向导入口、HA 双色监控、日志轮转、接口断言、体检缓存
+
+这一版全是「看得见的缺口」，没有改数据模型，也没有动 Caddy 配置生成逻辑。
+
+### 1. 设置页补上「首次配置向导」入口
+
+v0.29.73 上线向导后，`setup.js` 里写着「可以在『设置 → 首次配置向导』重新打开」，
+可设置页其实没有这个入口 —— 当初点了「先跳过」的机器只能手敲 `/setup`。
+现在设置页「进阶」组里有「首次配置」分区：显示当前向导状态（已配置 / 待完成 / 已跳过 / 未配置）
+与四步进度，并带一个「重新打开向导」按钮（先 `POST /api/onboard/reset` 再跳转）。
+
+### 2. 监控页新增「HA 两色」卡
+
+新增 `GET /api/ha/slots`：并发探 blue `:8090` 与 green `:8095` 的 `/healthz`，
+返回各自的版本、模式（leader/standby）、实例名、隧道 running/total、drift。
+监控页对应一张卡，两格并排。以前只有 leader 在 Prometheus 里有序列，
+备用的那一色在界面上完全隐形。
+
+### 3. Prometheus 抓三个 target
+
+原配置只抓 `127.0.0.1:8080`（Caddy 上指向当前活槽位的那条规则），
+结果是备用槽位的 `/metrics` 从来没人收。现在：
+`['127.0.0.1:8080', '127.0.0.1:8090', '127.0.0.1:8095']`。
+某个槽位没在跑时那一条会 down —— 这是如实的，它确实没在跑。
+
+### 4. 容器日志加轮转上限
+
+之前 panel/caddy/demo 的 `json-file` 日志没有大小上限（`docker inspect` 里 `LogConfig.Config` 是空的），
+长期跑下去 `/var/lib/docker/containers/*/*-json.log` 会一直涨。现在：
+
+- `tools/ha-up.sh`、`tools/rolling-upgrade.sh` 里三处 `docker run` 加 `--log-opt max-size=20m --log-opt max-file=3`；
+- `docker-compose.yml` 的 panel / caddy / demo 三个服务加 `logging.options.max-size/max-file`。
+
+（全局 `/etc/docker/daemon.json` 的 `log-opts` 要重启 docker 才生效，留到下次维护窗口。）
+
+### 5. 危险 / 只读接口补断言
+
+`docs/openapi.json` 有 107 条路径，`api.test.mjs` 之前只覆盖到 88 条。本版补 9 条：
+
+- 只读：`/api/versions`、`/api/version/latest`、`/api/upstream/health`、`/api/caddy/log`、`/api/docker/containers`、`/api/diag`
+- 新端点：`/api/ha/slots`
+- 失败路径：`/api/versions/rollback` 拒绝本机不存在的版本（400/503）
+- 形态检查：`/api/caddy/push` 返回里必须有 `caddy.ok` 布尔
+
+**刻意不测** `/api/tunnels/start-all`、`/api/tunnels/stop-all` —— 那两条会当场掐断线上隧道。
+
+### 6. `/api/selfcheck` 加 20 秒缓存
+
+体检要打公网出口、Caddy admin、Prometheus、Grafana，实测一次 0.9 秒。
+概览页和监控页同时打开、或者连点「一键体检」会重复跑。现在 20 秒内复用上一次结果
+（响应里带 `cached:true` 与 `ageMs`），`?nocache=1` 可强制重跑。
+
+### 顺带
+
+- i18n 补 6 条（向导入口与 HA 卡文案），自检：重复键 0 / 空译文 0 / 未收录中文 0。
+- OpenAPI：107 条路径 / 115 个操作，`--check` 通过。
+- DOM 断言补 2 条（设置页向导入口、监控页 HA 卡），总数 236 → 238。
+
+### 验证
+
+- 临时实例（生产数据副本，死 Caddy 边缘）：API **389/389**（跳过 13 条经真 Caddy 的用例）、DOM **238/238**。
+- 生产 leader（真 Caddy）：API **402/402**。
+- `/api/ha/slots` 实测返回两格：`:8090 up=true mode=leader v0.29.77`、`:8095 up=true mode=standby v0.29.77`。
+- 体检缓存实测：第二次请求 `cached=true ageMs=44`，耗时 0.05s → 0.01s。
+
 ## v0.29.77
 
 - 运维：`tools/release.sh` 的旧镜像回收范围从只认 `cf-tunnel-panel:*` 扩到同时覆盖 `jianghugs/cf-tunnel-panel:*`（`--push-hub` 打出去的那份以前永远不回收，白占约 1.4GB）；过滤改成带空格的 `:(local|latest) `，避免 `docker images` 行尾带 `CreatedAt` 让 `$` 锚失效、把 `:latest` 误删。本次已顺手清掉 Docker Hub 仓库的 0.29.71 / 0.29.72 本地副本。
