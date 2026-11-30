@@ -10,26 +10,13 @@
  * 窗口限制：
  *   readLogText 只读当前 access.log 尾部 2MB + 最近 2 个 .log.gz，读不满时返回 partial=true。
  */
-const { readLogText } = require('./insight');
+const { readLogText, forEachAccess } = require('./insight');
 const { stateProxy: state } = require('./state');
 
 const PREFIX = '/s/';
-const ACCESS_MARK = '"logger":"http.log.access';
 const MAX_HOURS = 72;
 const RECENT_MAX = 10;
 const UA_MAX = 3;
-
-/** 与 insight.forEachAccess 同款：逐段扫描，避免整段 split 出几万个字符串 */
-function forEachAccess(text, fn) {
-  let i = text.indexOf(ACCESS_MARK);
-  while (i !== -1) {
-    const s = text.lastIndexOf('\n', i) + 1;
-    let e = text.indexOf('\n', i);
-    if (e === -1) e = text.length;
-    fn(text.slice(s, e));
-    i = text.indexOf(ACCESS_MARK, e);
-  }
-}
 
 /** /s/<token> 或 /s/<token>/sub → token；不是分享路径返回 null */
 function tokenOf(uri) {
