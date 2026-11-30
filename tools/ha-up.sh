@@ -67,6 +67,8 @@ start_slot() { # start_slot <color> <port> <peerPort>
   say "  启动 $name（:$port）"
   docker rm -f "$name" >/dev/null 2>&1 || true
   docker run -d --name "$name" \
+    --log-opt max-size=20m \
+    --log-opt max-file=3 \
     --network host --user "$UIDGID" --group-add "$DOCKER_GID" --restart unless-stopped \
     -e PORT="$port" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 \
     -e CADDY_ADMIN="$CADDY_ADMIN" -e CADDY_LISTEN="$CADDY_LISTEN" \

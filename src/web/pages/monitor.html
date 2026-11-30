@@ -49,6 +49,13 @@
     <div class="stat"><div class="k">面板角色</div><div class="v" id="monRole">—</div></div>
   </div>
 
+  <div class="card" id="haCard">
+    <div class="hd"><h2>HA 两色</h2>
+      <div class="sub">blue :8090 / green :8095 各自的健康快照；平时只有 leader 干活，备的那一色也该是健康的</div>
+      <div class="right"><button class="sm ghost" id="btnHaRefresh">刷新</button></div></div>
+    <div class="bd" id="haBody"><div class="empty">读取中…</div></div>
+  </div>
+
   <div class="card" id="upHealthCard">
     <div class="hd"><h2>上游健康</h2><div class="sub">服务端每 60 秒探一次每条规则的上游 TCP，这里汇总 24 小时</div>
       <div class="right"><span class="muted mono" id="upHealthNote"></span></div></div>

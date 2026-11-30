@@ -151,6 +151,8 @@ if [ -z "$CUR_NAME" ]; then
   say "== bootstrap：创建 $BASE-$CUR_COLOR（:$CUR）=="
   docker rm -f "$BASE-$CUR_COLOR" >/dev/null 2>&1 || true
   docker run -d --name "$BASE-$CUR_COLOR" \
+    --log-opt max-size=20m \
+    --log-opt max-file=3 \
     --network host --user "$UIDGID" --group-add "$DOCKER_GID" --restart unless-stopped \
     -e PORT="$CUR" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 \
     -e CADDY_ADMIN="$CADDY_ADMIN" -e CADDY_LISTEN="$CADDY_LISTEN" \
@@ -176,6 +178,8 @@ say ""
 say "== 1/4 起新实例 $NEXT_NAME（:$NEXT）=="
 docker rm -f "$NEXT_NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NEXT_NAME" \
+  --log-opt max-size=20m \
+  --log-opt max-file=3 \
   --network host --user "$UIDGID" --group-add "$DOCKER_GID" --restart unless-stopped \
   -e PORT="$NEXT" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 \
   -e CADDY_ADMIN="$CADDY_ADMIN" -e CADDY_LISTEN="$CADDY_LISTEN" \

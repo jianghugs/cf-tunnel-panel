@@ -1204,6 +1204,28 @@ try {
   const tsBad = await j('/api/tunnels/stats?hours=abc');
   ok('出口流量：hours 非法时用默认值', tsBad.status === 200 && tsBad.d.hours > 0, 'hours=' + tsBad.d.hours);
 
+  // ---- v0.29.78：只读与失败路径接口补冒烟（不碰会掐断线上流量的 start-all/stop-all）----
+{
+  const ver = await j('/api/versions');
+  ok('/api/versions 能列出本机镜像 [200]', ver.status === 200 && Array.isArray(ver.d.images || []));
+  const latest = await j('/api/version/latest');
+  ok('/api/version/latest 有明确结论 [200]', latest.status === 200 && typeof latest.d.ok === 'boolean');
+  const uph = await j('/api/upstream/health');
+  ok('/api/upstream/health 返回列表 [200]', uph.status === 200 && Array.isArray(uph.d.rows || uph.d.upstreams || uph.d.list || []));
+  const clog = await j('/api/caddy/log');
+  ok('/api/caddy/log 能读到 Caddy 自身日志 [200]', clog.status === 200 && Array.isArray(clog.d.lines || clog.d.rows || []));
+  const dk = await j('/api/docker/containers');
+  ok('/api/docker/containers 不抛错 [200]', dk.status === 200 && typeof dk.d.available === 'boolean');
+  const dg = await j('/api/diag?host=panel.jianghugs.shop&path=/');
+  ok('/api/diag 给出分步结论 [200]', dg.status === 200 && Array.isArray(dg.d.steps));
+  const slots = await j('/api/ha/slots');
+  ok('/api/ha/slots 给出两色状态 [200]', slots.status === 200 && Array.isArray(slots.d.slots) && slots.d.slots.length === 2);
+  const badRoll = await j('/api/versions/rollback', { method: 'POST', body: { version: '0.0.0', confirm: '0.0.0' } });
+  ok('/api/versions/rollback 拒绝不存在的版本 [400/503]', badRoll.status === 400 || badRoll.status === 503);
+  const repush = await j('/api/caddy/push', { method: 'POST', body: {} });
+  ok('/api/caddy/push 有明确结果 [200]', repush.status === 200 && !!repush.d && !!repush.d.caddy && typeof repush.d.caddy.ok === 'boolean');
+}
+
   // ---- v0.28.0：告警回调令牌 + 出口错误率规则 ----
   const sTok = await j('/api/alerts/hook-token');
   ok('告警回调：管理员能取到令牌', sTok.status === 200 && /^[0-9a-f]{32}$/.test(String(sTok.d.token || '')), String(sTok.d.token || '').slice(0, 6));

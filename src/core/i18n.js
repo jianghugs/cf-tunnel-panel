@@ -1348,5 +1348,16 @@ const EN_V0440 = {
   '跳过会记审计；之后在「设置 → 首次配置向导」可以重新打开': 'Skipping is recorded in the audit log; you can reopen the wizard later in Settings, First-time setup',
 };
 Object.assign(EN, EN_V0440);
+// v0.29.78：首次配置向导入口 + 监控页 HA 两色
+const EN_V0450 = {
+  '首次配置向导': 'First-run setup wizard',
+  '没连 Cloudflare 时，面板会把「隧道出口 / 代理规则 / 工具箱 / 设置」四个配置页锁住，只能按向导一步步配': 'Until Cloudflare is connected, the panel locks the Tunnels, Rules, Toolbox and Settings pages so you finish the wizard first',
+  '重新打开向导': 'Reopen the wizard',
+  '已经配好、或者当初点了「先跳过」的机器，可以随时重跑一遍；重跑只影响面板自己的引导状态，不会动机器上已有的隧道和规则。': 'Machines already configured (or that chose to skip) can re-run the wizard anytime; it only resets this panel\'s onboarding state and never touches existing tunnels or rules',
+  'HA 两色': 'HA slots',
+  'blue :8090 / green :8095 各自的健康快照；平时只有 leader 干活，备的那一色也该是健康的': 'Health snapshot of blue :8090 and green :8095; only the leader does the work, but the standby slot should be healthy too',
+};
+Object.assign(EN, EN_V0450);
+
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

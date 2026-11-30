@@ -412,7 +412,8 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
 
   {
     const { doc, errors } = await open('/settings');
-    chk('设置: 有用户与权限表单', !!doc.querySelector('#newUserName') && !!doc.querySelector('#btnAddUser') && !!doc.querySelector('#userTable'), '');
+    chk('设置: 有首次配置向导入口', !!doc.querySelector('#btnOnboardOpen') && !!doc.querySelector('#obState'));
+chk('设置: 有用户与权限表单', !!doc.querySelector('#newUserName') && !!doc.querySelector('#btnAddUser') && !!doc.querySelector('#userTable'), '');
     chk('设置: 有通知发送记录表', !!doc.querySelector('#notifyHist'), '');
     chk('设置: 有系统信息表', !!doc.querySelector('#sysInfo table, #sysInfo .empty, #sysInfo .hint'), '');
     chk('设置: 系统信息含面板请求与历史统计', /面板请求/.test((doc.querySelector('#sysInfo') || {}).textContent || '') && /历史采样/.test((doc.querySelector('#sysInfo') || {}).textContent || ''), ((doc.querySelector('#sysInfo') || {}).textContent || '').slice(0, 60));
@@ -555,6 +556,7 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
 
   {
     const { dom, doc } = await open('/monitor', 2500);
+chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySelector('#btnHaRefresh'));
     chk('监控: 页面有四张概览卡', doc.querySelectorAll('#monStats .stat').length === 4, String(doc.querySelectorAll('#monStats .stat').length));
     chk('监控: 渲染了抓取目标表或空态', !!doc.querySelector('#monTargetBody') && doc.querySelector('#monTargetBody').innerHTML.length > 20, '');
     chk('监控: 侧栏有监控入口', !!doc.querySelector('.side .nav a[href="/monitor"]'), '');

@@ -175,6 +175,10 @@
     [
       "/api/onboard",
       "系统与鉴权"
+    ],
+    [
+      "/api/ha",
+      "监控体检"
     ]
   ],
   "summaries": {
@@ -283,6 +287,7 @@
     "GET /api/onboard": "首次配置向导状态：是否已连上 Cloudflare、四步进度、是否已跳过",
     "POST /api/onboard/complete": "标记首次配置完成（要求已配好 Cloudflare；仅内置管理员）",
     "POST /api/onboard/skip": "先跳过首次配置（写审计，之后可在设置页重开；仅内置管理员）",
-    "POST /api/onboard/reset": "重新打开首次配置向导（仅内置管理员）"
+    "POST /api/onboard/reset": "重新打开首次配置向导（仅内置管理员）",
+    "/api/ha/slots": "HA 两色槽位快照：blue :8090 与 green :8095 各自的 /healthz、版本、模式、隧道数"
   }
 }

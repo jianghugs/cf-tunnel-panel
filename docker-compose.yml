@@ -13,6 +13,11 @@ services:
     profiles: ["bootstrap"]
     build: .
     image: cf-tunnel-panel:local
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     # 名字跟滚动升级的蓝色槽位一致：compose 负责「从零把蓝色起起来」，
     # 之后升级交给 tools/rolling-upgrade.sh（blue ↔ green 交替），两边不再抢同一个容器名。
     container_name: ${PANEL_CONTAINER:-cf-tunnel-panel-blue}
@@ -52,6 +57,11 @@ services:
   caddy:
     # 锁版本：面板生成的 JSON 依赖 2.11 的字段名（例如 load_balancing.selection_policy）
     image: caddy:2.11.9-ratelimit
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     container_name: cf-tunnel-caddy
     network_mode: host
     restart: unless-stopped
@@ -75,6 +85,11 @@ services:
   # 演示上游：把请求头原样回显，用来验证「公网 -> 隧道 -> caddy -> 内网服务」整条链路
   demo:
     image: traefik/whoami:latest
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
     container_name: cf-tunnel-demo
     network_mode: host
     restart: unless-stopped

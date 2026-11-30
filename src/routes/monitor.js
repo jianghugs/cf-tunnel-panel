@@ -26,6 +26,10 @@ const {
 
 const { probePeers } = require('../core/peers');
 
+// 一键体检缓存：连点、或者概览/监控两个页面同时打开时，20 秒内复用上一次结果
+// （出口探测要打公网、Caddy/Prometheus/Grafana 各一次，是最贵的一组检查）
+let _scCache = null;
+
 async function handle(p, req, res, url) {
   // 一键体检：把「哪里不对」一次性查出来（面板/Caddy/出口/Prometheus/Grafana/磁盘）
   if (p === '/api/selfcheck' && req.method === 'GET') {
@@ -40,7 +44,14 @@ async function handle(p, req, res, url) {
       }
     }
     const manualIds = String(url.searchParams.get('ids') || '').trim();
+    const only0 = String(url.searchParams.get('only') || '').toLowerCase();
+    const cacheKey = scope + '|' + manualIds;
+    const nocache = String(url.searchParams.get('nocache') || '') === '1';
+    if (!nocache && only0 !== 'bad' && _scCache && _scCache.key === cacheKey && Date.now() - _scCache.at < 20000) {
+      return sendJson(res, 200, Object.assign({}, _scCache.out, { cached: true, ageMs: Date.now() - _scCache.at }));
+    }
     const { out } = await require('../core/runtime').runSelfcheckOnce({ ids, scope: (scope === 'quick' && !manualIds) ? 'quick' : '' });
+    _scCache = { key: cacheKey, at: Date.now(), out };
     try {
       const _m = require('../core/metrics');
       const _ck = out.checks || [];
@@ -165,6 +176,44 @@ async function handle(p, req, res, url) {
     return sendJson(res, 200, { ok: true, available: rows.length > 0, checkedAt: Date.now(), rows });
   }
 
+  // HA 两色：blue :8090 / green :8095 各自的 /healthz 快照。
+  // 一色在场时另一色本来就该是「没监听」，所以这里不做告警，只如实把两格都摆出来。
+  if (p === '/api/ha/slots' && req.method === 'GET') {
+    const probe = (port) => new Promise((resolve) => {
+      const rq = http.request({ host: '127.0.0.1', port, path: '/healthz', method: 'GET', timeout: 3000 }, (r) => {
+        let b = '';
+        r.setEncoding('utf8');
+        r.on('data', (c) => { b += c; });
+        r.on('end', () => {
+          let j = null;
+          try { j = JSON.parse(b); } catch { j = null; }
+          resolve({
+            port,
+            up: r.statusCode === 200,
+            status: r.statusCode,
+            version: (j && j.version) || null,
+            mode: (j && j.mode) || null,
+            instance: (j && j.instance) || null,
+            tunnels: (j && j.tunnels) || null,
+            drift: j ? !!j.drift : null,
+            code: (j && j.code) || null,
+          });
+        });
+      });
+      rq.on('timeout', () => { rq.destroy(); resolve({ port, up: false, error: '请求超时' }); });
+      rq.on('error', (e) => resolve({ port, up: false, error: e.message }));
+      rq.end();
+    });
+    const slots = await Promise.all([probe(8090), probe(8095)]);
+    const holder = (lease.status().holder || {});
+    return sendJson(res, 200, {
+      ok: true,
+      self: lease.isLeader() ? lease.instanceId() : (holder.id || null),
+      leader: holder.id || null,
+      slots,
+      at: Date.now(),
+    });
+  }
   if (p === '/api/peers/summary' && req.method === 'GET') {
     const rows = await probePeers(state.settings.peers || []);
     const holder = (lease.status().holder || {});

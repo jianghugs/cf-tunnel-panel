@@ -482,3 +482,31 @@ async function load() {
     cfpEvery(30000, () => load());
   });
 })();
+
+// ---- HA 两色卡（v0.29.78）：顶层定义，避免和上面 IIFE 的作用域纠缠 ----
+async function loadHaSlots() {
+  const body = $('#haBody');
+  if (!body) return;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  try {
+    const d = await api('/api/ha/slots');
+    const rows = (d.slots || []).map((s) => {
+      const dot = s.up ? '<span class="tag ok">在线</span>' : '<span class="tag err">离线</span>';
+      const mode = s.mode === 'leader' ? '<span class="tag acc">leader</span>' : (s.mode === 'standby' ? '<span class="tag muted">standby</span>' : '');
+      const tun = s.tunnels ? (s.tunnels.running || 0) + '/' + (s.tunnels.total || 0) : '—';
+      const drift = s.drift ? '<span class="tag warn">drift</span>' : '';
+      const extra = s.up ? '' : '<span class="muted">' + esc(s.error || ('HTTP ' + (s.status || '—'))) + '</span>';
+      return '<div class="uprow"><div class="uprow-main"><strong>:' + s.port + '</strong> ' + dot + ' ' + mode + ' ' + drift + '<span class="muted mono">' + esc(s.instance || '') + '</span></div><div class="uprow-meta">v' + esc(s.version || '—') + ' · 隧道 ' + tun + extra + '</div></div>';
+    }).join('');
+    body.innerHTML = rows || '<div class="empty">两色都没有响应</div>';
+  } catch (e) {
+    body.innerHTML = '<div class="empty">读不到槽位状态：' + esc(e.message) + '</div>';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (!$('#haBody')) return;
+  loadHaSlots().catch(() => {});
+  const b = $('#btnHaRefresh');
+  if (b) b.addEventListener('click', () => loadHaSlots().catch(() => {}));
+});

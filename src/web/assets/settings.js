@@ -1051,3 +1051,31 @@ document.addEventListener('DOMContentLoaded', () => {
   if (rb) rb.addEventListener('click', doRollback);
   loadVersions();
 });
+
+// ---- 首次配置向导入口（v0.29.78）----
+async function loadOnboard() {
+  const tag = $('#obState');
+  const det = $('#obDetail');
+  if (!tag) return;
+  try {
+    const d = await api('/api/onboard');
+    const stateText = d.configured ? (d.done ? '已配置' : (d.skipped ? '已跳过' : '待完成')) : '未配置';
+    tag.textContent = stateText;
+    tag.className = 'tag ' + (d.configured && d.done ? 'ok' : (d.skipped ? '' : 'warn'));
+    if (det) {
+      const steps = (d.steps || []).map((s) => (s.done ? '✔ ' : '✗ ') + (s.name || s.key || '') + (s.detail ? '（' + s.detail + '）' : '')).join('；');
+      det.textContent = 'Cloudflare 凭证：' + ((d.cf && d.cf.accountId) ? '已保存' : '还没填') + '。进度：' + (steps || '—');
+    }
+  } catch (e) {
+    tag.textContent = '读不到';
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadOnboard().catch(() => {});
+  const b = $('#btnOnboardOpen');
+  if (b) b.addEventListener('click', async () => {
+    try { await api('/api/onboard/reset', { method: 'POST', body: {} }); } catch (e) { /* 本来就是干净的一样 */ }
+    location.href = '/setup';
+  });
+});
