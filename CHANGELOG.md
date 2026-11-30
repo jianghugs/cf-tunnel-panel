@@ -2,6 +2,14 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.77
+
+- 运维：`tools/release.sh` 的旧镜像回收范围从只认 `cf-tunnel-panel:*` 扩到同时覆盖 `jianghugs/cf-tunnel-panel:*`（`--push-hub` 打出去的那份以前永远不回收，白占约 1.4GB）；过滤改成带空格的 `:(local|latest) `，避免 `docker images` 行尾带 `CreatedAt` 让 `$` 锚失效、把 `:latest` 误删。本次已顺手清掉 Docker Hub 仓库的 0.29.71 / 0.29.72 本地副本。
+- 首次配置向导：`/api/onboard` 增加「自愈」判定 —— Cloudflare Token、隧道出口、代理规则三样都齐、但 state 里从没记过 `onboarded.done` 时（向导上线前就配好的老机器），直接按已完成返回（新增 `autoDone` 字段），不再一直提示「没配完」。仍保持纯读，不写 state。
+- 核实：`tools/ops-agent.sh` 日志长期为空是正常行为 —— 它是队列式的，没有 `data/ops/rollback.json` 请求就静默退出，`data/ops/.agent.lock` 是 `flock` 常驻锁文件，不是卡死。
+- 验证：i18n 自检 0 问题、OpenAPI 106 路径 / 114 操作全覆盖、API 380/380（临时实例无 Caddy 边缘，跳过 13 条）与 **393/393**（生产 leader，真 Caddy）、DOM **236/236**。
+- `AGENTS.md` 补一条已知假失败：同一实例先跑 API 再跑 DOM 时，API 收尾「还原规则」失败会留下没有 host 的测试规则，导致 `规则页: 主机名用徽标显示` 假失败。
+
 ## v0.29.76
 
 ## 修 CI（首次配置向导上线后，流水线一直红）
