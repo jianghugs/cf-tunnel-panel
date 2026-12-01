@@ -2,6 +2,17 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.85
+
+## 修复
+
+- **备份实例不再持有 cloudflared 连接器**：HA 双活下 standby 之前也会拉起热连接器，同一台机器上一条命名隧道出现 2 个进程 / 8 条连接，`/api/cf/tunnels` 里分不清是谁在分流，也不符合「一条命名隧道只给一处连接器」的口径。现在默认只有 leader 持有连接器；备份实例上的 cloudflared 会被停掉，接管时再由 `startLeaderWork → startAll` 正常拉起。
+- 需要「升级窗口零中断」时，用 `-e PANEL_HA_WARM=1` 启动备份实例即可恢复热备（代价：切换期间 CF 侧有 1~6 秒没有 connector，公网会短暂 530）。
+
+## 文档
+
+- AGENTS.md：基线更新为 v0.29.85（生产 API 423/423、DOM 241/241、e2e 39/39），并在约束 6 补上 HA 双实例的连接器口径与 `PANEL_HA_WARM` 说明。
+
 ## v0.29.84
 
 ## 界面
