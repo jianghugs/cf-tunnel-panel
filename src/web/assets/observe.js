@@ -290,8 +290,10 @@ async function loadRouteStats() {
   const msg = $('#rstatMsg');
   if (!box) return;
   try {
-    const d = await api('/api/routes/stats?limit=2000');
-    msg.textContent = d.available ? `采样 ${d.sampled} 条` : '还没有访问日志';
+    // 窗口从下拉框取（v0.29.86）：超过 72 小时服务端改读小时聚合，只给计数不给延迟
+    const hours = Number(($('#hitHours') || {}).value || 24);
+    const d = await api('/api/routes/stats?limit=8000&hours=' + hours);
+    msg.textContent = d.agg ? '小时聚合（不保留延迟明细）' : (d.available ? `采样 ${d.sampled} 条` : '还没有访问日志');
     if (!d.routes.length) { box.innerHTML = '<div class="empty">这个窗口里没有规则被命中</div>'; return; }
     const rows = d.routes.map((r) => {
       const errTag = r.err5 ? `<span class="tag err">${r.err5} 个 5xx</span>`
@@ -300,8 +302,8 @@ async function loadRouteStats() {
         <td><strong>${esc(r.name)}</strong><button class="sm ghost drill-btn" type="button" data-drill-rule="${esc(r.id)}" data-drill-label="${esc(r.name)}" title="下钻：这条规则的流量曲线、Top 路径和最近请求">下钻</button><div class="muted mono" style="font-size:11px">${esc(r.path || '/')}${r.host ? ' · ' + esc(r.host) : ''}</div></td>
         <td>${r.count}</td>
         <td>${errTag}<div class="muted" style="font-size:11px">${r.errRate}% 错误</div></td>
-        <td class="mono" data-label="延迟">P50 ${r.p50} · P95 <strong>${r.p95}</strong>${r.max ? ` · 最慢 ${r.max}` : ''} <span class="muted">ms</span></td>
-        <td>${(r.bytes / 1024).toFixed(0)} KB</td>
+        <td class="mono" data-label="延迟">${r.p95 == null ? '<span class="muted" title="小时聚合不保留延迟明细，要看延迟请选 3 天以内">—</span>' : `P50 ${r.p50} · P95 <strong>${r.p95}</strong>${r.max ? ` · 最慢 ${r.max}` : ''} <span class="muted">ms</span>`}</td>
+        <td>${r.bytes == null ? '<span class="muted">—</span>' : (r.bytes / 1024).toFixed(0) + ' KB'}</td>
       </tr>`;
     }).join('');
     box.innerHTML = `<div class="tbl-wrap"><table class="stackable"><thead><tr><th>规则</th><th>命中</th><th>结果</th><th>延迟</th><th>流量</th></tr></thead><tbody>${rows}</tbody></table></div>`
@@ -406,6 +408,7 @@ document.addEventListener('click', async (e) => {
   if ($('#secHours')) $('#secHours').addEventListener('change', () => loadSecurity().catch(() => {}));
   loadSecurity().catch(() => {});
   if ($('#btnRstatRefresh')) $('#btnRstatRefresh').addEventListener('click', () => loadRouteStats().catch((e) => toast(e.message)));
+  if ($('#hitHours')) $('#hitHours').addEventListener('change', () => loadRouteStats().catch(() => {}));
   loadRouteStats().catch(() => {});
   // 下钻：点规则 / 状态码 / 域名 → 曲线 + Top 路径 + 最近 20 条原始日志
   async function openDrill(label, qs) {

@@ -673,6 +673,14 @@ ok('/api/traffic 桶字段齐全', (tr.d.buckets || []).every((b) => 'total' in 
   ok('/api/traffic 最后一个桶是当前小时', Math.abs(last.t - nowHour) <= 3600 * 1000, `${last.t} vs ${nowHour}`);
   ok('/api/traffic 桶按整点对齐且连续', (tr.d.buckets || []).every((b, i) => b.t === first.t + i * 3600 * 1000), '');
 }
+// v0.29.86：7 天窗口读小时聚合（日志只够回溯 2~3 天，滚掉的部分靠 leader 沉淀的聚合兜住）
+{
+  const tr7 = await j('/api/traffic?hours=168');
+  ok('/api/traffic 支持 7 天窗口', tr7.d.ok && tr7.d.hours === 168 && (tr7.d.buckets || []).length === 168,
+    `${tr7.d.hours} / ${(tr7.d.buckets || []).length}`);
+  ok('/api/traffic 7 天窗口按整点连续', (tr7.d.buckets || []).every((b, i, a) => i === 0 || b.t === a[i - 1].t + 3600 * 1000), '');
+  ok('/api/traffic 7 天窗口 ok+err=total', (tr7.d.buckets || []).every((b) => b.ok + b.err === b.total), '');
+}
 const hist = await j('/api/history');
 ok('/api/history 可用', hist.d.ok === true && Array.isArray(hist.d.points), String((hist.d.points || []).length));
 const nh = await j('/api/notify/history');
@@ -893,6 +901,15 @@ ok('退出全部设备：返回踢掉数量并清 cookie', all.status === 200 &&
   ok('按规则流量带规则 id（可点击跳转）', (tp.d.groups || []).every((g) => typeof g.id === 'string'), JSON.stringify((tp.d.groups || []).map((g) => g.id)));
   ok('按规则流量带每小时分桶', !g0 || (Array.isArray(g0.buckets) && g0.buckets.length === (tp.d.hours || 0)), String(g0 ? g0.buckets.length : 0));
 
+  // v0.29.86：7 天口径来自小时聚合
+  const tp7 = await j('/api/traffic/paths?hours=168&top=4');
+  ok('按规则流量支持 7 天窗口', tp7.status === 200 && tp7.d.hours === 168 && Array.isArray(tp7.d.groups),
+    `${tp7.d.hours} groups=${(tp7.d.groups || []).length}`);
+  ok('按规则流量 7 天标记为聚合口径', tp7.d.agg === true, String(tp7.d.agg));
+  ok('按规则流量 7 天不与「未匹配」混在一起', !(tp7.d.groups || []).some((g) => g.name === '(未匹配规则)'),
+    JSON.stringify((tp7.d.groups || []).map((g) => g.name)));
+  ok('按规则流量 7 天也有未匹配计数', tp7.d.unmatched && typeof tp7.d.unmatched.total === 'number', JSON.stringify(tp7.d.unmatched || {}));
+
   // v0.13.3：缓存预热接口（无命名隧道时给人话 400，不能 500）
   const warm = await j('/api/cf/cache/warm', { method: 'POST', body: {} });
   ok('预热接口可用', warm.status === 200 || warm.status === 400, `${warm.status} ${JSON.stringify(warm.d).slice(0, 80)}`);
@@ -967,6 +984,12 @@ try {
   ok('统计：带时间窗返回 hours', st6.d && st6.d.hours === 6, String(st6.d && st6.d.hours));
   const stA = await j('/api/routes/stats?limit=200');
   ok('统计：不带 hours 时为 0', stA.d && stA.d.hours === 0, String(stA.d && stA.d.hours));
+
+  // v0.29.86：7 天窗口走小时聚合，延迟字段为 null（宁可不给，也不编一个近似值）
+  const st7 = await j('/api/routes/stats?limit=200&hours=168');
+  ok('统计：7 天窗口走小时聚合', st7.d && st7.d.hours === 168 && st7.d.agg === true, String(st7.d && st7.d.hours) + '/' + String(st7.d && st7.d.agg));
+  ok('统计：7 天口径延迟字段为 null', (st7.d.routes || []).every((r) => r.p95 === null), JSON.stringify((st7.d.routes || []).slice(0, 2)));
+  ok('统计：7 天口径计数与错误率齐全', (st7.d.routes || []).every((r) => typeof r.count === 'number' && typeof r.errRate === 'number' && r.count > 0), String((st7.d.routes || []).length));
 
   const csv = await rawFetch(B + '/api/audit.csv?limit=20', { headers: { Authorization: basic } });
   // 注意：fetch().text() 会按 UTF-8 解码并把 BOM 吃掉，所以 BOM 要查原始字节

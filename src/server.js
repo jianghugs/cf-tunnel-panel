@@ -613,6 +613,20 @@ function startLeaderWork() {
   // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
   // leaderMode 防重入，tick 只挂一次。
   setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
+  // 规则命中统计：每分钟把 access.log 的新增部分压成「小时 × 规则」的计数落盘。
+  // 为什么要沉淀：access.log 按大小轮转（10MB×3）、实测只够回溯 2~3 天，而「哪条规则在吃流量」
+  // 要看 7 天；日志一滚掉那段历史就永久没了。读侧见 src/core/hitstats.js。
+  // 只在 leader 上写：两个实例同时改同一天的 JSON 会互相覆盖。
+  const hitstats = require('./core/hitstats');
+  // 首次回填要把现有日志（10MB 当前文件 + 最近两个 .gz）整个啃一遍，得几秒。
+  // 放到 setImmediate 里跑：别让「接管领导权」这条路卡在解析日志上（故障切换只有 1~6 秒的窗口）。
+  setImmediate(() => {
+    try {
+      const t0 = hitstats.tick();
+      log(`命中统计：${t0.mode || '空闲'}，已落盘 ${hitstats.stats().files} 天`, 'panel');
+    } catch (e) { log('命中统计初始化失败：' + e.message, 'panel'); }
+  });
+  setInterval(() => { try { hitstats.tick(); } catch (e) { /* 单次失败下一分钟再试 */ } }, 60000).unref();
   // 异地备份定时：每 10 分钟看一眼，到点（默认 24h）就把 state/backups/config 推一次。
   // 只在 leader 上挂（standby 不推），leaderMode 防重入保证只挂一次。
   require('./core/remotebackup').startScheduler(

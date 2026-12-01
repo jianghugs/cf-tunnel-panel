@@ -281,7 +281,7 @@ function drawPaths(groups, hours, unmatched) {
   }).join('');
   box.innerHTML = `${c.svg}${c.labels}
     <div class="chart-legend">${legend}</div>
-    <div class="chart-note">最近 ${hours} 小时；另有 <b>${(unmatched && unmatched.total) || 0}</b> 次没命中任何规则（健康检查、未知路径）${(unmatched && unmatched.err) ? `，其中 5xx <b>${unmatched.err}</b> 次` : ''}</div>`;
+    <div class="chart-note">最近 ${hours} 小时；另有 <b>${(unmatched && unmatched.total) || 0}</b> 次没命中任何规则（健康检查、未知路径）${(unmatched && unmatched.err) ? `，其中 5xx <b>${unmatched.err}</b> 次` : ''}${hours > 72 ? '<br>7 天口径来自小时聚合（只保计数，不保留延迟明细）' : ''}</div>`;
 }
 
 // 部署提醒（页面顶部横幅）：三种状态 —— 没预热过 / 预热的是旧版本 / 正常（隐藏）。

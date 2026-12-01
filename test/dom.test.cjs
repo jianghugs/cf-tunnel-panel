@@ -106,6 +106,8 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
       chk('总览: 健康指示已填充', !!t && t !== '检测中…', t);
     }
     chk('总览: 有按规则流量卡', !!doc.querySelector('#pathBox'), '');
+    // v0.29.86：按规则流量能切到 7 天（超 72 小时服务端读小时聚合）
+    chk('总览: 按规则流量有 7 天选项', !!doc.querySelector('#pathHours option[value="168"]'), '');
     // v0.29.22：并排两卡不再强制等高（左边出口少时会被拉出大片空白）
     // v0.29.23：规则全是「全局」时，作用域整列收掉（6 行一样的标签是噪音）
     {
@@ -358,6 +360,8 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     chk('观测: 有暂停按钮', !!pz, '');
     // v0.29.23：审计日志与面板日志并排、面板日志默认折叠（整页 2170px 太长了）
     chk('观测: 可疑访问与规则命中并排', !!doc.querySelector('.grid2.obs-mid'), '');
+    // v0.29.86：规则命中统计能切窗口（24 小时 / 3 天 / 7 天）
+    chk('观测: 规则命中统计有 7 天窗口', !!doc.querySelector('#hitHours option[value="168"]'), '');
     chk('观测: 面板日志默认折叠', !!doc.querySelector('#logBox.collapsed'), '');
     // v0.29.26：来源 IP / 时间范围收进「更多筛选」，默认不占一整行
     chk('观测: 更多筛选默认收起', !!doc.querySelector('#btnMoreFilters') && doc.querySelector('#accMore').classList.contains('hidden'), '');

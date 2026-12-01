@@ -31,6 +31,10 @@ const {
   authOf,
 } = require('./_deps');
 
+// 7 天口径的规则命中统计（v0.29.86）：access.log 按大小轮转、只够回溯 2~3 天，
+// 更长的窗口读 leader 每分钟压出来的小时聚合（src/core/hitstats.js）。
+const hitstats = require('../core/hitstats');
+
 async function handle(p, req, res, url) {
   // 旧版单页（保留以便随时回退）
   if (p === '/api/audit/trend' && req.method === 'GET') {
@@ -113,6 +117,8 @@ async function handle(p, req, res, url) {
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 2000, 50), 8000);
     // hours：只看最近 N 小时（0/缺省 = 不按时间过滤，取最后 limit 条）
     const hours = Math.min(Math.max(Number(url.searchParams.get('hours')) || 0, 0), 168);
+    // 超过 72 小时日志已经滚掉大半，改读小时聚合：计数准，但不保留延迟明细（p95 为 null）
+    if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.ruleStats(hours) });
     const since = hours ? Date.now() - hours * 3600 * 1000 : 0;
     const d = readAccess(limit, { since, maxBytes: hours ? 4 * 1024 * 1024 : 512 * 1024 });
     const rows = (d && d.rows) || [];
@@ -239,14 +245,17 @@ async function handle(p, req, res, url) {
 
   // --- Cloudflare API 增强：验证 token / 账号域名发现 / 隧道详情 / DNS 记录 ---
   if (p === '/api/traffic') {
-    const hours = Math.min(72, Math.max(1, Number(url.searchParams.get('hours')) || 12));
+    const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 12));
+    // 72 小时以内直接读日志（准确、逐桶 ok/err）；更长的窗口日志已经滚掉了，读小时聚合
+    if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.hourBuckets(hours) });
     return sendJson(res, 200, { ok: true, ...trafficByHour(hours) });
   }
 
   // 按归属规则的流量趋势：哪个服务在吃流量
   if (p === '/api/traffic/paths') {
-    const hours = Math.min(72, Math.max(1, Number(url.searchParams.get('hours')) || 12));
+    const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 12));
     const top = Math.min(8, Math.max(1, Number(url.searchParams.get('top')) || 4));
+    if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.pathGroups(hours, top) });
     return sendJson(res, 200, { ok: true, ...trafficByPath(hours, top) });
   }
 
