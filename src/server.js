@@ -638,25 +638,36 @@ if (!leaderMode) {
   const st = lease.status();
   log(`已有实例持有领导权（${(st.holder && st.holder.id) || '?'}）→ 本实例以**只读备份模式**启动；`
     + '写操作会返回 409，等它退出后自动接管。', 'panel');
-  // 备份实例也把 cloudflared 拉起来当「热连接器」：隧道连接属于进程而不是 state，
-  // 老实例退出时会带走它自己的连接器，如果备份这边还没连上，Cloudflare 那边就有几秒
-  // 没有 connector 可用（实测 530 约 6 秒）。两个连接器同时在线是无害的，CF 会自己挑。
-  // 只给**命名隧道**当热备：快速隧道的域名是每次进程新连时随机分配的，
-  // 两个实例各连一条只会互相打架（还会撞 Cloudflare 的快速隧道限流）。
-  const warm = () => {
+  // 备份实例**默认不持有 cloudflared 连接器**（v0.29.85 起）：
+  // 之前两边各连一份，Cloudflare 侧同一条命名隧道会看到 4 个进程 / 8 条连接
+  // （/api/cf/tunnels 的 connections: 8），「一条命名隧道只让一处持有连接器」这条
+  // 口径就不成立了，出问题时也没法一眼判断是谁在分流。
+  // 代价：老实例退场 → 新实例接管之间，CF 侧会有 1~6 秒没有 connector（实测 530 约 6 秒）。
+  // 需要「升级窗口零中断」就设 PANEL_HA_WARM=1 恢复热备（只给命名隧道；
+  // 快速隧道的域名是每次进程新连时随机分配的，两边各连一条只会互相打架）。
+  const warmOn = process.env.PANEL_HA_WARM === '1';
+  const startWarm = () => {
     for (const t of state.tunnels) {
       if (!t.enabled || t.mode !== 'named' || !t.token) continue;
       const rt = tunnelRt(t.id);
       if (!rt.proc && !rt.fatal) startTunnel(t.id);
     }
   };
-  try { warm(); } catch (e) { log('热备连接器启动失败: ' + e.message, 'panel'); }
+  if (warmOn) {
+    try { startWarm(); } catch (e) { log('热备连接器启动失败: ' + e.message, 'panel'); }
+  } else {
+    log('备份实例不持有 cloudflared 连接器（要热备请设 PANEL_HA_WARM=1）', 'panel');
+  }
   setInterval(() => {
     try {
+      // 已经接管成 leader：cloudflared 由 startLeaderWork → startAll 负责，这里不再插手
+      if (lease.isLeader()) return;
       for (const t of state.tunnels) {
         const rt = tunnelRt(t.id);
-        if (t.enabled && t.mode === 'named' && t.token && !rt.proc && !rt.fatal) startTunnel(t.id);
-        if ((!t.enabled || t.mode !== 'named') && rt.proc) stopTunnel(t.id, true);
+        const wantWarm = warmOn && t.enabled && t.mode === 'named' && t.token;
+        if (wantWarm && !rt.proc && !rt.fatal) startTunnel(t.id);
+        // 非热备模式：备份实例上的 cloudflared 一律停掉，别让别人的连接器挂在本进程上
+        if (!wantWarm && rt.proc) stopTunnel(t.id, true);
       }
     } catch { /* ignore */ }
   }, 10000).unref();

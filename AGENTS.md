@@ -78,6 +78,8 @@ for p in 8090 8095; do curl -s -m 3 http://127.0.0.1:$p/healthz | grep -q '"mode
 4. 健康检查只在对端真的在线时下发（对端不在监听就只写自己），否则日志被 `connection refused` 刷爆。
 5. 规则里 `path:'/'` 的条会吃掉同域名其余路径 → 有 `src/core/guard.js` 遮蔽检测，`POST /api/routes?force` 才能放行。
 6. 一条 Named Tunnel **只给一台机器用**：多连接器会让 Cloudflare 随机分流（曾导致 1/3 请求落到别的机器的 frp 上）。
+   同一个面板的 HA 双实例同理：备份实例（standby）**默认不再拉 cloudflared**（v0.29.85 起），`/api/cf/tunnels` 里每条隧道应只有 4 条连接、机器上只有 2 个 cloudflared 进程。
+   代价是老实例退场到新实例接管之间 CF 侧有 1~6 秒没有 connector（530）。要「升级窗口零中断」就把备份实例用 `-e PANEL_HA_WARM=1` 起来，升级完再正常重启回严格模式。
 7. `state.json` 不存在时拒绝首次 push（`PANEL_ALLOW_FRESH_PUSH=1` 才放）。
 8. 审计只统计 mutating；测试请求必须带 `x-cfp-test: 1`，否则会把「变更趋势」刷成上万的假数字。
 9. 长模板函数（`src/core/web.js` 的 `loginPage()` / `pageShell()`）**整函数替换**，不要锚点局部拼接（曾把文件切坏 500）。
@@ -113,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-11-30，v0.29.82）：生产 API 421/421、DOM 241/241、e2e 39/39。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 408/408 + 跳过 13 条经真实 Caddy 的用例，注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。另有两条不依赖面板的静态自检：`npm run test:i18n`（字典重复键/空译文）与 `npm run test:openapi`（代码里的 /api 路由必须都在 docs/openapi.json 里，改了接口记得 `node tools/openapi.js --gen`）。
+基线（2026-12-01，v0.29.85）：生产 API 423/423、DOM 241/241、e2e 39/39。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 410/410 + 跳过 13 条经真实 Caddy 的用例，注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。另有两条不依赖面板的静态自检：`npm run test:i18n`（字典重复键/空译文）与 `npm run test:openapi`（代码里的 /api 路由必须都在 docs/openapi.json 里，改了接口记得 `node tools/openapi.js --gen`）。
 
 **第三套 `e2e-caddy.mjs` 的真相**（原来这里写「起临时 Caddy :8180 / admin :20290，不碰生产」，是错的）：脚本里没有任何 `spawn caddy`，它用 basic auth 直连本机 leader 面板，`POST /api/routes` 把 6 条探针规则（`e2e-strip` / `e2e-keep` / `e2e-auth` / `e2e-hostA` / `e2e-hostB` / `e2e-ws`，upstream 指向脚本自起的本地 HTTP+WS 服务）**塞进线上规则表**，由面板推给线上 Caddy（127.0.0.1:20190）；同时临时打开「维护模式」、把 `127.0.0.1/32` 拉进 IP 黑名单。快照落在 `/tmp/e2e-routes-<pid>.json`，`finally` 里还原。**跑完要自己复核一遍**：规则条数与跑前一致、`maintenance.on=false`、`ipDeny` 为空。
 
