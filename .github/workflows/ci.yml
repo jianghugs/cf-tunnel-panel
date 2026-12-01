@@ -52,11 +52,18 @@ jobs:
 
       - name: 页面与静态资源
         run: |
-          for p in / /tunnels /rules /tools /observe /settings /login /assets/app.css /assets/app.js /badge.svg /metrics; do
+          for p in / /rules /tools /observe /settings /login /assets/app.css /assets/app.js /badge.svg /metrics; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8199$p")
             echo "$p -> $code"
             [ "$code" = "200" ]
           done
+
+      - name: 隧道出口页已并入总览
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8199/tunnels)
+          loc=$(curl -s -o /dev/null -w '%{redirect_url}' http://127.0.0.1:8199/tunnels)
+          echo "/tunnels -> $code $loc"
+          [ "$code" = "302" ]
 
       - name: 旧单页已下线
         run: |
@@ -83,7 +90,7 @@ jobs:
         run: tail -50 /tmp/panel.log
 
   dom:
-    name: 前端 DOM 断言（236 条）
+    name: 前端 DOM 断言（241 条）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
