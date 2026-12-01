@@ -115,7 +115,9 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-01，v0.29.85）：生产 API 423/423、DOM 241/241、e2e 39/39。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 410/410 + 跳过 13 条经真实 Caddy 的用例，注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。另有两条不依赖面板的静态自检：`npm run test:i18n`（字典重复键/空译文）与 `npm run test:openapi`（代码里的 /api 路由必须都在 docs/openapi.json 里，改了接口记得 `node tools/openapi.js --gen`）。
+基线（2026-12-01，v0.29.87）：生产 API 442/442、DOM 249/249、e2e 39/39。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 410/410 + 跳过 13 条经真实 Caddy 的用例，注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ `POST /api/routes` 是**整表替换**，而且**没有 dryRun**（传了也照写）。别拿它「先干跑看看行不行」：2026-12-01 就因为带 `{"dryRun":true,"routes":[一条]}` 试探，把线上 8 条规则覆盖成了 1 条，靠 `data/backups/*-routes.json` 里几分钟前那份快照才恢复（恢复后必须逐条核对 host/path/upstream，再打公网验证 panel/demo/grafana）。要判断一条规则能不能加，只能先备份 `data/state.json`、在临时实例上试，或看真实写入响应里的 `warnings` 后决定是否保留。
+
+另有两条不依赖面板的静态自检：`npm run test:i18n`（字典重复键/空译文）与 `npm run test:openapi`（代码里的 /api 路由必须都在 docs/openapi.json 里，改了接口记得 `node tools/openapi.js --gen`）。
 
 **第三套 `e2e-caddy.mjs` 的真相**（原来这里写「起临时 Caddy :8180 / admin :20290，不碰生产」，是错的）：脚本里没有任何 `spawn caddy`，它用 basic auth 直连本机 leader 面板，`POST /api/routes` 把 6 条探针规则（`e2e-strip` / `e2e-keep` / `e2e-auth` / `e2e-hostA` / `e2e-hostB` / `e2e-ws`，upstream 指向脚本自起的本地 HTTP+WS 服务）**塞进线上规则表**，由面板推给线上 Caddy（127.0.0.1:20190）；同时临时打开「维护模式」、把 `127.0.0.1/32` 拉进 IP 黑名单。快照落在 `/tmp/e2e-routes-<pid>.json`，`finally` 里还原。**跑完要自己复核一遍**：规则条数与跑前一致、`maintenance.on=false`、`ipDeny` 为空。
 
