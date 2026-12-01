@@ -285,9 +285,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('#btnAdd').addEventListener('click', () => {
     const nc = $('#newCard');
+    if (nc) nc.classList.remove('hidden');   // 概览里默认收起，点了才展开
     if (nc && nc.scrollIntoView) nc.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    $('#newName').focus();
+    const el = $('#newName');
+    if (el) el.focus();
   });
+  // 命令面板「新建出口」带 ?newtunnel=1 过来，直接展开表单
+  if (/[?&]newtunnel=1/.test(location.search)) $('#btnAdd').click();
   // 出口卡片里任何输入都算「未保存」，保存成功后由 saveTunnel 清掉
   document.addEventListener('input', (e) => {
     if (e.target.closest && e.target.closest('#tunnelList, #newTunnel')) {

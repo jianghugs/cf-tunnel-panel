@@ -67,7 +67,7 @@ function aLink(a) {
   const id = (a.labels && a.labels.id) || '';
   const nm = (a.labels && a.labels.name) || '';
   if (!id) return nm ? ` <span class="tag">出口 ${esc(nm)}</span>` : '';
-  return ` <a class="tag jump" href="/tunnels?focus=${encodeURIComponent(id)}" title="跳到这个出口">出口 ${esc(nm || id)}</a>`;
+  return ` <a class="tag jump" href="/?focus=${encodeURIComponent(id)}" title="跳到这个出口">出口 ${esc(nm || id)}</a>`;
 }
 
 // 抓取目标：面板槽位（8090/8095）标一下「面板」，其他原样显示

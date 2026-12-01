@@ -91,7 +91,9 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
   {
     const { doc, errors, win } = await open('/');
     const nav = [...doc.querySelectorAll('.side .nav a')].map((a) => a.getAttribute('href'));
-    chk('总览: 侧栏导航齐全（含 /monitor）', nav.length >= 7 && nav.includes('/monitor'), nav.join(','));
+    // v0.29.84：隧道出口页并进概览，导航从 7 项变 6 项
+    chk('总览: 侧栏导航齐全（含 /monitor，无 /tunnels）',
+      nav.length === 6 && nav.includes('/monitor') && !nav.includes('/tunnels'), nav.join(','));
     const firstLink = doc.querySelector('.side .nav a');
     chk('总览: 导航链接是 flex 行内布局', !!firstLink && doc.querySelectorAll('.side .nav a .ico').length === nav.length, '');
     chk('总览: 日志无 Invalid Date', !/Invalid Date/.test(doc.body.textContent), '');
@@ -174,7 +176,7 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
 
   // 2) 隧道页
   {
-    const { doc, win, errors } = await open('/tunnels');
+    const { doc, win, errors } = await open('/');
     const cards = doc.querySelectorAll('#tunnelList > .card');
     { const s0 = await (await fetch(BASE + '/api/state')).json();
       const exp = (s0.state.tunnels || []).length;
@@ -643,7 +645,7 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
   }
 
   {
-    const { dom, doc } = await open('/tunnels', 3600);
+    const { dom, doc } = await open('/', 3600);
     chk('出口流量: 卡片存在', !!doc.querySelector('#exitStatsCard'), '');
     // 这块要等 /api/exit/stats（要翻历史采样），别用固定等待，轮询到渲染为止（最多 6 秒）
     const body = () => (doc.querySelector('#exitStatsBody') || {}).innerHTML || '';
@@ -685,7 +687,7 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
     chk('侧栏: 主题按钮在顶部工具条里', !!doc.querySelector('.side-tools #btnTheme'), '');
     win.close();
 
-    const { doc: doc3, win: win3 } = await open('/tunnels');
+    const { doc: doc3, win: win3 } = await open('/');
     const menuBtn = doc3.querySelector('[data-menu]');
     chk('隧道: 有⋯菜单按钮', !!menuBtn, '');
     menuBtn.click();

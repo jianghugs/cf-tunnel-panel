@@ -283,6 +283,11 @@ label.inline{display:flex;gap:7px;align-items:center;font-size:var(--fs-sm);colo
   font-size:16px;line-height:1;padding:3px 7px;border-radius:6px}
 .hint.banner .bx:hover{color:var(--fg);background:var(--panel)}
 
+/* 页面内区块标题（并列卡片前的分组头，v0.29.84 概览的「隧道出口」用） */
+.sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 -2px}
+.sec-h h2{font-size:var(--fs-lg);margin:0}
+.sec-h .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
 /* ============ 8. 表格 ============ */
 table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 thead th{

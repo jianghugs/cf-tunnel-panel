@@ -6,6 +6,8 @@ let logCount = 0;
 
 function paintExits(d) {
   const box = $('#exitMini');
+  // v0.29.84：出口列表已并入概览（#tunnelList 由 tunnels.js 渲染），旧的 mini 卡不再存在
+  if (!box) return;
   const list = (d.state.tunnels || []);
   if (!list.length) { box.innerHTML = '<div class="empty">还没有隧道出口</div>'; return; }
   box.innerHTML = list.map((t) => {

@@ -424,6 +424,12 @@ async function handler(req, res) {
     } catch (e) { log(`首次配置闸门判断失败：${e.message}`, 'panel'); }
   }
 
+  // 隧道出口页已并入概览（v0.29.84）：老书签、旧链接一律 302 回首页
+  if (p === '/tunnels' || p === '/tunnels/') {
+    res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+
   // 新版多页面
   const page = PAGES.find((x) => x.path === p || x.path === p.replace(/\/$/, ''));
   if (page) {

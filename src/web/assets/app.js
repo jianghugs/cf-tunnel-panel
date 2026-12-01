@@ -76,7 +76,7 @@ function toast(msg, kind = '', action = null) {
 /* ---------------- Ctrl+K 命令面板 ---------------- */
 const CMDS = [
   { t: '概览', s: '总览 状态 图表', h: '/' },
-  { t: '隧道出口', s: 'tunnels 出口 cloudflared', h: '/tunnels' },
+  { t: '隧道出口', s: 'tunnels 出口 cloudflared 启停', h: '/' },
   { t: '代理规则', s: 'rules 规则 分流', h: '/rules' },
   { t: '工具箱', s: 'tools docker 分享 curl cloudflare', h: '/tools' },
   { t: '观测', s: 'observe 访问 日志 统计', h: '/observe' },
@@ -87,7 +87,7 @@ const CMDS = [
   { t: '重新预热边缘缓存', s: '预热 warm 缓存 cloudflare 资源', h: '', act: 'warm' },
   { t: '重启全部出口', s: '重启 restart 出口 隧道 cloudflared', h: '', act: 'restartTunnels' },
   // 概览页原来的「快捷动作」按钮，统一收进这里
-  { t: '新建出口', s: '新建 出口 tunnels cloudflared 隧道', h: '/tunnels' },
+  { t: '新建出口', s: '新建 出口 tunnels cloudflared 隧道', h: '/?newtunnel=1' },
   { t: '新建规则', s: '新建 规则 rules 分流', h: '/rules' },
   { t: '一次性分享链接', s: '一次性 分享 share tools', h: '/tools' },
   { t: '访问统计', s: '访问 统计 observe 日志', h: '/observe' },

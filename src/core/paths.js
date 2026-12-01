@@ -43,8 +43,8 @@ const ASSET_TYPES = {
   '.ico': 'image/x-icon',
 };
 const PAGES = [
-  { path: '/', file: 'overview', title: '总览', ico: '◎' },
-  { path: '/tunnels', file: 'tunnels', title: '隧道出口', ico: '⇄' },
+  // 隧道出口页已并入概览（v0.29.84）：overview 额外加载 tunnels.js 渲染出口列表
+  { path: '/', file: 'overview', title: '总览', ico: '◎', extra: ['tunnels'] },
   { path: '/rules', file: 'rules', title: '代理规则', ico: '⛓' },
   { path: '/tools', file: 'tools', title: '工具箱', ico: '⚒' },
   { path: '/observe', file: 'observe', title: '观测', ico: '◔' },

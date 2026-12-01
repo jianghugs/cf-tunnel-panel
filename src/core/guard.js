@@ -18,6 +18,22 @@ function hostsOverlap(a, b) {
   return sa.some((x) => sb.includes(x));
 }
 
+/**
+ * prev 的域名集合能不能「完全覆盖」later —— 只有完全覆盖才会真的把 later 吃掉。
+ * 注意与 hostsOverlap 的区别：hostsOverlap 判「有交集」（用于别的场景），
+ * 这里判「包含」。之前误用 hostsOverlap，导致后面一条 host 为空（匹配所有域名）
+ * 的规则被前面一条只绑了某个域名的规则判成「被吃掉」——实际它在其他域名上照样能收到流量。
+ */
+function hostCovers(a, b) {
+  const ha = normHost(a.host);
+  const hb = normHost(b.host);
+  if (!ha) return true; // 前面这条匹配所有域名 → 能吃掉后面任何域名
+  if (!hb) return false; // 后面这条匹配所有域名，前面只覆盖一部分 → 吃不全，不算被吃
+  const sa = ha.split(',').map((s) => s.trim()).filter(Boolean);
+  const sb = hb.split(',').map((s) => s.trim()).filter(Boolean);
+  return sb.every((x) => sa.includes(x));
+}
+
 function pathCovers(a, b) {
   const pa = String(a.path || '/').trim() || '/';
   const pb = String(b.path || '/').trim() || '/';
@@ -38,7 +54,7 @@ function shadowIssues(routes) {
     for (let i = 0; i < j; i += 1) {
       const prev = list[i];
       if (!prev || prev.enabled === false) continue;
-      if (!hostsOverlap(prev, later)) continue;
+      if (!hostCovers(prev, later)) continue;
       if (!pathCovers(prev, later)) continue;
       // /db 与 /db 这种同路径重复也算被吃掉（第一条永远胜出）
       issues.push({
@@ -91,4 +107,4 @@ function inspect(routes, opts = {}) {
   return { issues, blocked: issues.length > 0 };
 }
 
-module.exports = { inspect, shadowIssues, panelExposed, pathCovers, hostsOverlap };
+module.exports = { inspect, shadowIssues, panelExposed, pathCovers, hostCovers, hostsOverlap };

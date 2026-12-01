@@ -15,7 +15,8 @@ const { stateProxy: state } = require('./state');
 const { publicUrlOf } = require('./registry');
 
 // 未完成向导时锁这些页面（方案 B：总览 / 观测 / 监控 照旧能看）
-const CONFIG_PAGES = ['/tunnels', '/rules', '/tools', '/settings'];
+// 隧道出口页已并入概览（v0.29.84），不再单列
+const CONFIG_PAGES = ['/rules', '/tools', '/settings'];
 
 function cfCfg() {
   const cf = (state.settings && state.settings.cf) || {};

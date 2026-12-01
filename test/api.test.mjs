@@ -289,14 +289,25 @@ ok('本机 Caddy 延迟可测', bl.d.ok === true && bl.d.ttfbMs && typeof bl.d.t
   const slash = cur.filter((r) => (r.path || '/') === '/');
   const rest = cur.filter((r) => (r.path || '/') !== '/');
   const brief = (r) => ({ id: r.id, name: r.name, path: r.path, host: r.host || '', upstream: r.upstream, strip: !!r.strip, basicAuth: { user: (r.basicAuth || {}).user || '' } });
-  if (slash.length) {
-    const bad = await j('/api/routes', { method: 'POST', body: { routes: [...slash.map(brief), ...rest.map(brief)] } });
+  // v0.29.84：护栏改成按 host+path 判遮挡，这里自己造一个「匹配所有域名的 /」来验，
+  // 不再依赖线上规则表里恰好有全域名 / 规则（原来把「所有 path=/ 的规则」搬到最前面，
+  // 而它们都是绑域名的，语义上并不会吃掉其他域名的 /demo /site —— 那是误判）。
+  const fallback = { id: 'qa-fallback', name: '兜底（所有域名）', path: '/', host: '', upstream: 'http://127.0.0.1:9999', strip: false, basicAuth: {} };
+  const shadowed = [...[fallback], ...cur.map(brief)];
+  if (slash.length || cur.length) {
+    const bad = await j('/api/routes', { method: 'POST', body: { routes: shadowed } });
     ok('护栏: 兜底 / 不在最后被拦下', bad.status === 409 && bad.d.code === 'GUARD' && (bad.d.issues || []).length >= 1, `${bad.status} ${bad.d.code || ''}`);
-    const badCfg = await j('/api/config/apply', { method: 'POST', body: { dry: true, config: { routes: [...slash.map(brief), ...rest.map(brief)] } } });
+    const badCfg = await j('/api/config/apply', { method: 'POST', body: { dry: true, config: { routes: shadowed } } });
     ok('护栏: 演练也会报出顺序警告', badCfg.status === 200 && (badCfg.d.warnings || []).length >= 1, `${(badCfg.d.warnings || []).length} 条警告`);
+    // 反向：只绑某个域名的 / 放最前面，不该被判成吃掉其他域名的路径规则
+    // 路径要唯一：上面「临时探针规则」可能已经往规则表里放了一条 /qa
+    const qaProbe = { id: 'qa-hostprobe', name: 'qa', path: '/qa-shadow-check-' + process.pid, host: '', upstream: 'http://127.0.0.1:9999', strip: true, basicAuth: {} };
+    const dry2 = await j('/api/config/apply', { method: 'POST', body: { dry: true, config: { routes: [qaProbe, ...cur.map(brief)] } } });
+    ok('护栏: 绑域名的 / 不算吃掉其他域名的路径规则', dry2.status === 200 && (dry2.d.warnings || []).length === 0, `${(dry2.d.warnings || []).length} 条警告`);
   } else {
-    ok('护栏: 兜底 / 不在最后被拦下', true, '当前没有 / 规则，跳过');
+    ok('护栏: 兜底 / 不在最后被拦下', true, '当前没有规则，跳过');
     ok('护栏: 演练也会报出顺序警告', true, '跳过');
+    ok('护栏: 绑域名的 / 不算吃掉其他域名的路径规则', true, '跳过');
   }
   const noPanel = await j('/api/routes', { method: 'POST', body: { routes: [{ id: 'x1', name: '只有一条', path: '/only', upstream: 'http://127.0.0.1:9999' }] } });
   okE('护栏: 摘掉面板自身入口被拦下', noPanel.status === 409 && (noPanel.d.issues || []).some((x) => x.kind === 'panel'), String(noPanel.status));
@@ -357,7 +368,7 @@ const lg = await fetch(B + '/legacy');
 ok('/legacy 已下线（404）', lg.status === 404, String(lg.status));
 // 新增：规则命中统计 / 配置导出 YAML
 {
-  const pages = ['/login', '/', '/tunnels', '/rules', '/tools', '/observe', '/settings'];
+  const pages = ['/login', '/', '/rules', '/tools', '/observe', '/settings'];
   let inline = [];
   for (const pg of pages) {
     const r = await fetch(B + pg);
@@ -367,6 +378,12 @@ ok('/legacy 已下线（404）', lg.status === 404, String(lg.status));
     if (m.length) inline.push(pg + ':' + m.length);
   }
   ok('所有页面都没有内联 <script>（CSP script-src self 会拦）', inline.length === 0, inline.join(','));
+  // v0.29.84：隧道出口页并进概览，老书签 /tunnels 必须 302 回首页，不能 404
+  {
+    const r = await fetch(B + '/tunnels', { redirect: 'manual' });   // 带凭据：/tunnels 也受登录闸门保护
+    ok('/tunnels 已并入概览（302 → /）', r.status === 302 && r.headers.get('location') === '/',
+      `${r.status} ${r.headers.get('location')}`);
+  }
   const boot = await rawFetch(B + '/boot.js');
   const bootTxt = await boot.text();
   ok('/boot.js 可用且注入语言与字典', boot.status === 200 && /__CFP_LANG/.test(bootTxt) && /__CFP_DICT/.test(bootTxt),

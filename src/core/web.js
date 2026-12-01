@@ -74,6 +74,7 @@ ${body}
 </div>
 <script src="${AV('app.js')}"></script>
 <script src="${AV(activePage.file + '.js')}"></script>
+${(activePage.extra || []).map((f) => `<script src="${AV(f + '.js')}"></script>`).join('\n')}
 </body>
 </html>`;
 }
