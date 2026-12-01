@@ -10,7 +10,7 @@
   </div>
   <nav class="subnav" aria-label="设置分区">
     <span class="sngrp">常用</span>
-    <a href="#sec-site">站点</a><a href="#sec-maint">维护</a><a href="#sec-security">安全</a><a href="#sec-notify">通知</a>
+    <a href="#sec-site">站点</a><a href="#sec-maint">维护</a><a href="#sec-domains">域名到期</a><a href="#sec-security">安全</a><a href="#sec-notify">通知</a>
     <a href="#sec-login">登录</a><a href="#sec-sessions">会话</a><a href="#sec-users">用户与权限</a><a href="#sec-tokens">API 令牌</a><a href="#sec-totp">双因子</a>
     <a href="#sec-nhist">通知记录</a>
     <span class="sngrp">进阶</span>
@@ -79,6 +79,17 @@
     </div>
   </div>
 
+  <div id="sec-domains" class="card">
+    <div class="hd"><h2>域名到期</h2>
+      <div class="sub">到期没续费会被注册商删掉，DNS 与隧道一起失效；面板每天比对一次，提前 30 天提醒</div>
+      <div class="right"><button class="sm primary" id="btnSaveDomains">保存</button></div></div>
+    <div class="bd stack">
+      <div class="hint">Cloudflare 只对「域名也托管在 Cloudflare」的 zone 返回注册到期日；这个 zone 的域名注册在别家（registrar 接口返回空、公开 RDAP 又限流），所以这里手填一次，填完管一年。</div>
+      <div id="domainRows"></div>
+      <div class="row"><button class="sm ghost" id="btnAddDomain">＋ 加一个域名</button><span class="muted" id="domainMsg"></span></div>
+    </div>
+  </div>
+
   <div id="sec-notify" class="card">
     <div class="hd"><h2>掉线通知</h2><div class="sub">出口掉线 / 换域名 / Caddy 下发失败时推一条</div></div>
     <div class="bd stack">
@@ -117,6 +128,8 @@
         <label class="inline"><input class="chk" type="checkbox" id="evLoginFail" /> 多次登录失败</label>
         <label class="inline"><input class="chk" type="checkbox" id="evAuthScan" /> 有 IP 在扫受保护服务</label>
         <label class="inline"><input class="chk" type="checkbox" id="evProm" /> Prometheus 告警（转发到上面这些通道）</label>
+        <label class="inline"><input class="chk" type="checkbox" id="evCert" /> 证书快到期</label>
+        <label class="inline"><input class="chk" type="checkbox" id="evDomain" /> 域名快到期</label>
         <button class="sm ghost" id="btnNotifyTest">发测试通知</button>
         <button class="sm ghost" id="btnNotifyClear">清空地址</button>
         <span class="muted" id="notifyMsg"></span>

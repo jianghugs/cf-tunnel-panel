@@ -291,6 +291,8 @@ function fill() {
   if ($('#evLoginFail')) $('#evLoginFail').checked = !!(n.events && n.events.loginFail);
   if ($('#evAuthScan')) $('#evAuthScan').checked = !!(n.events && n.events.authScan);
   if ($('#evProm')) $('#evProm').checked = !(n.events && n.events.promAlert === false);
+  if ($('#evCert')) $('#evCert').checked = !(n.events && n.events.certExpiring === false);
+  if ($('#evDomain')) $('#evDomain').checked = !(n.events && n.events.domainExpiring === false);
   $('#notifyCool').value = n.cooldownSec === undefined ? 300 : n.cooldownSec;
   $('#notifyQuiet').value = n.quietHours || '';
   const tpl = n.template || {};
@@ -337,7 +339,9 @@ async function save() {
         errorSpike: $('#evErrorSpike') ? $('#evErrorSpike').checked : true,
         authScan: $('#evAuthScan') ? $('#evAuthScan').checked : true,
         loginFail: $('#evLoginFail') ? $('#evLoginFail').checked : true,
-        promAlert: $('#evProm') ? $('#evProm').checked : true },
+        promAlert: $('#evProm') ? $('#evProm').checked : true,
+        certExpiring: $('#evCert') ? $('#evCert').checked : true,
+        domainExpiring: $('#evDomain') ? $('#evDomain').checked : true },
       cooldownSec: Number($('#notifyCool').value) || 0,
       quietHours: $('#notifyQuiet').value.trim(),
       template: {
@@ -438,6 +442,53 @@ function bindSessions() {
   });
 }
 
+// ---- 域名到期表（手填；「试自动查」先问 Cloudflare registrar 再退到公开 RDAP）
+let domainList = [];
+function renderDomains() {
+  const box = $('#domainRows');
+  if (!box) return;
+  if (!domainList.length) {
+    box.innerHTML = '<div class="empty empty-inline">还没填域名。填了到期日，面板每天比对一次，提前 30 天提醒。</div>';
+    return;
+  }
+  box.innerHTML = domainList.map((d, i) => `<div class="row domrow" data-i="${i}">
+      <input class="mono" data-dk="host" placeholder="example.com" value="${esc(d.host || '')}" style="min-width:200px" />
+      <input data-dk="expiresOn" type="date" value="${esc(d.expiresOn || '')}" />
+      <button class="sm ghost" data-probe="1" title="先问 Cloudflare，再试公开 RDAP；都查不到就得手填">试自动查</button>
+      <button class="sm ghost" data-del="1">删</button>
+    </div>`).join('');
+}
+function collectDomains() {
+  const box = $('#domainRows');
+  if (!box) return [];
+  return [...box.querySelectorAll('.domrow')]
+    .map((r) => ({
+      host: ((r.querySelector('[data-dk="host"]') || {}).value || '').trim(),
+      expiresOn: ((r.querySelector('[data-dk="expiresOn"]') || {}).value || '').trim(),
+    }))
+    .filter((d) => d.host);
+}
+async function loadDomains() {
+  try {
+    const d = await api('/api/domains');
+    domainList = d.domains || [];
+    renderDomains();
+  } catch (e) { /* 域名卡读不到不该影响其它设置 */ }
+}
+async function saveDomains() {
+  const msg = $('#domainMsg');
+  try {
+    const d = await api('/api/domains', { method: 'POST', body: { domains: collectDomains() } });
+    domainList = d.domains || [];
+    renderDomains();
+    if (msg) msg.textContent = `已保存 ${domainList.length} 个域名`;
+    toast('域名到期表已保存', 'ok');
+  } catch (e) {
+    if (msg) msg.textContent = '保存失败：' + e.message;
+    toast('保存失败：' + e.message, 'err');
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   // 设置页：任何输入都标记「未保存」，保存成功后清掉
   document.addEventListener('input', (e) => {
@@ -452,6 +503,28 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el) el.addEventListener('input', () => { syncGrafanaOpen(); if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', true); });
   }
   $('#btnBackupRefresh').addEventListener('click', loadBackups);
+  if ($('#btnSaveDomains')) $('#btnSaveDomains').addEventListener('click', saveDomains);
+  if ($('#btnAddDomain')) $('#btnAddDomain').addEventListener('click', () => { domainList.push({ host: '', expiresOn: '' }); renderDomains(); });
+  if ($('#domainRows')) $('#domainRows').addEventListener('click', async (e) => {
+    const row = e.target.closest('.domrow');
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    if (e.target.closest('[data-del]')) { domainList.splice(i, 1); renderDomains(); return; }
+    if (e.target.closest('[data-probe]')) {
+      const msg = $('#domainMsg');
+      const host = ((row.querySelector('[data-dk="host"]') || {}).value || '').trim();
+      if (!host) { if (msg) msg.textContent = '先填域名再试'; return; }
+      if (msg) msg.textContent = '正在查 ' + host + '…';
+      try {
+        const r = await api('/api/domains/probe', { method: 'POST', body: { host } });
+        if (r.ok && r.expiresOn) {
+          row.querySelector('[data-dk="expiresOn"]').value = r.expiresOn;
+          if (msg) msg.textContent = `查到了（${r.source}）：${r.expiresOn}，记着点保存`;
+        } else if (msg) msg.textContent = r.error || '查不到，请手填';
+      } catch (err) { if (msg) msg.textContent = '查不到：' + err.message; }
+    }
+  });
+  loadDomains();
   $('#backupList').addEventListener('click', async (e) => {
     const dbtn = e.target.closest('[data-diff]');
     if (dbtn) { showDiff(dbtn.dataset.diff); return; }

@@ -29,9 +29,9 @@
   </div>
 
   <div class="card" id="certCard">
-    <div class="hd"><h2>证书到期</h2>
+    <div class="hd"><h2>证书与域名到期</h2>
       <div class="sub">从 Cloudflare 拉当前 zone 的边缘证书，快到期会标黄标红</div>
-      <div class="right"><button class="sm ghost" id="btnCertRefresh">刷新</button></div></div>
+      <div class="right"><span class="muted" id="certAt">—</span> <button class="sm ghost" id="btnCertCheck" title="立刻查一次边缘证书；结果会记住，一键体检也读这份">立即检查</button> <button class="sm ghost" id="btnCertRefresh">刷新</button></div></div>
     <div class="bd" id="certBody"><div class="empty">正在查询…</div></div>
   </div>
 

@@ -890,6 +890,25 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
     wst.close();
   }
 
+  {
+    const { doc: dst, win: wst } = await open('/settings#sec-domains', 1500);
+    const card = dst.querySelector('#sec-domains');
+    chk('设置页: 有「域名到期」卡片', !!card && /域名到期/.test(card.textContent), card ? card.querySelector('h2').textContent : 'missing');
+    chk('设置页: 域名卡有保存与加行按钮', !!dst.querySelector('#btnSaveDomains') && !!dst.querySelector('#btnAddDomain'), '');
+    const navd = dst.querySelector('.subnav');
+    chk('设置页: 导航含「域名到期」', !!navd && /sec-domains/.test(navd.innerHTML), '');
+    const sjsd = fs.readFileSync('src/web/assets/settings.js', 'utf8');
+    chk('设置页: 域名行带「试自动查」', /data-probe/.test(sjsd) && /试自动查/.test(sjsd), '');
+    wst.close();
+  }
+  {
+    const { doc: dmon2, win: wmon2 } = await open('/monitor', 2500);
+    chk('监控: 证书卡有「立即检查」与上次检查时间', !!dmon2.querySelector('#btnCertCheck') && !!dmon2.querySelector('#certAt'), '');
+    const mjs10 = await (await fetch(BASE + '/assets/monitor.js')).text();
+    chk('监控: 证书卡读 /api/certwatch 并渲染手填域名', /api\/certwatch/.test(mjs10) && /function domTag/.test(mjs10), '');
+    wmon2.close();
+  }
+
   let bad = 0;
   for (const [ok, name, extra] of results) {
     if (!ok) bad++;

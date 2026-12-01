@@ -351,6 +351,43 @@ async function load() {
       body.innerHTML = '<div class="empty">读不到节点状态：' + esc(e.message) + '</div>';
     }
   }
+  // 「N 分钟前」：证书卡的「上次检查」用
+  function certAgo(t) {
+    if (!t) return '还没检查过';
+    const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (s < 90) return s + ' 秒前检查过';
+    if (s < 5400) return Math.round(s / 60) + ' 分钟前检查过';
+    if (s < 172800) return Math.round(s / 3600) + ' 小时前检查过';
+    return Math.round(s / 86400) + ' 天前检查过';
+  }
+  function domTag(d) {
+    if (d.daysLeft == null) return '<span class="tag muted" title="还没填到期日">未填</span>';
+    if (d.daysLeft < 0) return `<span class="tag err">已过期 ${Math.abs(d.daysLeft)} 天</span>`;
+    if (d.daysLeft <= 7) return `<span class="tag err">${d.daysLeft} 天</span>`;
+    if (d.daysLeft <= 30) return `<span class="tag warn">${d.daysLeft} 天</span>`;
+    return `<span class="tag ok">${d.daysLeft} 天</span>`;
+  }
+  // 手填的域名到期表：跟证书放同一张卡（都是「到期」这件事，分两张卡反而要来回看）
+  async function domainBlock() {
+    try {
+      const cw = await api('/api/certwatch');
+      if ($('#certAt')) $('#certAt').textContent = certAgo(cw.at);
+      const rows = (cw.domains || []).filter((d) => d.host);
+      if (!rows.length) {
+        return '<div class="hint">域名注册到期还没填：Cloudflare 只对托管在它这里的域名给到期日，这块要手填一次 → <a href="/settings#sec-domains">设置 → 域名到期</a></div>';
+      }
+      return `<div class="sub" style="font-weight:600;margin:12px 0 6px">域名注册到期（手填）</div>
+        <div class="tbl-wrap"><table class="stackable"><thead><tr><th>域名</th><th>到期日</th><th>剩余</th></tr></thead><tbody>${
+          rows.map((d) => `<tr>
+            <td class="mono" data-label="域名">${esc(d.host)}</td>
+            <td class="mono muted" data-label="到期日">${esc(d.expiresOn || '—')}</td>
+            <td data-label="剩余">${domTag(d)}</td>
+          </tr>`).join('')}</tbody></table></div>`;
+    } catch (e) {
+      if ($('#certAt')) $('#certAt').textContent = '—';
+      return '';
+    }
+  }
   async function loadCerts() {
     const b = $('#certBody');
     if (!b) return;
@@ -367,9 +404,9 @@ async function load() {
           <td data-label="类型"><span class="tag acc">${esc(c.type || '—')}</span></td>
           <td class="mono muted" data-label="到期">${c.expiresOn ? esc(new Date(c.expiresOn).toLocaleString()) : '—'}</td>
           <td data-label="剩余">${certTag(c)}</td>
-        </tr>`).join('')}</tbody></table></div>`;
+        </tr>`).join('')}</tbody></table></div>` + (await domainBlock());
     } catch (e) {
-      b.innerHTML = `<div class="hint err">${esc(e.message)}</div>`;
+      b.innerHTML = `<div class="hint err">${esc(e.message)}</div>` + (await domainBlock());
     }
   }
 
@@ -453,6 +490,23 @@ async function load() {
     loadCerts().catch(() => {});
     loadPeers().catch(() => {});
     if ($('#btnCertRefresh')) $('#btnCertRefresh').addEventListener('click', () => loadCerts().catch(() => {}));
+    if ($('#btnCertCheck')) $('#btnCertCheck').addEventListener('click', async () => {
+      const btn = $('#btnCertCheck');
+      btn.disabled = true;
+      btn.textContent = '查询中…';
+      try {
+        // 手动检查只落盘不发通知：点一下就来一条推送太吵，真要发走的是 leader 的 6 小时定时
+        const r = await api('/api/certwatch/check', { method: 'POST', body: {} });
+        if (r.ok) toast('查完了：' + (r.certs || []).length + ' 张证书', 'ok');
+        else toast('Cloudflare 查询失败：' + (r.error || '未知'), 'err');
+        await loadCerts();
+      } catch (e) {
+        toast('查询失败：' + e.message, 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '立即检查';
+      }
+    });
     if ($('#btnPeerRefresh')) $('#btnPeerRefresh').addEventListener('click', () => loadPeers().catch(() => {}));
     // /monitor#check：命令面板「一键体检」跳过来时，滚到体检卡并直接跑一次
     if (location.hash === '#check' && $('#checkCard')) {

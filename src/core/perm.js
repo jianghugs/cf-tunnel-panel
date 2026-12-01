@@ -16,11 +16,11 @@ const POINT_PATHS = {
   tunnels: [/^\/api\/tunnels?(\/|$)/, /^\/api\/cf\/tunnels\/[^/]+\/(hostnames|ingress)(\/|$)/],
   shares: [/^\/api\/shares(\/|$)/],
   maintenance: [/^\/api\/maintenance$/, /^\/api\/monitor\/(mute|unmute)$/],
-  settings: [/^\/api\/settings$/, /^\/api\/peers(\/|$)/, /^\/api\/onboard(\/|$)/],
+  settings: [/^\/api\/settings$/, /^\/api\/peers(\/|$)/, /^\/api\/onboard(\/|$)/, /^\/api\/domains(\/|$)/],
   credentials: [/^\/api\/cf(\/|$)/, /^\/api\/panel-auth$/, /^\/api\/totp(\/|$)/, /^\/api\/notify(\/|$)/, /^\/api\/drill$/],
   backups: [/^\/api\/backups(\/|$)/, /^\/api\/backup(\/|$)/, /^\/api\/import$/, /^\/api\/config(\/|$)/, /^\/api\/versions\/rollback$/],
   logs: [/^\/api\/logs(\/|$)/, /^\/api\/audit(\/|$)/, /^\/api\/caddy\/log$/],
-  tools: [/^\/api\/curl$/, /^\/api\/ws-test$/, /^\/api\/bench(\/|$)/, /^\/api\/qr$/, /^\/api\/docker(\/|$)/, /^\/api\/diag$/, /^\/api\/selfcheck(\/|$)/],
+  tools: [/^\/api\/curl$/, /^\/api\/ws-test$/, /^\/api\/bench(\/|$)/, /^\/api\/qr$/, /^\/api\/docker(\/|$)/, /^\/api\/diag$/, /^\/api\/selfcheck(\/|$)/, /^\/api\/certwatch(\/|$)/],
   users: [/^\/api\/users(\/|$)/, /^\/api\/viewer$/, /^\/api\/operator$/],
   sessions: [/^\/api\/sessions(\/|$)/],
 };

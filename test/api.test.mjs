@@ -1589,6 +1589,32 @@ try {
   ok('槽位：对端离线时不下发健康检查', out.hc === false, JSON.stringify(out));
 }
 
+// v0.29.87 证书与域名到期
+{
+  const cw = await j('/api/certwatch');
+  ok('证书看门狗: 读得到上次检查结果', cw.status === 200 && cw.d.ok === true && Array.isArray(cw.d.certs), JSON.stringify({ at: cw.d.at, certs: (cw.d.certs || []).length }));
+  ok('证书看门狗: 带阈值与手填域名表', cw.d.warnDays === 30 && cw.d.failDays === 7 && Array.isArray(cw.d.domains), '');
+
+  const before = (await j('/api/domains')).d.domains || [];
+  const sv = await j('/api/domains', { method: 'POST', body: { domains: [{ host: 'example.com', expiresOn: '2027-02-01' }, { host: 'EXAMPLE.com', expiresOn: '2028-01-01' }, { host: '  ', expiresOn: '' }] } });
+  ok('域名到期: 保存后去重、清洗空行、域名转小写', sv.status === 200 && sv.d.domains.length === 1 && sv.d.domains[0].host === 'example.com', JSON.stringify(sv.d));
+  ok('域名到期: 剩余天数按天算', typeof sv.d.domains[0].daysLeft === 'number' && sv.d.domains[0].daysLeft > 30, String(sv.d.domains[0].daysLeft));
+  const badDate = await j('/api/domains', { method: 'POST', body: { domains: [{ host: 'example.com', expiresOn: '2027/02/01' }] } });
+  ok('域名到期: 日期格式不对要拒', badDate.status === 400, JSON.stringify(badDate.d));
+  const badHost = await j('/api/domains', { method: 'POST', body: { domains: [{ host: 'not a domain', expiresOn: '' }] } });
+  ok('域名到期: 域名写得不像域名要拒', badHost.status === 400, JSON.stringify(badHost.d));
+  await j('/api/domains', { method: 'POST', body: { domains: before } });
+
+  const pr = await j('/api/domains/probe', { method: 'POST', body: { host: 'jianghugs.shop' } });
+  ok('域名到期: 自动查不会瞎编到期日', pr.status === 200 && (pr.d.ok === true || typeof pr.d.error === 'string'), JSON.stringify(pr.d).slice(0, 120));
+  const pr2 = await j('/api/domains/probe', { method: 'POST', body: {} });
+  ok('域名到期: 不填域名直接拒', pr2.status === 400, '');
+
+  const sc = await j('/api/selfcheck?ids=cert');
+  const item = (sc.d.checks || [])[0] || {};
+  ok('体检: 有「证书与域名到期」这一项', sc.status === 200 && sc.d.checks.length === 1 && item.id === 'cert', JSON.stringify(item).slice(0, 140));
+}
+
 await restoreRoutes();
 
 console.log(`\n${pass}/${pass + fail} 通过` + (skipped ? `，跳过 ${skipped} 条（没有 Caddy 边缘）` : ''));

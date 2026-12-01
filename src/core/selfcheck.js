@@ -72,7 +72,7 @@ async function step(id, name, fn) {
  */
 /** 可以点名的检查项（出口那几项是动态的 exit-<id>，不在这里列） */
 const CHECK_IDS = ['version', 'role', 'caddy', 'routes', 'shadow', 'flaps',
-  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs'];
+  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert'];
 
 async function runChecks(state, ctx = {}, opts = {}) {
   const s = state || {};
@@ -296,6 +296,30 @@ async function runChecks(state, ctx = {}, opts = {}) {
   });
 
   // 11) 访问日志：最近 10 分钟的噪音占比 + 访问行能回溯多久（趋势图的可用窗口）
+  // 证书与域名到期：只读 certwatch 的缓存 —— 真正的网络请求由 leader 每 6 小时自己做，
+  // 体检不该为用户点的那一下等 3 次 TLS 握手。缓存过期（> 12 小时没更新）就说一声。
+  push('cert', '证书与域名到期', async () => {
+    const cw = require('./certwatch');
+    const snap = cw.snapshot();
+    if (!snap.at) {
+      return { status: 'warn', detail: '还没检查过', hint: '监控 →「证书与域名到期」点「立即检查」，或等 leader 的 6 小时定时检查' };
+    }
+    const worst = cw.worstCert(snap.certs);
+    const badDomains = snap.domains.filter((d) => d.daysLeft != null && d.daysLeft <= snap.warnDays);
+    const certTxt = worst
+      ? `边缘证书 ${worst.daysLeft} 天`
+      : (snap.error ? `边缘证书查不到（${String(snap.error).slice(0, 40)}）` : '边缘证书自动续期（无到期日）');
+    const domTxt = badDomains.length
+      ? '；' + badDomains.map((d) => `${d.host} ${d.daysLeft} 天`).join('、')
+      : (snap.domains.length ? `；${snap.domains.length} 个域名都还早` : '；域名到期表是空的');
+    const days = Math.min(worst && worst.daysLeft != null ? worst.daysLeft : 9999, ...badDomains.map((d) => d.daysLeft), 9999);
+    const stale = Date.now() - snap.at > 12 * 3600e3 ? '（这份是 ' + new Date(snap.at).toLocaleString() + ' 的，超过 12 小时没更新）' : '';
+    if (days < 0) return { status: 'fail', detail: `${certTxt}${domTxt}${stale}`, hint: '已过期：Cloudflare SSL/TLS 里重新签发证书；域名去注册商续费' };
+    if (days <= snap.failDays) return { status: 'fail', detail: `${certTxt}${domTxt}${stale}`, hint: '7 天内到期：先看 Cloudflare 的自动续期状态，域名去注册商确认续费' };
+    if (days <= snap.warnDays) return { status: 'warn', detail: `${certTxt}${domTxt}${stale}`, hint: `不到 ${snap.warnDays} 天了，留意自动续期` };
+    return { status: 'ok', detail: `${certTxt}${domTxt}${stale}` };
+  });
+
   push('logs', '访问日志', async () => {
     let st;
     try { st = fs.statSync(ACCESS_LOG_FILE); } catch {

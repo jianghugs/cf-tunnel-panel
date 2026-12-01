@@ -1464,4 +1464,41 @@ const EN_V0860 = {
 };
 Object.assign(EN, EN_V0860);
 
+// v0.29.87：证书与域名到期
+const EN_V0870 = {
+  '证书与域名到期': 'Certificates & domain expiry',
+  '证书到期': 'Certificate expiry',
+  '立即检查': 'Check now',
+  '立刻查一次边缘证书；结果会记住，一键体检也读这份': 'Check the edge certificate now; the result is kept and the health check reads it',
+  '域名注册到期（手填）': 'Domain registration expiry (manual)',
+  '域名注册到期还没填：Cloudflare 只对托管在它这里的域名给到期日，这块要手填一次 → ': 'Domain expiry not set yet: Cloudflare only reports it for domains registered with them — fill it in once under ',
+  '域名到期': 'Domain expiry',
+  '到期日': 'Expires',
+  '剩余': 'Left',
+  '到期没续费会被注册商删掉，DNS 与隧道一起失效；面板每天比对一次，提前 30 天提醒': 'If it lapses the registrar deletes it and DNS plus the tunnels die with it; the panel checks daily and warns 30 days ahead',
+  'Cloudflare 只对「域名也托管在 Cloudflare」的 zone 返回注册到期日；这个 zone 的域名注册在别家（registrar 接口返回空、公开 RDAP 又限流），所以这里手填一次，填完管一年。': 'Cloudflare only returns a registration expiry for zones whose domain is registered there too; this domain is registered elsewhere (empty registrar API, rate-limited public RDAP), so fill it in once here — it holds for a year.',
+  '还没填域名。填了到期日，面板每天比对一次，提前 30 天提醒。': 'No domains yet. Add an expiry date and the panel compares daily, warning 30 days ahead.',
+  '＋ 加一个域名': '+ Add a domain',
+  '试自动查': 'Try auto-detect',
+  '先问 Cloudflare，再试公开 RDAP；都查不到就得手填': 'Asks Cloudflare first, then public RDAP; fill it in manually if both fail',
+  '先填域名再试': 'Fill in the domain first',
+  '正在查 ': 'Looking up ',
+  '查到了（': 'Found (',
+  '），记着点保存': '), remember to save',
+  '查不到，请手填': 'Not found — please fill it in manually',
+  '查不到：': 'Lookup failed: ',
+  '证书快到期': 'Certificate expiring soon',
+  '域名快到期': 'Domain expiring soon',
+  '域名到期表已保存': 'Domain expiry table saved',
+  '保存失败：': 'Save failed: ',
+  '个域名': ' domain(s)',
+  '未填': 'not set',
+  '还没检查过': 'never checked',
+  '分钟前检查过': ' min ago',
+  '小时前检查过': ' h ago',
+  '天前检查过': ' d ago',
+  '秒前检查过': ' s ago',
+};
+Object.assign(EN, EN_V0870);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

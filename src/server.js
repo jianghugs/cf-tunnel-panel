@@ -120,6 +120,7 @@ const _routesDiag = require('./routes/diag');
 const _routesVersions = require('./routes/versions');
 const _routesOnboard = require('./routes/onboard');
 const _routesTokens = require('./routes/tokens');
+const _routesCertwatch = require('./routes/certwatch');
 const _onboard = require('./core/onboard');
 
 async function handler(req, res) {
@@ -543,6 +544,8 @@ async function handler(req, res) {
     if (res.writableEnded || res.headersSent) return;
     await _routesVersions.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
+    await _routesCertwatch.handle(p, req, res);
+    if (res.writableEnded || res.headersSent) return;
   }
   if (p === '/api/openapi' && req.method === 'GET') {
     try {
@@ -627,6 +630,14 @@ function startLeaderWork() {
     } catch (e) { log('命中统计初始化失败：' + e.message, 'panel'); }
   });
   setInterval(() => { try { hitstats.tick(); } catch (e) { /* 单次失败下一分钟再试 */ } }, 60000).unref();
+  // 证书与域名到期看门狗：6 小时一次。证书到期以天为单位，6 小时已经足够密，
+  // 而每次要拉 Cloudflare + 做几轮 TLS 握手，太勤纯属给边缘添堵。
+  // 同样放 setImmediate：开关机/接管时先把对外服务弄好，再来算这些「不着急」的。
+  const certwatch = require('./core/certwatch');
+  setImmediate(() => {
+    certwatch.tick().catch(() => {});
+    setInterval(() => { certwatch.tick().catch(() => {}); }, certwatch.TICK_MS).unref();
+  });
   // 异地备份定时：每 10 分钟看一眼，到点（默认 24h）就把 state/backups/config 推一次。
   // 只在 leader 上挂（standby 不推），leaderMode 防重入保证只挂一次。
   require('./core/remotebackup').startScheduler(
