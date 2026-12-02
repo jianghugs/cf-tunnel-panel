@@ -28,6 +28,10 @@ const {
 } = require('./_deps');
 const certwatch = require('../core/certwatch');
 
+/** /api/cf/certs 的短缓存：证书到期是按「天」变的，5 分钟足够；zoneId 换了立刻失效 */
+const CERTS_TTL = 5 * 60 * 1000;
+let _certsMemo = { at: 0, zoneId: '', data: null };
+
 
 async function handle(p, req, res, url) {
   const cfIngress = p.match(/^\/api\/cf\/tunnels\/([0-9a-fA-F-]{36})\/ingress$/);
@@ -387,8 +391,14 @@ async function handle(p, req, res, url) {
       if (!cf.zoneId) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
       // 证书收集 + TLS 握手实测搬到 src/core/certwatch.js：看门狗每 6 小时也要查同一份东西，
       // 逻辑只能有一份（两边各写一遍，迟早会一边修了另一边没修）。
+      // 5 分钟 memo：collectCerts 要打一趟 Cloudflare API（约 0.8 秒）+ 可能几次 TLS 握手，
+      // 而证书到期是按天变的 —— 来回切几次页面没必要每次重算。要强制刷新走 /api/certwatch/check。
+      if (_certsMemo.data && _certsMemo.zoneId === cf.zoneId && Date.now() - _certsMemo.at < CERTS_TTL) {
+        return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs: _certsMemo.data, cachedAt: _certsMemo.at });
+      }
       const certs = await certwatch.collectCerts();
-      return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs });
+      _certsMemo = { at: Date.now(), zoneId: cf.zoneId, data: certs };
+      return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs, cachedAt: _certsMemo.at });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
     }
@@ -457,6 +467,19 @@ async function handle(p, req, res, url) {
  * （demo.jianghugs.shop 指向 192.168.0.60:8788，那里的 /login 是 404 —— 一个都没预热到，
  *  却照样把状态记成「已预热」，横幅还自己消失了）。
  */
+/** 预热证书短缓存：leader 启动后调一次，省掉第一波访客打开监控页的等待 */
+async function warmCerts() {
+  const cf = state.settings.cf || {};
+  if (!cf.zoneId) return null;
+  try {
+    const certs = await certwatch.collectCerts();
+    _certsMemo = { at: Date.now(), zoneId: cf.zoneId, data: certs };
+    return certs;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}) {
   const fh = String(fwdHost || '').split(',')[0].trim();
   const rh = String(rawHost || '').trim();
@@ -517,4 +540,4 @@ async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}
   return { base, v, out, good, bad, hit };
 }
 
-module.exports = { handle, warmCache };
+module.exports = { handle, warmCache, warmCerts };

@@ -653,6 +653,14 @@ function startLeaderWork() {
   }
   startAll();
   refreshUpstreamHealth().catch(() => {});
+  // 证书/域名到期要打一趟 Cloudflare API（约 0.8 秒）+ 几次 TLS 握手。
+  // 启动 8 秒后先跑一次把短缓存填上，第一波访客点进监控页就不用等；
+  // 放 8 秒是为了避开「刚接管、正在推 Caddy / 拉出口」的关键路径。
+  setTimeout(() => {
+    try {
+      require('./routes/cf').warmCerts().catch(() => {});
+    } catch (e) { /* 预热失败不影响启动 */ }
+  }, 8000).unref();
   // 上游健康探测：每 60s 刷一次。挂在这里而不是 listen 回调，
   // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
   // leaderMode 防重入，tick 只挂一次。
