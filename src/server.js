@@ -635,6 +635,22 @@ function startLeaderWork() {
   // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
   // leaderMode 防重入，tick 只挂一次。
   setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
+  // 边缘缓存自愈：发版之后 URL 里的 ?v= 变了，边缘那边还是上一版的 app.css / app.js。
+  // tools/release.sh 发版时会先抓一遍让边缘立刻暖，但它**不写 state**，
+  // 而概览页那条「面板刚更新到 vX」的提示判据恰恰是 state.warm.code —— 所以这里补一次。
+  // 只在「上次预热成功过、并且记着域名」时做：宁可让用户点一下，也不去猜域名
+  // （猜错会把 demo 域名当面板域名，18 个路径全 404）。
+  setTimeout(() => {
+    try {
+      const { warmCache } = require('./routes/cf');
+      const { ASSET_V } = require('./core/web');
+      const w = state.warm || {};
+      if (w.code === ASSET_V || !w.host || !Number(w.ok)) return;
+      warmCache({ host: w.host })
+        .then((r) => log(`边缘缓存自愈预热：${r.base} → 成功 ${r.good.length}/${r.out.length}（之前是 ${w.code}）`, 'panel'))
+        .catch((e) => log('边缘缓存自愈预热失败：' + e.message, 'panel'));
+    } catch (e) { log('边缘缓存自愈预热异常：' + e.message, 'panel'); }
+  }, 30000).unref();
   // 规则命中统计：每分钟把 access.log 的新增部分压成「小时 × 规则」的计数落盘。
   // 为什么要沉淀：access.log 按大小轮转（10MB×3）、实测只够回溯 2~3 天，而「哪条规则在吃流量」
   // 要看 7 天；日志一滚掉那段历史就永久没了。读侧见 src/core/hitstats.js。

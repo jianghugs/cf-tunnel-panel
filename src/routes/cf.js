@@ -312,64 +312,15 @@ async function handle(p, req, res, url) {
     let body = {};
     try { body = await readBody(req); } catch { body = {}; }
     try {
-      // 预热哪个域名（v0.29.90）：请求带的 > 浏览器实际在用的那个（Cloudflare 会带 X-Forwarded-Host）
-      // > 本机 Host 头 > 最后才回落到配置里的命名隧道。
-      // 以前是「挑第一条带域名的命名隧道」，多隧道部署上会去预热别人的域名：
-      // demo.jianghugs.shop 已经指向 192.168.0.60:8788，那里的 /login 是 404 —— 一个都没预热到，
-      // 却照样把状态记成「已预热」，横幅还自己消失了。
-      const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
-      const rawHost = String(req.headers.host || '').trim();
-      const named = publicTunnels().find((t) => t.mode === 'named' && t.publicHostname);
-      const host = String(body.host || fwdHost || rawHost || (named && named.publicHostname) || '').trim();
-      if (!host) throw new Error('没有可用的公网域名：在请求里带 host，或先在「隧道出口」里配一条命名隧道');
-      const base = /^https?:\/\//i.test(host) ? host.replace(/\/+$/, '') : `https://${host}`;
-      const v = (() => { try { return (ident.buildInfo().code || 'dev').slice(0, 8); } catch { return 'dev'; } })();
-      const paths = (Array.isArray(body.paths) && body.paths.length ? body.paths.map(String) : web.warmPaths(v))
-        .slice(0, 40)
-        .map((x) => (x.startsWith('/') ? x : '/' + x));
-      const out = [];
-      for (const path0 of paths) {
-        const t0 = Date.now();
-        try {
-          const r = await fetch(base + path0, { method: 'GET', headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(10000) });
-          await r.arrayBuffer();
-          out.push({
-            path: path0, status: r.status, ms: Date.now() - t0,
-            cache: r.headers.get('cf-cache-status') || '', age: r.headers.get('age') || '',
-            colo: (() => { const c = r.headers.get('cf-ray') || ''; const m = /-([A-Z]{3})$/i.exec(c); return m ? m[1].toUpperCase() : ''; })(),
-          });
-        } catch (e) {
-          const coloOf = (c) => { const mm = /-([A-Z]{3})$/i.exec(String(c || '')); return mm ? mm[1].toUpperCase() : ''; };
-          try {
-            // 同上：IPv4 兜底，别让「本机没 v6 出口」被误判成缓存不通
-            const v4 = await getV4(base + path0, { timeout: 10000, headers: { 'Cache-Control': 'no-cache' } });
-            out.push({
-              path: path0, status: v4.status, ms: Date.now() - t0,
-              cache: v4.headers['cf-cache-status'] || '', age: v4.headers['age'] || '',
-              colo: coloOf(v4.headers['cf-ray']),
-            });
-          } catch (e2) {
-            out.push({ path: path0, status: 0, ms: Date.now() - t0, error: e.message });
-          }
-        }
-      }
-      // 只有 2xx/3xx 才算真预热成功。以前把「请求了几个」当成功数，404 也记成已预热，
-      // 横幅于是在什么都没做成的情况下自己消失 —— 比不显示更糟。
-      const good = out.filter((x) => x.status >= 200 && x.status < 400);
-      const bad = out.filter((x) => !(x.status >= 200 && x.status < 400));
-      const hit = out.filter((x) => x.cache === 'HIT').length;
-      state.warm = {
-        code: v, at: Date.now(), host: base,
-        paths: out.length, ok: good.length, hit,
-        badCount: bad.length,
-        bad: bad.slice(0, 6).map((x) => ({ path: x.path, status: x.status || 0 })),
-      };
-      saveState('cache-warm');
-      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '预热边缘缓存', target: `${host} · 成功 ${good.length}/${out.length}` });
-      log(`缓存预热：${host} → 成功 ${good.length}/${out.length}，HIT ${hit}`, 'panel');
+      const r = await warmCache({
+        host: body.host, paths: body.paths,
+        fwdHost: req.headers['x-forwarded-host'], rawHost: req.headers.host,
+      });
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '预热边缘缓存', target: `${r.base} · 成功 ${r.good.length}/${r.out.length}` });
+      log(`缓存预热：${r.base} → 成功 ${r.good.length}/${r.out.length}，HIT ${r.hit}`, 'panel');
       return sendJson(res, 200, {
-        ok: true, host: base, version: v, hit, total: out.length,
-        okCount: good.length, badCount: bad.length, bad: state.warm.bad, results: out,
+        ok: true, host: r.base, version: r.v, hit: r.hit, total: r.out.length,
+        okCount: r.good.length, badCount: r.bad.length, bad: state.warm.bad, results: r.out,
       });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
@@ -497,4 +448,65 @@ async function handle(p, req, res, url) {
   return false;
 }
 
-module.exports = { handle };
+/**
+ * 预热边缘缓存：把当前代码指纹下的静态资源在 Cloudflare 边缘各抓一遍。
+ * 路由 /api/cf/cache/warm 和「接管成 leader 后自愈」共用这一段，免得两处各写一套判定。
+ * host 优先级：显式传入 > 浏览器实际在访问的域名（Cloudflare 会带 X-Forwarded-Host）
+ *            > 本机 Host 头 > 最后才回落到配置里的命名隧道。
+ * 以前是「挑第一条带域名的命名隧道」，多隧道部署会去预热别人的域名
+ * （demo.jianghugs.shop 指向 192.168.0.60:8788，那里的 /login 是 404 —— 一个都没预热到，
+ *  却照样把状态记成「已预热」，横幅还自己消失了）。
+ */
+async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}) {
+  const fh = String(fwdHost || '').split(',')[0].trim();
+  const rh = String(rawHost || '').trim();
+  const named = publicTunnels().find((t) => t.mode === 'named' && t.publicHostname);
+  const host = String(hostIn || fh || rh || (named && named.publicHostname) || '').trim();
+  if (!host) throw new Error('没有可用的公网域名：在请求里带 host，或先在「隧道出口」里配一条命名隧道');
+  const base = /^https?:\/\//i.test(host) ? host.replace(/\/+$/, '') : `https://${host}`;
+  const v = (() => { try { return (ident.buildInfo().code || 'dev').slice(0, 8); } catch { return 'dev'; } })();
+  const paths = (Array.isArray(pathsIn) && pathsIn.length ? pathsIn.map(String) : web.warmPaths(v))
+    .slice(0, 40)
+    .map((x) => (x.startsWith('/') ? x : '/' + x));
+  const out = [];
+  for (const path0 of paths) {
+    const t0 = Date.now();
+    try {
+      const r = await fetch(base + path0, { method: 'GET', headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(10000) });
+      await r.arrayBuffer();
+      out.push({
+        path: path0, status: r.status, ms: Date.now() - t0,
+        cache: r.headers.get('cf-cache-status') || '', age: r.headers.get('age') || '',
+        colo: (() => { const c = r.headers.get('cf-ray') || ''; const m = /-([A-Z]{3})$/i.exec(c); return m ? m[1].toUpperCase() : ''; })(),
+      });
+    } catch (e) {
+      const coloOf = (c) => { const mm = /-([A-Z]{3})$/i.exec(String(c || '')); return mm ? mm[1].toUpperCase() : ''; };
+      try {
+        // IPv4 兜底，别让「本机没 v6 出口」被误判成缓存不通
+        const v4 = await getV4(base + path0, { timeout: 10000, headers: { 'Cache-Control': 'no-cache' } });
+        out.push({
+          path: path0, status: v4.status, ms: Date.now() - t0,
+          cache: v4.headers['cf-cache-status'] || '', age: v4.headers['age'] || '',
+          colo: coloOf(v4.headers['cf-ray']),
+        });
+      } catch (e2) {
+        out.push({ path: path0, status: 0, ms: Date.now() - t0, error: e.message });
+      }
+    }
+  }
+  // 只有 2xx/3xx 才算真预热成功。以前把「请求了几个」当成功数，404 也记成已预热，
+  // 横幅于是在什么都没做成的情况下自己消失 —— 比不显示更糟。
+  const good = out.filter((x) => x.status >= 200 && x.status < 400);
+  const bad = out.filter((x) => !(x.status >= 200 && x.status < 400));
+  const hit = out.filter((x) => x.cache === 'HIT').length;
+  state.warm = {
+    code: v, at: Date.now(), host: base,
+    paths: out.length, ok: good.length, hit,
+    badCount: bad.length,
+    bad: bad.slice(0, 6).map((x) => ({ path: x.path, status: x.status || 0 })),
+  };
+  saveState('cache-warm');
+  return { base, v, out, good, bad, hit };
+}
+
+module.exports = { handle, warmCache };
