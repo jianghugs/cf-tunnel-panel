@@ -2,6 +2,15 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.89
+
+### 修复
+- 「试自动查」现在真的能查到了：原来只问 `rdap.org`（对 .shop 一律 403/429），现在按顺序试 —— ① IANA 的 RDAP bootstrap（`data.iana.org/rdap/dns.json`，缓存 24 小时并落一份到 `data/`）找该后缀的**注册局**，② 常见**注册商**自己的 RDAP（spaceship / namecheap / go-daddy / dynadot，实测都稳），③ 都不行才让你手填。查到时会把来源一起告诉你（比如「rdap:spaceship.com」）。
+- 到期日事件改成按 `expir` 子串匹配：spaceship 用的是 `registrar expiration`，原来只认 `expiration`/`expiry` 两个精确值，会误判成「没给到期日」。
+- `tools/check-requires.js` 新增 `require-check: ignore <模块>` 逃生口（显式到模块名、并会打印「跳过 xxx」），用来放行 URL 里出现的 `dns.json` 这类假阳性；不再逼着把 URL 拆成字符串拼接来躲检查。
+### 实测
+- `jianghugs.shop` → `2027-07-08`（spaceship / 注册局两条路都通）、`baidu.com` → `2028-10-11`、`namecheap.com` → `2032-08-11`、`cloudflare.com` → `2033-02-17`；不存在的域名 5 秒内返回「都不认这个域名」。
+
 ## v0.29.88
 
 ### 修复
