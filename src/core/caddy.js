@@ -169,10 +169,13 @@ function buildRouteHandlers(r) {
     // 用 first 会在「老实例刚停、健康检查还没标记不健康」那段窗口里反复重试同一台死上游，
     // 实测表现为 3~5 秒的 502。
     proxy.load_balancing = { selection_policy: { policy: 'round_robin' }, try_duration: 3e9, try_interval: 250e6 };
-    // 只有两台都在监听时才需要健康检查：单槽位时没有可切换的对象，检查只会刷日志
+    // 只有两台都在监听时才需要健康检查：单槽位时没有可切换的对象，检查只会刷日志。
+    // 探针必须是 /api/slot-health 而不是 /healthz：备份实例进程健康、/healthz 也回 200，
+    // 用它当判据会让轮询永远分一半流量给只读实例（写操作 409、页面看到 standby 视图）。
+    // slot-health 对 standby 回 503，Caddy 会把它从上游池摘掉；它接管成 leader 后自动回 200 再加回。
     if (useUps.length > 1) {
       proxy.health_checks = {
-        active: { uri: '/healthz', interval: '2s', timeout: '1s', fails: 2, passes: 1 },
+        active: { uri: '/api/slot-health', interval: '2s', timeout: '1s', fails: 2, passes: 1 },
       };
     }
     // 不要写 fail_duration / max_fails：Caddy 2.11.9 的 reverse_proxy 不认这个字段

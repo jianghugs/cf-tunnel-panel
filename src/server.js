@@ -127,6 +127,20 @@ async function handler(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const p = url.pathname;
 
+  // 槽位探针：给 Caddy 的 active health_checks 用（src/core/caddy.js 的面板槽位分支）。
+  // 为什么不能直接用 /healthz：备份实例进程也是健康的，/healthz 照样回 200，
+  // 于是 Caddy 认为两台都可用 → round_robin 一直把一半公网流量分给只读实例
+  // （表现为页面一半是 standby 视图、写操作 409、预热做不成）。
+  // 这里让「能不能承接流量」和「进程活着」分开表达：只有主实例回 200。
+  if (p === '/api/slot-health') {
+    const leader = lease.isLeader();
+    return sendJson(res, leader ? 200 : 503, {
+      ok: leader,
+      mode: leader ? 'leader' : 'standby',
+      instance: lease.instanceId(),
+    });
+  }
+
   if (p === '/healthz') {
     const running = state.tunnels.filter((t) => tunnelRt(t.id).status === 'running').length;
     let build = {};

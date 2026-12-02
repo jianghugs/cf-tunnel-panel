@@ -119,6 +119,10 @@ ok('healthz 带代码指纹', !!h.d.code && h.d.code.length === 16, String(h.d.c
 ok('healthz 报告 drift 标记', typeof h.d.drift === 'boolean', String(h.d.drift));
 ok('healthz 报告主备角色', ['leader', 'standby'].includes(h.d.mode), String(h.d.mode));
 ok('healthz 报告实例标识', typeof h.d.instance === 'string' && h.d.instance.length > 0, String(h.d.instance));
+// 槽位探针：Caddy 健康检查打它且不带凭据，所以必须免鉴权；只有主实例回 200
+const slotH = await rawFetch(B + '/api/slot-health');
+ok('槽位探针免鉴权可访问', slotH.status === 200 || slotH.status === 503, String(slotH.status));
+ok('槽位探针：主实例回 200', slotH.status === 200, String(slotH.status));
 
 const st = await j('/api/state');
 const routes0 = st.d.state.routes.length;
