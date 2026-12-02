@@ -15,6 +15,9 @@
  * 注意：用法判定直接看原文，不做「先剥字符串再剥注释」那套——那段剥法在含模板字符串的
  * 文件上会因为反引号配对错位吞掉整段代码，导致检查器对真问题视而不见（实测踩过）。
  * 代价是注释里写 `net.` 也会被当成用法，可以接受：补一行 require 或改注释都行。
+ * 例外：确实不可能是模块用法的地方（比如 URL 里的 dns.json），在那一行写
+ *   // require-check: ignore dns（写明原因）
+ * 本文件对该模块就不再做用法判定——显式到模块名，且会打印出来，不是静默放过。
  *
  * 用法：node tools/check-requires.js [--quiet]
  */
@@ -38,6 +41,7 @@ function walk(dir, out) {
 }
 
 const errors = [];
+const noted = [];
 const files = walk(SRC, []);
 
 for (const file of files) {
@@ -59,7 +63,13 @@ for (const file of files) {
   }
 
   // 2) 内置模块被用却没 require
+  //    文件里写了 `require-check: ignore <mod>` 的，该模块不再判定（显式 + 打印，不静默）
+  const ignored = new Set();
+  for (const ig of raw.matchAll(/require-check:\s*ignore\s+([\w, ]+)/g)) {
+    for (const w of ig[1].split(/[,\s]+/)) if (w) ignored.add(w);
+  }
   for (const mod of CORE) {
+    if (ignored.has(mod)) { for (const w of ignored) if (w === mod) noted.push(`${rel}: 跳过 ${mod}（require-check: ignore）`); continue; }
     if (!new RegExp(`(^|[^\\w$.])${mod}\\s*\\.`).test(raw)) continue;
     // 声明方式：① const fs = require('fs') ② 任意 require('fs')
     // ③ 从本地模块解构拿到同名绑定，例如 const { fs, path } = require('./_deps')
@@ -78,6 +88,8 @@ for (const file of files) {
     if (!declared && !shadowed) errors.push(`${rel}: 用到 ${mod}. 但没 require('${mod}')`);
   }
 }
+
+if (!process.argv.includes('--quiet')) for (const n of noted) console.log('  · ' + n);
 
 if (!errors.length) {
   if (!process.argv.includes('--quiet')) console.log(`require 自检通过：${files.length} 个文件，0 处问题`);

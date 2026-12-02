@@ -10,9 +10,11 @@
  *
  * 关于域名注册到期：Cloudflare 的 registrar API 只对「域名也托管在 Cloudflare」的
  * zone 返回记录；jianghugs.shop 实际注册在 spaceship，`/registrar/domains` 返回空数组。
- * RDAP 是公开退路，但 rdap.org 对同一 IP 限流很凶（实测 429/403），rdap.nic.shop 也不通，
- * 面板容器里又没有 whois 客户端。所以这块老老实实做成「手填到期日 + 每天比对提醒」，
- * 不假装能自动查——填一次管一年，比给个查不到就沉默的按钮强。
+ * 退路是 RDAP，但要按顺序试对地方（2026-12-02 实测）：
+ *   ① IANA bootstrap（data.iana.org/rdap/dns.json）找该后缀的**注册局** RDAP；
+ *      注意注册局那台经常对同一出口 IP 限流（.shop 的 gmoregistry 实测连续 429）；
+ *   ② 注册商自己的 RDAP 反而稳：spaceship / namecheap / go-daddy / dynadot 都是 200；
+ *   ③ 都拿不到才回落到手填——填一次管一年，比给个查不到就沉默的按钮强。
  *
  * 存盘 data/certwatch.json 只放「上次检查的时间与结果」：重启不丢、监控页能显示上次检查时间、
  * 拿不到 Cloudflare 凭据时也不会把已知信息一起忘掉。
@@ -199,6 +201,73 @@ async function tick() {
  * 「试自动查」：先问 Cloudflare registrar，再退到公开 RDAP。
  * 查不到就明说查不到（不返回一个假的到期日），让用户手填。
  */
+// IANA 的 RDAP bootstrap：TLD → 该后缀的注册局 RDAP 根地址。
+// 缓存 24 小时，并且落一份到 DATA_DIR（容器重启后不用再拉一次，也方便断网时兜底）。
+const BOOTSTRAP_URL = 'https://data.iana.org/rdap/dns.json'; // require-check: ignore dns（这是 URL 路径，不是模块用法）
+// 实测可用的注册商 RDAP（注册局那台经常 429，注册商这边反而稳）。顺序按常见程度排。
+const REGISTRAR_RDAPS = [
+  'https://rdap.spaceship.com/',
+  'https://rdap.namecheap.com/',
+  'https://rdap.godaddy.com/v1/',
+  'https://rdap.dynadot.com/',
+];
+let _bootstrap = null;
+
+function rdapBootstrapFile() {
+  return path.join(DATA_DIR, 'rdap-bootstrap.json');
+}
+
+async function rdapBootstrap() {
+  if (_bootstrap && Date.now() - _bootstrap.at < 24 * 3600e3) return _bootstrap.map || {};
+  if (!_bootstrap) {
+    try { _bootstrap = JSON.parse(fs.readFileSync(rdapBootstrapFile(), 'utf8')); } catch (e) { /* 还没缓存过 */ }
+    if (_bootstrap && Date.now() - (_bootstrap.at || 0) < 24 * 3600e3) return _bootstrap.map || {};
+  }
+  try {
+    const r = await fetch(BOOTSTRAP_URL, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error('bootstrap HTTP ' + r.status);
+    const j = await r.json();
+    const map = {};
+    for (const svc of j.services || []) {
+      const urls = (svc[1] || []).filter((u) => /^https:\/\//.test(String(u)));
+      for (const t of svc[0] || []) map[String(t).toLowerCase()] = urls;
+    }
+    _bootstrap = { at: Date.now(), map };
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(rdapBootstrapFile(), JSON.stringify(_bootstrap));
+    } catch (e) { /* 落盘失败不影响这次查询 */ }
+    return map;
+  } catch (e) {
+    log('RDAP bootstrap 拉取失败：' + e.message);
+    return (_bootstrap && _bootstrap.map) || {};
+  }
+}
+
+function rdapHost(u) {
+  try { return new URL(u).host; } catch (e) { return String(u); }
+}
+
+/** 打一个 RDAP 查询地址，只取到期日。404/429/超时都不抛，交给调用方决定还试不试下一个。 */
+async function rdapLookup(url) {
+  try {
+    const r = await fetch(url, {
+      headers: { Accept: 'application/rdap+json', 'User-Agent': 'cf-tunnel-panel/0.29.89' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!r.ok) return { status: r.status };
+    const j = await r.json().catch(() => null);
+    if (!j) return { status: r.status };
+    // 注意：不同注册商的写法不一样，spaceship 给的是 "registrar expiration"，
+    // 所以按子串匹配 expir，不能只认 'expiration'/'expiry' 两个精确值。
+    const ev = (j.events || []).find((x) => x && /expir/i.test(String(x.eventAction || '')));
+    return { status: r.status, expiresOn: ev && ev.eventDate ? String(ev.eventDate).slice(0, 10) : '' };
+  } catch (e) {
+    return { status: 0, error: e.message };
+  }
+}
+
 async function probeDomain(host) {
   const h = String(host || '').trim().toLowerCase();
   if (!h) return { ok: false, error: '先填域名' };
@@ -213,19 +282,26 @@ async function probeDomain(host) {
       }
     } catch (e) { /* 换 RDAP 再试 */ }
   }
+  const tld = h.split('.').pop();
+  const bases = [];
   try {
-    const r = await fetch(`https://rdap.org/domain/${encodeURIComponent(h)}`, {
-      headers: { Accept: 'application/rdap+json' },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) return { ok: false, error: `RDAP 返回 ${r.status}（限流或该后缀不支持 RDAP），请手动填` };
-    const j = await r.json();
-    const ev = (j.events || []).find((x) => x && (x.eventAction === 'expiration' || x.eventAction === 'expiry'));
-    if (ev && ev.eventDate) return { ok: true, source: 'rdap', expiresOn: String(ev.eventDate).slice(0, 10) };
-    return { ok: false, error: 'RDAP 没给到期日（有些注册局不给），请手动填' };
-  } catch (e) {
-    return { ok: false, error: '查不到：' + e.message + '（请手动填）' };
+    const map = await rdapBootstrap();
+    for (const b of map[tld] || []) bases.push(String(b).replace(/\/?$/, '/'));
+  } catch (e) { /* bootstrap 拿不到就只用注册商列表兜底 */ }
+  for (const b of REGISTRAR_RDAPS) if (!bases.includes(b)) bases.push(b);
+
+  const tried = [];
+  for (const base of bases) {
+    const who = rdapHost(base).replace(/^rdap\./, '');
+    const r = await rdapLookup(base + 'domain/' + encodeURIComponent(h));
+    if (r.expiresOn) return { ok: true, source: 'rdap:' + who, expiresOn: r.expiresOn };
+    if (r.status === 200) tried.push(who + ' 没给到期日');
+    else if (r.status === 429) tried.push(who + ' 限流 429');
+    else if (r.status === 404) tried.push(who + ' 不认这个域名');
+    else if (r.status) tried.push(who + ' ' + r.status);
+    else tried.push(who + ' 连不上');
   }
+  return { ok: false, error: '自动查没查到（' + tried.slice(0, 3).join('；') + '）' };
 }
 
 module.exports = { WARN_DAYS, FAIL_DAYS, TICK_MS, check, collectCerts, daysUntil, domains, probeDomain, snapshot, tick, worstCert };

@@ -455,7 +455,7 @@ function renderDomains() {
     + domainList.map((d, i) => `<div class="domrow" data-i="${i}">
       <input class="mono" data-dk="host" placeholder="example.com" value="${esc(d.host || '')}" />
       <input data-dk="expiresOn" type="date" value="${esc(d.expiresOn || '')}" title="留空 = 这条不参与提醒" />
-      <button class="sm ghost" data-probe="1" title="先问 Cloudflare，再试公开 RDAP；都查不到就只能手填">试自动查</button>
+      <button class="sm ghost" data-probe="1" title="先问 Cloudflare，再按 IANA 找注册局和注册商的 RDAP；都查不到就只能手填">试自动查</button>
       <button class="sm ghost" data-del="1">删</button>
     </div>`).join('');
 }
@@ -529,8 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (r.ok && r.expiresOn) {
           row.querySelector('[data-dk="expiresOn"]').value = r.expiresOn;
           if (msg) msg.textContent = `查到了（${r.source}）：${r.expiresOn}，记着点保存`;
-        } else if (msg) msg.textContent = '查不到自动到期日（Cloudflare 只报注册在它家的域名，公开 RDAP 对 spaceship 这类注册商不放行）→ 直接手填到期日'
-          + (r.error ? `（${r.error}）` : '');
+        } else if (msg) msg.textContent = '自动查没查到' + (r.error ? `：${r.error}` : '') + '，请直接手填到期日';
       } catch (err) { if (msg) msg.textContent = '查不到：' + err.message; }
     }
   });
