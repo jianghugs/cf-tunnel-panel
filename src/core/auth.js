@@ -271,6 +271,7 @@ const authFails = new Map(); // ip -> { count, firstAt, until }
 const AUTH_FAIL_LIMIT = 8;
 const AUTH_FAIL_WINDOW = 10 * 60 * 1000;
 const AUTH_BLOCK_MS = 10 * 60 * 1000;
+const AUTH_SWEEP_MS = 10 * 60 * 1000; // 清扫 authFails 的间隔
 
 /** 取真实客户端 IP：优先 X-Forwarded-For 首段（经 Caddy/Cloudflare 转发时），否则用 socket 地址。 */
 function clientIpOf(req) {
@@ -316,8 +317,26 @@ function noteAuthFail(req) {
 
 function clearAuthFail(req) { authFails.delete(clientIpOf(req)); }
 
+/**
+ * 定期清扫登录失败计数表。
+ * authFails 原来是只增不减的：每个输错过密码的来源 IP 都留一条，公网被扫一遍
+ * 就是成千上万条常驻内存的垃圾（单条很小，但没有任何过期机制）。
+ * 规则：锁已过期、且首次失败早于统计窗口 → 这条已经不可能再影响判定，删掉。
+ */
+function sweepAuthFails(now = Date.now()) {
+  let n = 0;
+  for (const [ip, st] of authFails) {
+    const until = Number((st && st.until) || 0);
+    const first = Number((st && st.firstAt) || 0);
+    if (!st || (until < now && first < now - AUTH_FAIL_WINDOW)) { authFails.delete(ip); n += 1; }
+  }
+  return n;
+}
+const _authSweep = setInterval(() => { try { sweepAuthFails(); } catch { /* 清扫失败不影响鉴权 */ } }, AUTH_SWEEP_MS);
+if (_authSweep.unref) _authSweep.unref();
+
 /** 校验并归一化前端提交的路由数组。plaintext 口令在这里转成 bcrypt 哈希。 */
 
 module.exports = {
-  login, completeTotp, checkAuth, authOk, clearAuthFail, noteAuthFail, authBlockedFor, clientIpOf, clearBasicCache, authFails, AUTH_FAIL_LIMIT, AUTH_FAIL_WINDOW, AUTH_BLOCK_MS
+  login, completeTotp, checkAuth, authOk, clearAuthFail, noteAuthFail, authBlockedFor, clientIpOf, clearBasicCache, authFails, sweepAuthFails, AUTH_FAIL_LIMIT, AUTH_FAIL_WINDOW, AUTH_BLOCK_MS
 };

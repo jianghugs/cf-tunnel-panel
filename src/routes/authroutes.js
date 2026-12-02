@@ -47,7 +47,15 @@ function weakPassword(pass, user) {
 async function handle(p, req, res, url) {
   // 会话管理
   if (p === '/api/sessions' && req.method === 'GET') {
-    return sendJson(res, 200, { ok: true, cookie: session.COOKIE, sessions: session.list(authOf(req).sid), ttlDays: Math.round(session.TTL_MS / 86400000) });
+    // 非管理员只看到自己的会话：原样返回全部，等于把别人的 IP / UA / 登录时间也给了只读账号。
+    const me = authOf(req);
+    const isAdmin = (me.role || 'admin') === 'admin';
+    const all = session.list(me.sid);
+    const rows = isAdmin ? all : all.filter((s) => s.user === me.user);
+    return sendJson(res, 200, {
+      ok: true, cookie: session.COOKIE, sessions: rows, scoped: !isAdmin,
+      ttlDays: Math.round(session.TTL_MS / 86400000),
+    });
   }
 
   if (p === '/api/sessions/revoke' && req.method === 'POST') {

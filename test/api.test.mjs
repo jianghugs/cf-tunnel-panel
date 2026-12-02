@@ -1797,6 +1797,55 @@ try {
     postCount === _preChanCount, `跑前 ${_preChanCount} 条 · 跑后 ${postCount} 条`);
 }
 
+// ========== 凭据暴露面（2026-12-02 审计）==========
+// 只读账号曾经能通过两个 GET 把全套明文凭据拿走：
+//   · /api/export（按钮写着「导出（脱敏）」）漏了 CF API Token / 用户密码 hash / 通知通道密钥
+//   · /api/backups/download 根本没脱敏，直接是全量 state
+{
+  const roU = 'qa-ro-cred';
+  const roP = 'qarocredpass1';
+  const mk = await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: roU, pass: roP }) });
+  ok('建立只读账号（凭据暴露面测试）', mk.status === 200, String(mk.status));
+  const roAuth = 'Basic ' + Buffer.from(roU + ':' + roP).toString('base64');
+
+  const expRo = await rawFetch(B + '/api/export', { headers: { Authorization: roAuth } });
+  const expTxt = await expRo.text();
+  const leaks = ['cfat', 'eyJh', '$2b$', '7463914364'].filter((k) => expTxt.includes(k));
+  ok('只读账号导出的配置里没有任何密钥', expRo.status === 200 && leaks.length === 0, `${expRo.status} · 命中 ${JSON.stringify(leaks)}`);
+
+  // 脱敏必须在副本上做：早先一版把 users 数组当副本改，结果「看一眼导出」就把
+  // 所有账号的 bcrypt hash 从 state 里抹掉了（下一次 saveState 落盘即永久生效）。
+  const passLens = async () => {
+    const r = await rawFetch(B + '/api/export?full=1', { headers: { Authorization: basic } });
+    const d = await r.json().catch(() => ({}));
+    return (d.users || []).map((u) => `${u.user}:${String(u.pass || '').length}`).join(',') || '空';
+  };
+  const pwBefore = await passLens();
+  await rawFetch(B + '/api/export', { headers: { Authorization: basic } });
+  await rawFetch(B + '/api/export', { headers: { Authorization: basic } });
+  const pwAfter = await passLens();
+  ok('导出两次不会把账号口令清空（脱敏只改副本）', pwBefore === pwAfter && pwBefore.length > 0, `${pwBefore.slice(0, 46)}… → ${pwAfter.slice(0, 46)}…`);
+
+  const fullRo = await rawFetch(B + '/api/export?full=1', { headers: { Authorization: roAuth } });
+  ok('只读账号不能导出含密钥版', fullRo.status === 403, String(fullRo.status));
+
+  const dlRo = await rawFetch(B + '/api/backups/download?file=x.json', { headers: { Authorization: roAuth } });
+  ok('只读账号不能下载备份（备份含全量密钥）', dlRo.status === 403, String(dlRo.status));
+
+  const sessRo = await rawFetch(B + '/api/sessions', { headers: { Authorization: roAuth } });
+  const sessRoJ = await sessRo.json().catch(() => ({}));
+  const others = (sessRoJ.sessions || []).filter((s) => s.user !== roU);
+  ok('只读账号只看到自己的会话', sessRo.status === 200 && others.length === 0, `${(sessRoJ.sessions || []).length} 条 · 别人的 ${others.length} 条`);
+
+  await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: '' }) });
+}
+
+{
+  const bad = await rawFetch(B + '/api/routes', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ routes: [null] }) });
+  const badTxt = await bad.text();
+  ok('规则数组里有坏元素时给人话错误（不泄漏内部异常）', bad.status === 400 && !/Cannot read propert/.test(badTxt), `${bad.status} ${badTxt.slice(0, 70)}`);
+}
+
 await restoreRoutes();
 
 console.log(`\n${pass}/${pass + fail} 通过` + (skipped ? `，跳过 ${skipped} 条（没有 Caddy 边缘）` : ''));

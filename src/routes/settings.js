@@ -34,6 +34,7 @@ const {
   perm,
   authOf,
 } = require('./_deps');
+const redact = require('../core/redact');
 
 async function handle(p, req, res, url) {
   // 维护模式单独一个端点：这样「能开维护」和「能改凭证」可以分开授权。
@@ -334,11 +335,9 @@ async function handle(p, req, res, url) {
     if (full && (authOf(req).role || 'admin') !== 'admin') {
       return sendJson(res, 403, { ok: false, code: 'readonly', error: '只有管理员能导出含密钥的配置' });
     }
-    const copy = JSON.parse(JSON.stringify(state));
-    if (!full) {
-      (copy.tunnels || []).forEach((t) => { t.token = ''; });
-      copy.panel.pass = '';
-    }
+    // 统一走 redact：早先只清 tunnels[].token 与 panel.pass，结果 CF API Token、
+    // 用户密码 hash、通知通道密钥全是明文（只读账号点「导出（脱敏）」就能拿到）。
+    const copy = redact.redactState(state, { full });
     res.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Content-Disposition': `attachment; filename="cf-tunnel-panel-${Date.now()}.json"`,
@@ -451,6 +450,20 @@ async function handle(p, req, res, url) {
           merged.viewer.pass = state.viewer.pass;
         }
         if (!merged.viewer.user) merged.viewer = { user: '', pass: '' };
+      }
+      // 用户表同理：脱敏导出里 users[].pass 全是空的，导回来不能把所有人的密码抹掉。
+      // （不然「导出（脱敏）→ 导入」这条正常流程，或跑一次 API 回归，就能让别的账号再也登不上。）
+      if (Array.isArray(merged.users) && merged.users.length) {
+        const prevPass = new Map((state.users || []).map((u) => [u.user, String((u && u.pass) || '')]));
+        merged.users = merged.users
+          .filter((u) => u && typeof u === 'object' && String(u.user || '').trim())
+          .map((u) => {
+            if (!u.pass) {
+              const keep = prevPass.get(String(u.user || ''));
+              if (keep) u.pass = keep;
+            }
+            return u;
+          });
       }
       setState(merged);
       saveState('import');

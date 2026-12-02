@@ -64,6 +64,15 @@ async function handle(p, req, res, url) {
 
   // 备份单份下载（要把某份配置拿走看/存档时用）
   if (p === '/api/backups/download' && req.method === 'GET') {
+    // 备份文件是全量 state：CF API Token、两条隧道的 Token、所有人密码 hash 全在里面。
+    // 这套面板的 GET 一律放行（只读账号也能读状态），所以这道门必须显式加 ——
+    // 只读账号只保留「看备份列表」，下载一律挡掉。
+    if ((authOf(req).role || 'admin') !== 'admin') {
+      return sendJson(res, 403, {
+        ok: false, code: 'readonly',
+        error: '备份里含全部密钥（CF Token / 隧道 Token / 密码 hash），只有管理员能下载',
+      });
+    }
     const name = String(url.searchParams.get('file') || '');
     if (!/^[\w.\-]+\.json$/.test(name)) return sendJson(res, 400, { ok: false, error: '文件名不合法' });
     const full = path.join(BACKUP_DIR, name);

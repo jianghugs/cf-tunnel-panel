@@ -346,6 +346,11 @@ function validateRoutes(list, prevRoutes = []) {
   if (!Array.isArray(list)) throw new Error('routes 必须是数组');
   const out = [];
   for (const [idx, r] of list.entries()) {
+    // 元素不是对象时（前端传了 [null]），原来会在下一行读 r.upstream 抛 TypeError，
+    // 报错原文「Cannot read properties of null (reading 'upstream')」直接漏给客户端。
+    if (!r || typeof r !== 'object' || Array.isArray(r)) {
+      throw new Error(`第 ${idx + 1} 条规则格式不对（应该是一个对象）`);
+    }
     const up = String(r.upstream || '').trim();
     if (!up) throw new Error(`第 ${idx + 1} 条规则缺少上游地址`);
     // 上游必须是「host:port」或「带协议的完整地址」；只写个名字（如 not-a-url）Caddy 也连不上
