@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-02，v0.29.100）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-02，v0.29.104）：生产 API 471/471、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 459/459 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 
@@ -126,6 +126,14 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
 - 正文字段一律**不启用 `parse_mode`**：通知里有主机名/URL，按 HTML 解析时一个 `<` 或 `&` 就 400。
 - 生产这台机器直连 `api.telegram.org`（解析到 IPv6），不需要代理，单条约 1.2~1.4 秒（TLS 握手占 0.9s）。
 - 注意：`test/api.test.mjs` 的 Telegram 用例结尾会 `POST /api/settings {channels: []}` 清空通道 —— **跑完生产全量 API 回归后，生产上配好的通道会没掉，要重配一次**。
+
+#### 🧹 用容器跑工具、又直接挂在 data/ 上时（v0.29.104）
+
+`docker run -v "$PWD/data:/data" node:22-alpine node tools/xxx.js` 是以 **root** 跑的，写出来的文件属主变成 `root:root`，而面板进程是 `uid=1000` —— 之后它 append 审计日志会 EACCES，但**日志里不报错、界面上只是"新的审计记录不见了"**，很难想得到是属主问题。所以：
+
+- 任何会写 `data/` 的一次性工具跑完，**立刻** `chown -R 1000:1000 data/<被写的目录>`，并顺手 `tail` 一下目标文件确认面板还能往里写。
+- 判断有没有踩到：`curl -u … /api/logs?limit=200` 里搜 `EACCES`/`EPERM`；或者做一次写操作再看审计里有没有那条。
+- `/api/audit` 一次请求会读「今天+昨天」两遍以上（list/stats/actions 各一份），所以审计文件被探针行灌大时它会明显变慢 —— `tools/prune-audit.js` 专清这种噪音（默认只预览，`--apply` 才删且先备份到 `data/backups/audit-prune-*`）。
 
 #### 📏 覆盖率的口径
 
