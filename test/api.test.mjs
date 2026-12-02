@@ -462,6 +462,10 @@ ok('/legacy 已下线（404）', lg.status === 404, String(lg.status));
 }
 const rs = await j('/api/routes/stats?limit=200');
 ok('/api/routes/stats 可用', rs.status === 200 && Array.isArray(rs.d.routes), JSON.stringify(rs.d).slice(0, 60));
+const rs2 = await j('/api/routes/stats?limit=200');
+ok('/api/routes/stats 连打两次结果一致（10 秒 memo 不改语义）',
+  JSON.stringify(rs.d.routes) === JSON.stringify(rs2.d.routes) && rs.d.sampled === rs2.d.sampled,
+  `${(rs.d.routes || []).length} 条 / sampled ${rs.d.sampled} vs ${rs2.d.sampled}`);
 const yaml = await fetch(B + '/api/export.yaml', { headers: { Authorization: basic } });
 const ytext = await yaml.text();
 ok('/api/export.yaml 返回 YAML', yaml.status === 200 && ytext.includes('routes:') && /yaml/.test(yaml.headers.get('content-type') || ''), String(yaml.status));
@@ -809,6 +813,9 @@ await sleep(120);
 const au = await j('/api/audit?limit=50');
 ok('/api/audit 可用', au.d.ok === true && Array.isArray(au.d.rows), `${(au.d.rows || []).length} 条`);
 ok('/api/audit 有文件与计数', !!(au.d.stats && typeof au.d.stats.fileBytes === 'number' && typeof au.d.stats.count === 'number'), JSON.stringify(au.d.stats && { c: au.d.stats.count, b: au.d.stats.fileBytes }));
+ok('/api/audit limit 语义没变（rows ≤ limit，count 是全量）',
+  (au.d.rows || []).length <= 50 && typeof au.d.count === 'number' && au.d.count >= (au.d.rows || []).length,
+  `rows ${(au.d.rows || []).length} / count ${au.d.count}`);
 const rec = (au.d.rows || [])[0] || {};
 ok('审计记录字段齐全', ['at', 'actor', 'ip', 'method', 'path', 'status', 'action'].every((k) => k in rec), Object.keys(rec).join(','));
 // v0.29.0 起：带 x-cfp-test 头的请求（也就是本测试套件自己）不写审计，避免把「变更趋势」刷满

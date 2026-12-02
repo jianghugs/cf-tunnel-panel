@@ -494,9 +494,13 @@ window.ST = null;
 let stateInflight = null;
 async function loadState(force = false) {
   if (!force && window.ST) return window.ST;
+  // force 也要有个下限：观测页、监控页各自 loadState(true)，页面刚加载完就会再打一次
+  // 同一个 8KB /api/state。2 秒内的缓存足够新，直接复用。
+  if (force && window.ST && Date.now() - (window.ST_AT || 0) < 2000) return window.ST;
   if (stateInflight) return stateInflight;
   stateInflight = api('/api/state').then((d) => {
     window.ST = d;
+    window.ST_AT = Date.now();
     stateInflight = null;
     applyRole(d);
     return d;

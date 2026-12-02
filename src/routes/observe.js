@@ -35,6 +35,13 @@ const {
 // 更长的窗口读 leader 每分钟压出来的小时聚合（src/core/hitstats.js）。
 const hitstats = require('../core/hitstats');
 
+/**
+ * /api/routes/stats 的 10 秒 memo。
+ * 观测页每几秒轮询一次，而这条统计要读 4MB 访问日志并逐行跑 simulateMatch（实测 135ms）。
+ * 规则名改动最多晚 10 秒显示，可接受；页面本身还会在保存规则后整页刷新。
+ */
+const _rstatMemo = new Map();
+
 async function handle(p, req, res, url) {
   // 旧版单页（保留以便随时回退）
   if (p === '/api/audit/trend' && req.method === 'GET') {
@@ -120,6 +127,9 @@ async function handle(p, req, res, url) {
     // 超过 72 小时日志已经滚掉大半，改读小时聚合：计数准，但不保留延迟明细（p95 为 null）
     if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.ruleStats(hours) });
     const since = hours ? Date.now() - hours * 3600 * 1000 : 0;
+    const rskey = `${limit}:${hours}`;
+    const rsHit = _rstatMemo.get(rskey);
+    if (rsHit && Date.now() - rsHit.at < 10000) return sendJson(res, 200, rsHit.val);
     const d = readAccess(limit, { since, maxBytes: hours ? 4 * 1024 * 1024 : 512 * 1024 });
     const rows = (d && d.rows) || [];
     const acc = new Map(); // index -> {count, s2, s3, s4, s5, durs, bytes}
@@ -158,10 +168,13 @@ async function handle(p, req, res, url) {
         bytes: a.bytes,
       };
     }).sort((a, b) => b.count - a.count);
-    return sendJson(res, 200, {
+    const rsVal = {
       ok: true, available: !!d.available, sampled: rows.length, totalRoutes: state.routes.length,
       hours, unmatched, routes: list, note: d.note || '',
-    });
+    };
+    _rstatMemo.set(rskey, { at: Date.now(), val: rsVal });
+    if (_rstatMemo.size > 8) { const k0 = _rstatMemo.keys().next().value; _rstatMemo.delete(k0); }
+    return sendJson(res, 200, rsVal);
   }
 
   // 访问统计下钻：按规则 / 域名 / 状态码，给曲线 + Top 路径 + 最近原始日志

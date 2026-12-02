@@ -218,6 +218,30 @@ function days() {
   return out.sort((a, b) => (a.date < b.date ? 1 : -1));
 }
 
+/**
+ * 读一个审计文件的行，带 5 秒 memo（按 size+mtime 做 key）。
+ * 为什么：/api/audit 一次请求里 list() / stats() / actions() 各要读一遍「今天+昨天」，
+ * 同一份 3~4MB 文本被 parse 了 5 次，实测 304ms。这里让同一份文件 5 秒内只解析一次。
+ */
+const _rowsCache = new Map();
+function readFileRows(file) {
+  let st;
+  try { st = fs.statSync(file); } catch { return []; }
+  const key = `${st.size}|${st.mtimeMs}`;
+  const hit = _rowsCache.get(file);
+  if (hit && hit.key === key && Date.now() - hit.at < 5000) return hit.rows;
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
+  const rows = [];
+  for (const l of text.split('\n')) {
+    if (!l) continue;
+    try { const o = JSON.parse(l); if (o && typeof o === 'object') rows.push(o); } catch {}
+  }
+  _rowsCache.set(file, { key, at: Date.now(), rows });
+  if (_rowsCache.size > 8) { const k0 = _rowsCache.keys().next().value; _rowsCache.delete(k0); }
+  return rows;
+}
+
 /** 读某一天（或最近两天）的行，旧→新 */
 function readRows(date, limit = 20000) {
   const files = [];
@@ -228,19 +252,8 @@ function readRows(date, limit = 20000) {
     const now = Date.now();
     files.push(fileFor(now), fileFor(now - 86400 * 1000));
   }
-  const rows = [];
-  for (const f of files) {
-    try {
-      const lines = fs.readFileSync(f, 'utf8').trim().split('\n');
-      for (const l of lines) {
-        if (!l) continue;
-        try {
-          const o = JSON.parse(l);
-          if (o && typeof o === 'object') rows.push(o);
-        } catch {}
-      }
-    } catch { /* 文件不存在正常 */ }
-  }
+  let rows = [];
+  for (const f of files) rows = rows.concat(readFileRows(f));
   rows.sort((a, b) => (a.at || 0) - (b.at || 0));
   return rows.slice(-limit);
 }
@@ -301,7 +314,8 @@ function list({ limit = 100, q = '', date = '', act = '', bad = false } = {}) {
 
 /** 动作下拉用的候选：最近记录里去重后的动作名（按出现次数排） */
 function actions(limit = 24) {
-  const rows = readRows('').length ? readRows('') : buffer.slice();
+  let rows = readRows('');
+  if (!rows.length) rows = buffer.slice();
   const cnt = new Map();
   for (const r of rows) {
     const a = String(r.action || '').trim();
@@ -320,7 +334,7 @@ function stats() {
   // count = 今天文件里能查到的条数（不是本进程写了多少条）：新实例刚起来时内存是空的，
   // 用 buffer.length 会让界面显示「0 条」但表格里明明有记录，容易误判成审计丢了。
   let todayCount = 0;
-  try { todayCount = readRows(dayKey(), 20000).length; } catch {}
+  try { todayCount = readFileRows(today).length; } catch {}
   return {
     count: todayCount,
     days: ds.length,
