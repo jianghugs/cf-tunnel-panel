@@ -161,6 +161,11 @@ async function handler(req, res) {
       drift: !!build.drift,
     });
   }
+  // 浏览器会自己来要 /favicon.ico：给个空的 204，别让它掉进鉴权变成 401
+  if (p === '/favicon.ico') {
+    res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' });
+    return res.end();
+  }
   // 状态徽章：故意放在鉴权之前，方便 README / 监控页直接贴 <img src=".../badge.svg">
   if (p === '/badge.svg') {
     const run = state.tunnels.filter((t) => tunnelRt(t.id).status === 'running').length;
@@ -215,9 +220,12 @@ async function handler(req, res) {
   }
 
   if (p === '/metrics') {
-    // 公网封禁：Cloudflare 经隧道转发时必带 cf-connecting-ip / cf-ray。
-    // 本机直连与 Prometheus 抓取（127.0.0.1:8080）都不带这两个头，所以监控不受影响。
-    if (req.headers['cf-connecting-ip'] || req.headers['cf-ray']) {
+    // 只给本机看：Cloudflare 经隧道转发必带 cf-connecting-ip / cf-ray；
+    // 局域网里别的机器直连 8090/8095 时对端地址也不是回环。两条都挡掉，
+    // Prometheus 抓 127.0.0.1:809x 与 Caddy 从本机转发都算回环，监控不受影响。
+    const peerM = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+    const loopM = peerM === '' || peerM === '127.0.0.1' || peerM === '::1';
+    if (req.headers['cf-connecting-ip'] || req.headers['cf-ray'] || !loopM) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end('not found');
     }

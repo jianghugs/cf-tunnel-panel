@@ -1,7 +1,7 @@
 <div class="topbar">
   <div class="t"><h1>代理规则</h1><div class="sub">决定「谁能看、去哪个服务」；顺序即优先级，第一条命中即停，没命中一律 404</div></div>
   <div class="tools">
-    <select id="scopeSel" style="width:auto"></select>
+    <select id="scopeSel" style="width:auto" aria-label="作用范围"></select>
     <button class="sm ghost" id="btnSim">模拟匹配</button>
     <button class="sm primary" id="btnSave">保存规则</button>
   </div>
@@ -57,9 +57,9 @@
     <div class="hd"><h2>模拟匹配</h2><div class="sub">不改配置，先看一条请求会被哪条规则接住</div></div>
     <div class="bd stack">
       <div class="form-grid">
-        <div class="field"><label>路径</label><input id="simPath" value="/demo" /></div>
+        <div class="field"><label>路径</label><input id="simPath" value="/demo" aria-label="要模拟的路径" /></div>
         <div class="field"><label>域名（可留空）</label><input id="simHost" placeholder="dsh.example.com" /></div>
-        <div class="field"><label>方法</label><input id="simMethod" value="GET" /></div>
+        <div class="field"><label>方法</label><input id="simMethod" value="GET" aria-label="请求方法" /></div>
       </div>
       <div class="row"><button class="sm" id="btnSimRun">看命中哪条</button></div>
       <div id="simOut"></div>

@@ -71,11 +71,22 @@ function sendJson(res, code, obj) {
 
 function readBody(req, limit = 512 * 1024) {
   return new Promise((resolve, reject) => {
+    // 超限时把剩余字节读掉（req.resume）再返回错误：直接 destroy 会让客户端收到 reset，
+    // 连 413 的状态行都看不到。错误带 status，交给 handler 的兜底按原状态码回。
+    const tooBig = (n) => {
+      const e = new Error('请求体过大（' + Math.round(n / 1024) + 'KB，上限 ' + Math.round(limit / 1024) + 'KB）');
+      e.status = 413;
+      e.code = 'BODY_TOO_LARGE';
+      req.resume();
+      return e;
+    };
+    const declared = Number(req.headers['content-length'] || 0);
+    if (declared > limit) return reject(tooBig(declared));
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) { reject(new Error('请求体过大')); req.destroy(); return; }
+      if (size > limit) { reject(tooBig(size)); return; }
       chunks.push(c);
     });
     req.on('end', () => {

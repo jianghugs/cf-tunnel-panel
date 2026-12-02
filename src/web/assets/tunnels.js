@@ -55,22 +55,22 @@ function exitCard(t, d) {
         <summary>出口设置</summary>
         <div class="stack" style="margin-top:10px">
           <div class="form-grid">
-            <div class="field"><label>名字</label><input data-k="name" value="${esc(t.name)}" /></div>
+            <div class="field"><label>名字</label><input data-k="name" aria-label="名字" value="${esc(t.name)}" /></div>
             <div class="field"><label>模式</label>
-              <select data-k="mode">
+              <select data-k="mode" aria-label="模式">
                 <option value="quick" ${t.mode !== 'named' ? 'selected' : ''}>快速隧道</option>
                 <option value="named" ${t.mode === 'named' ? 'selected' : ''}>命名隧道</option>
               </select>
             </div>
             ${isNamed
               ? `<div class="field"><label>入口与去向</label><div class="muted">命名隧道的入口由 Cloudflare 决定（隧道 → 公共主机名，Service 指向本机 Caddy <code class="mono">127.0.0.1:8080</code>）；进了 Caddy 之后由本页下面的<b>代理规则</b>按域名/路径决定去向，所以这里没有可填的上游地址。</div></div>`
-              : `<div class="field"><label>上游地址</label><input data-k="origin" value="${esc(t.origin)}" /></div>`}
-            <div class="field"><label>公网域名</label><input data-k="publicHostname" value="${esc(t.publicHostname || '')}" placeholder="dsh.example.com" />
+              : `<div class="field"><label>上游地址</label><input data-k="origin" aria-label="上游地址" value="${esc(t.origin)}" /></div>`}
+            <div class="field"><label>公网域名</label><input data-k="publicHostname" aria-label="公网域名" value="${esc(t.publicHostname || '')}" placeholder="dsh.example.com" />
               <div class="muted" style="margin-top:4px">必须和 Cloudflare → 隧道 → 公共主机名里填的那个域名一致（快速隧道可留空）</div></div>
           </div>
           <div class="form-grid">
             <div class="field"><label>Tunnel Token ${t.hasToken ? '（已保存，留空不改）' : ''}</label>
-              <input data-k="token" type="password" placeholder="${t.hasToken ? '已配置，留空不改' : '粘贴 eyJ 开头的那一串（不是整条 docker 命令）'}" autocomplete="off" />
+              <input data-k="token" aria-label="Tunnel Token" type="password" placeholder="${t.hasToken ? '已配置，留空不改' : '粘贴 eyJ 开头的那一串（不是整条 docker 命令）'}" autocomplete="off" />
               <div class="muted" style="margin-top:4px">${t.tokenTunnelId
                 ? `当前 token 属于隧道 <code class="mono">${esc(t.tokenTunnelId.slice(0, 8))}…${esc(t.tokenTunnelId.slice(-4))}</code>`
                 : (t.hasToken
@@ -78,17 +78,17 @@ function exitCard(t, d) {
                   : (isNamed ? '还没有 token：Cloudflare 该隧道页里复制 <code>--token</code> 后面那一串' : '快速隧道不需要 token'))}</div>
             </div>
             <div class="field"><label>协议</label>
-              <select data-k="protocol">
+              <select data-k="protocol" aria-label="协议">
                 ${['auto', 'http2', 'quic'].map((x) => `<option value="${x}" ${t.protocol === x ? 'selected' : ''}>${x}</option>`).join('')}
               </select>
             </div>
             <div class="field"><label>日志级别</label>
-              <select data-k="loglevel">
+              <select data-k="loglevel" aria-label="日志级别">
                 ${['debug', 'info', 'warn', 'error'].map((x) => `<option value="${x}" ${t.loglevel === x ? 'selected' : ''}>${x}</option>`).join('')}
               </select>
             </div>
-            <div class="field"><label>metrics 端口</label><input data-k="metricsPort" value="${esc(t.metricsPort || '')}" placeholder="留空不用" /></div>
-            <div class="field"><label>额外参数</label><input data-k="extraArgs" value="${esc(t.extraArgs || '')}" placeholder="--edge-ip-version 4" /></div>
+            <div class="field"><label>metrics 端口</label><input data-k="metricsPort" aria-label="metrics 端口" value="${esc(t.metricsPort || '')}" placeholder="留空不用" /></div>
+            <div class="field"><label>额外参数</label><input data-k="extraArgs" aria-label="额外参数" value="${esc(t.extraArgs || '')}" placeholder="--edge-ip-version 4" /></div>
           </div>
           <div class="row">
             <button class="primary" data-act="save">保存并重启</button>

@@ -17,11 +17,11 @@ const TEST_HEADER = 'x-cfp-test';
  * 审计时整条跳过的路径：高频只读、或者本身就是访问日志。
  * 注意 /api/logs 与 /api/logs/stream 在这里 —— 看日志的动作不该把自己的读取行为再写进日志。
  */
-const SKIP_EXACT = ['/metrics', '/badge.svg', '/boot.js', '/api/audit', '/api/audit.csv', '/api/logs', '/api/logs/stream'];
+const SKIP_EXACT = ['/metrics', '/badge.svg', '/boot.js', '/api/slot-health', '/api/audit', '/api/audit.csv', '/api/logs', '/api/logs/stream'];
 const SKIP_PREFIX = ['/assets/', '/__bench/'];
 
 /** 不算"面板请求"的探针路径：健康检查 / 指标 / 徽章 / 静态资源 / 压测 */
-const PROBE_EXACT = ['/healthz', '/metrics', '/badge.svg'];
+const PROBE_EXACT = ['/healthz', '/api/slot-health', '/metrics', '/badge.svg'];
 const PROBE_PREFIX = ['/assets/', '/__bench/'];
 
 function isSkipPath(pathname) {
@@ -101,9 +101,23 @@ function create(deps) {
       return res.end('{"ok":false,"error":"请求太频繁，稍后再试"}');
     }
 
+    // 请求体超限：在进 handler 之前就回 413。各路由会把 readBody 的错误统一归成 400，
+    // 那等于告诉客户端「你参数写错了」，其实是它发太大了。上限与 readBody 的默认值保持一致。
+    const bodyLen = Number(req.headers['content-length'] || 0);
+    if (bodyLen > 512 * 1024) {
+      req.resume();
+      res.writeHead(413, { 'Content-Type': 'application/json; charset=utf-8' });
+      return res.end(JSON.stringify({
+        ok: false,
+        code: 'BODY_TOO_LARGE',
+        error: '请求体过大（' + Math.round(bodyLen / 1024) + 'KB，上限 512KB）',
+      }));
+    }
+
     deps.handler(req, res).catch((e) => {
       deps.log(`请求处理异常 ${req.method} ${req.url}: ${e.stack || e.message}`, 'panel');
-      try { deps.sendJson(res, 500, { ok: false, error: e.message }); } catch { /* 响应可能已经发出 */ }
+      const code = (e && e.status) || 500;
+      try { deps.sendJson(res, code, { ok: false, error: e.message }); } catch { /* 响应可能已经发出 */ }
     });
   };
 }

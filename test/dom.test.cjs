@@ -216,6 +216,16 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     chk('隧道: 在线时卡片里有公网地址', anyUrl ? hasUrl : true, anyUrl ? '' : '（当前无线隧道，跳过）');
     chk('隧道: 在线时状态徽章出现', anyUrl ? runningNow : true, anyUrl ? '' : '（当前无线隧道，跳过）');
     chk('隧道: 每个出口都有状态标签', doc.querySelectorAll('#tunnelList .pill, #tunnelList .tag').length >= 2, '');
+    // 出口设置里的 <label> 既没有 for 也没包住控件，靠 aria-label 补可访问名称
+    {
+      const a11yBad = [...doc.querySelectorAll('#tunnelList [data-k]')].filter((el) => {
+        if (el.getAttribute('aria-label')) return false;
+        if (el.closest('label')) return false;
+        const id = el.getAttribute('id');
+        return !(id && doc.querySelector('label[for="' + id + '"]'));
+      });
+      chk('隧道: 出口设置里的控件都有可访问名称', a11yBad.length === 0, a11yBad.map((x) => x.getAttribute('data-k')).join(','));
+    }
     // v0.29.24：卡片头只留「操作 ⋯」+「删除」，重启/启动/停止按需展开
     {
       const pop = doc.querySelector('#tunnelList .menu-pop');

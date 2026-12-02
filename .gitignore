@@ -10,3 +10,4 @@ tools/monitoring/grafana-data/
 tools/monitoring/prometheus-data/
 tools/monitoring/alertmanager-data/
 __pycache__/
+coverage/

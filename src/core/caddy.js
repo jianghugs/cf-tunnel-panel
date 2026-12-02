@@ -369,7 +369,7 @@ function buildCaddyConfig() {
         access: {
           level: 'INFO',
           encoder: { format: 'json' },
-          writer: { output: 'file', filename: accessLogPathForCaddy(), roll_size_mb: 10, roll_keep: 3 },
+          writer: { output: 'file', filename: accessLogPathForCaddy(), roll_size_mb: 50, roll_keep: 3 },
           include: ['http.log.access'],
         },
       },

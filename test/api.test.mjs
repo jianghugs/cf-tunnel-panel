@@ -124,6 +124,29 @@ const slotH = await rawFetch(B + '/api/slot-health');
 ok('槽位探针免鉴权可访问', slotH.status === 200 || slotH.status === 503, String(slotH.status));
 ok('槽位探针：主实例回 200', slotH.status === 200, String(slotH.status));
 
+// Caddy 每 2 秒探一次：它绝不能进审计日志（12-02 那天 16k 条审计里 15k 条是它）。
+// 注意历史审计里本来就有大量旧记录，所以只能比"总数有没有涨"，不能扫历史。
+const auditCount = async () => {
+  const a = await (await fetch(B + '/api/audit?limit=1')).json();
+  return Number(a.count || 0);
+};
+const audN0 = await auditCount();
+for (let i = 0; i < 3; i++) await rawFetch(B + '/api/slot-health');
+const audN1 = await auditCount();
+ok('健康探针不进审计日志', audN1 === audN0, `审计总数 ${audN0} → ${audN1}`);
+
+// favicon：浏览器自动请求，不能落到鉴权上变 401
+const fav = await rawFetch(B + '/favicon.ico');
+ok('/favicon.ico 回 204 而不是 401', fav.status === 204, String(fav.status));
+
+// 超大请求体：以前是 req.destroy() 直接断连（curl 拿到 000），现在要回 413
+const big = await fetch(B + '/api/routes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ pad: 'x'.repeat(600 * 1024) }),
+});
+ok('超大请求体回 413（不是断连）', big.status === 413, String(big.status));
+
 const st = await j('/api/state');
 const routes0 = st.d.state.routes.length;
 ok('state: 不泄露 tunnel token', !JSON.stringify(st.d.state.tunnels).includes('"token":"ey'), '');
