@@ -226,8 +226,14 @@ function focusRule() {
 function renderWarns() {
   const scoped = scopeList();
   const out = [];
-  const rootIdx = scoped.findIndex((r) => (r.path || '').replace(/\/+$/, '') === '');
-  if (scoped.length && rootIdx < 0) {
+  // 只有「不绑域名 + 路径 /」才是真正的兜底：绑了域名的 / 只吃它自己那个域名，
+  // 排在中间不影响别的域名（后端 guard 的 shadow 检测也是按 host+path 判的）。
+  const isCatchAll = (r) => !String(r.host || '').trim() && (r.path || '').replace(/\/+$/, '') === '';
+  const rootIdx = scoped.findIndex(isCatchAll);
+  // 「一条路径 / 的规则都没有」才提示：多数部署每个域名各有一条绑定域名的 /，
+  // 那种情况未匹配域名本来就该走面板 404，不该报警。
+  const anyRootPath = scoped.some((r) => (r.path || '').replace(/\/+$/, '') === '');
+  if (scoped.length && !anyRootPath) {
     out.push(`<div class="hint warn">没有匹配 <span class="mono">/</span> 的规则 —— 访问首页会返回面板自定义的 404。
       <button class="sm ghost" data-warn="addroot">一键加一条 / 规则</button></div>`);
   }
@@ -646,7 +652,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (b.dataset.warn === 'addroot') {
       rules.push({ ...NEW_RULE(), id: 'r' + Math.random().toString(36).slice(2, 8), name: '默认站', path: '/', upstream: 'http://127.0.0.1:8091' });
     } else if (b.dataset.warn === 'moveend') {
-      const idx = rules.findIndex((r) => (r.tunnelId || '') === selectedExit && (r.path || '').replace(/\/+$/, '') === '');
+      const idx = rules.findIndex((r) => (r.tunnelId || '') === selectedExit
+        && !String(r.host || '').trim() && (r.path || '').replace(/\/+$/, '') === '');
       if (idx < 0) return;
       rules.push(rules.splice(idx, 1)[0]);
     }

@@ -432,7 +432,19 @@ ok('生成的 Caddy 配置可读取', cfg.status === 200 && cfg.d.ok === true &&
 const stNew = await j('/api/state');
 ok('state 带 shadowed 列表', Array.isArray(stNew.d.runtime.caddy.shadowed), `shadowed=${(stNew.d.runtime.caddy.shadowed || []).length}`);
 ok('state 带上游健康列表', Array.isArray(stNew.d.runtime.upstreams) && stNew.d.runtime.upstreams.length > 0, (stNew.d.runtime.upstreams || []).map((u) => (u.ok ? '1' : '0')).join(''));
-ok('上游健康全部在线', (stNew.d.runtime.upstreams || []).every((u) => u.ok), '');
+// 只看「当前规则表里真的在用的上游」：runtime.upstreams 是 60 秒一次的缓存，
+// 可能还留着前面探针规则（127.0.0.1:9999 之类）刚加进来的死上游，那样会误报。
+{
+  const live = new Set();
+  for (const r of ((stNew.d.state || {}).routes || [])) {
+    if (r.enabled === false) continue;
+    if (/^qa-/.test(r.id || '')) continue; // 测试自己造的探针规则，上游本来就是死的
+    if (r.upstream) live.add(r.upstream);
+    if (r.backupUpstream) live.add(r.backupUpstream);
+  }
+  const used = (stNew.d.runtime.upstreams || []).filter((u) => live.has(u.url));
+  ok('上游健康全部在线', used.every((u) => u.ok), used.map((u) => `${u.url}=${u.ok ? 1 : 0}`).join(' '));
+}
 
 // 出口专属规则不能串域名：自己造一条绑在 main 出口的规则来测，不依赖用户当前的规则表
 {

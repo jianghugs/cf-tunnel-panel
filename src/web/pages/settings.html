@@ -81,12 +81,11 @@
 
   <div id="sec-domains" class="card">
     <div class="hd"><h2>域名到期</h2>
-      <div class="sub">到期没续费会被注册商删掉，DNS 与隧道一起失效；面板每天比对一次，提前 30 天提醒</div>
-      <div class="right"><button class="sm primary" id="btnSaveDomains">保存</button></div></div>
+      <div class="sub">到期没续费会被注册商删掉，DNS 与隧道一起失效；面板每天比对一次，提前 30 天提醒</div></div>
     <div class="bd stack">
-      <div class="hint">Cloudflare 只对「域名也托管在 Cloudflare」的 zone 返回注册到期日；这个 zone 的域名注册在别家（registrar 接口返回空、公开 RDAP 又限流），所以这里手填一次，填完管一年。</div>
+      <div class="hint">Cloudflare 只对「域名也托管在 Cloudflare」的 zone 返回注册到期日；这个 zone 的域名注册在别家（registrar 接口返回空、公开 RDAP 又限流），所以这里手填一次，填完管一年。<br>这张卡单独保存（下面的「保存域名表」），和底部「保存设置」不是一回事。</div>
       <div id="domainRows"></div>
-      <div class="row"><button class="sm ghost" id="btnAddDomain">＋ 加一个域名</button><span class="muted" id="domainMsg"></span></div>
+      <div class="row"><button class="sm ghost" id="btnAddDomain">＋ 加一个域名</button><button class="sm primary" id="btnSaveDomains">保存域名表</button><span class="muted" id="domainMsg"></span></div>
     </div>
   </div>
 

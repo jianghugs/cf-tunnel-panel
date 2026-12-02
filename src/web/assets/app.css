@@ -224,6 +224,12 @@ button.ghost:hover:not(:disabled){background:var(--panel2)}
 button.sm,.btn.sm{font-size:var(--fs-xs);padding:4px 9px}
 button.icon{padding:6px 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+/* 域名到期表：域名 / 到期日 / 操作 三列对齐。不写成 .row 是因为通用 input{width:100%}
+   会让每个控件各占一整行（现实发生过的布局 bug）。 */
+.domhead{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:8px;font-size:var(--fs-xs);color:var(--dim);padding:2px 2px 0}
+.domrow{display:grid;grid-template-columns:minmax(0,1fr) 170px auto auto;gap:8px;align-items:center;margin-top:6px}
+.domrow input{width:100%}
+.domrow button{white-space:nowrap}
 .spacer{flex:1}
 
 /* ============ 6. 表单 ============ */

@@ -1501,4 +1501,19 @@ const EN_V0870 = {
 };
 Object.assign(EN, EN_V0870);
 
+// v0.29.88：域名到期卡布局修复 + 命名隧道「入口与去向」说明
+const EN_V0880 = {
+  '保存域名表': 'Save domain list',
+  '这张卡单独保存（下面的「保存域名表」），和底部「保存设置」不是一回事。': 'This card saves on its own (the "Save domain list" button) — it is not covered by "Save settings" at the bottom.',
+  '入口与去向': 'Entry & routing',
+  '留空 = 这条不参与提醒': 'Empty = not watched',
+  '有域名没填到期日': 'A domain has no expiry date',
+  '先问 Cloudflare，再试公开 RDAP；都查不到就只能手填': 'Ask Cloudflare first, then public RDAP; if neither works, fill it in by hand',
+  '查不到自动到期日（Cloudflare 只报注册在它家的域名，公开 RDAP 对 spaceship 这类注册商不放行）→ 直接手填到期日': 'Could not look up the expiry date (Cloudflare only reports domains registered with them; public RDAP blocks registrars like spaceship) — fill it in by hand',
+  '命名隧道的入口由 Cloudflare 决定（隧道 → 公共主机名，Service 指向本机 Caddy ': 'A named tunnel\'s entry is decided by Cloudflare (tunnel → public hostname, Service pointing at the local Caddy ',
+  '）；进了 Caddy 之后由本页下面的': '); once the request reaches Caddy, the ',
+  '按域名/路径决定去向，所以这里没有可填的上游地址。': ' section below routes it by host/path, so there is no upstream to fill in here.',
+};
+Object.assign(EN, EN_V0880);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

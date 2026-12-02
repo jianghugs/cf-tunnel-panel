@@ -62,7 +62,9 @@ function exitCard(t, d) {
                 <option value="named" ${t.mode === 'named' ? 'selected' : ''}>命名隧道</option>
               </select>
             </div>
-            <div class="field"><label>上游地址</label><input data-k="origin" value="${esc(t.origin)}" /></div>
+            ${isNamed
+              ? `<div class="field"><label>入口与去向</label><div class="muted">命名隧道的入口由 Cloudflare 决定（隧道 → 公共主机名，Service 指向本机 Caddy <code class="mono">127.0.0.1:8080</code>）；进了 Caddy 之后由本页下面的<b>代理规则</b>按域名/路径决定去向，所以这里没有可填的上游地址。</div></div>`
+              : `<div class="field"><label>上游地址</label><input data-k="origin" value="${esc(t.origin)}" /></div>`}
             <div class="field"><label>公网域名</label><input data-k="publicHostname" value="${esc(t.publicHostname || '')}" placeholder="dsh.example.com" />
               <div class="muted" style="margin-top:4px">必须和 Cloudflare → 隧道 → 公共主机名里填的那个域名一致（快速隧道可留空）</div></div>
           </div>
