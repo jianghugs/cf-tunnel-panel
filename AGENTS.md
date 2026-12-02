@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-02，v0.29.92）：生产 API 442/442、DOM 251/251、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 431/431 + 跳过 13 条经真实 Caddy 的用例，注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ `POST /api/routes` 是**整表替换**，而且**没有 dryRun**（传了也照写）。别拿它「先干跑看看行不行」：2026-12-01 就因为带 `{"dryRun":true,"routes":[一条]}` 试探，把线上 8 条规则覆盖成了 1 条，靠 `data/backups/*-routes.json` 里几分钟前那份快照才恢复（恢复后必须逐条核对 host/path/upstream，再打公网验证 panel/demo/grafana）。要判断一条规则能不能加，只能先备份 `data/state.json`、在临时实例上试，或看真实写入响应里的 `warnings` 后决定是否保留。
+基线（2026-12-02，v0.29.94）：生产 API 448/448、DOM 252/252
 
 📊 监控口径（2026-12-02 起）：Prometheus **只抓 8090/8095 两色实例本身**，别再抓 8080 —— 8080 是 Caddy 指向「当前 leader」的入口，与正在跑的那一色是同一个进程，抓两份会让 up / 请求数 / 5xx 全部翻倍。`alerts.yml`（`tools/monitoring/prometheus/` 与 `docs/` 两份副本，必须逐字节一致）里凡是「实例健康」类规则都带 `... and on(instance) cf_role{role="leader"} == 1`：备用实例不持 cloudflared、也从不推 Caddy，不按 role 过滤就会常年挂着几条假 firing（2026-12-02 之前就挂着 4 条）。改完要 `docker restart cfp-prometheus` 让它在挂载目录里重新载入。
 
@@ -218,3 +218,11 @@ ss -ltnp | grep 8080
 - `docs/CLOUDFLARE-TUNNEL.md` —— 怎么申请隧道、token 从哪来、1033/530 怎么解、多连接器事故复盘
 - `docs/PROMETHEUS-GRAFANA.md` —— 监控栈与告警规则
 - 面板「设置 → 怎么申请隧道」有同样的步骤卡片
+
+## 📦 边缘缓存预热的口径
+
+- 概览页那条「面板刚更新到 vX.Y.Z，点立即预热」的判据是 **`state.warm.code` != 当前代码指纹前 8 位**，不是「有没有抓过公网」。
+- `tools/release.sh` 发版后会按 `warmPaths()` 抓一遍公网资源（边缘立刻暖，18 个路径），但**它不写 state** —— 所以提示仍然在。
+- 真正把 `state.warm` 写进去的是面板自己：leader 接管 30 秒后若发现版本不一致，就按**上次成功预热过的域名**（`state.warm.host`）重跑一次。只在「上次 ok>0 且记着域名」时做，绝不猜域名（猜错会把 demo 域名当面板域名，18 个路径全 404 → 横幅变成红条）。
+- 相关代码：`src/routes/cf.js` 的 `warmCache()`（路由与自愈共用）、`src/server.js` 的 `startLeaderWork()`、`src/core/web.js` 的 `warmPaths()`。
+- `/boot.js` 只有 250 字节（主题 + 语言），翻译字典在 `/dict.js`（1014 条，仅英文页面加载，带 `?v=` 一年 immutable）。别再把字典塞回 boot.js。
