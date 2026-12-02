@@ -2,6 +2,18 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.108
+
+### 安全
+- **只读账号导不走凭据了**：`GET /api/export` 之前只清了隧道 Token 与面板口令，Cloudflare API Token、两个用户的密码 hash、通知通道密钥（含 Telegram Bot Token）全是明文；`GET /api/backups/download` 更彻底，整个 state 原样给出。现在统一走 `src/core/redact.js`，脱敏清单集中一处，以后加密钥字段只要改这里。
+- `GET /api/backups/download` 改为只有管理员能下（备份里含全部密钥）。
+- `GET /api/sessions` 对非管理员只返回他自己的会话，不再把别人的 IP/UA 一起给出去。
+- 「导出（脱敏）→ 导入」不再把用户密码抹掉：同名用户沿用当前密码（原来这一步会让其它账号再也登不上）。
+
+### 稳定性
+- 登录失败计数 10 分钟清扫一次（原来只增不减，公网被扫一遍就常驻上万条内存垃圾）。
+- 规则数组里混进坏元素时返回「第 N 条规则格式不对（应该是一个对象）」，不再把 `Cannot read properties of null` 这种内部异常抛给前端。
+
 ## v0.29.107
 
 ### 修复
