@@ -68,7 +68,7 @@ async function paintStats(d) {
   $('#statCaddyX').textContent = ok ? `监听 ${c.listen || ''}` : (c.error || '下发失败');
 
   try {
-    const a = await api('/api/access?limit=200');
+    const a = await api('/api/access?limit=200&minimal=1');
     if (a.available) {
       const s = a.summary || {};
       $('#statReq').textContent = s.total || 0;

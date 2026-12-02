@@ -18,6 +18,7 @@ run "require 自检（相对路径解析 + 内置模块漏 require）" bash "$NO
 run "文案字典（重复键 / 空译文 / 未收录中文）"          bash "$NODE" tools/i18n-check.js
 run "接口清单（/api 路由必须都在 docs/openapi.json）"    bash "$NODE" tools/openapi.js --check
 run "告警规则两份副本一致"                              bash "$NODE" tools/check-alerts.js
+run "核心纯函数单测（guard / hitstats / certwatch）"      bash "$ROOT/tools/unit.sh"
 
 printf '\n== ESLint no-undef（--quiet）\n'
 LINT_BIN=${ESLINT_BIN:-/tmp/lint/node_modules/.bin/eslint}

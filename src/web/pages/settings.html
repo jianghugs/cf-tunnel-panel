@@ -179,7 +179,7 @@
         <div class="row" style="margin-top:10px"><button class="sm" id="btnTotpSetup">生成二维码</button><span class="muted">用 Google Authenticator / 1Password / Authy 扫码</span></div>
         <div id="totpBox" class="hidden" style="margin-top:12px">
           <div class="row" style="align-items:flex-start;gap:16px">
-            <img id="totpQr" alt="TOTP 二维码" width="180" height="180" style="background:#fff;border-radius:8px;padding:6px" />
+            <img id="totpQr" alt="TOTP 二维码" width="180" height="180" hidden style="background:#fff;border-radius:8px;padding:6px" />
             <div style="flex:1;min-width:220px">
               <div class="field"><label>手动输入密钥（扫码失败时用）</label><input id="totpSecret" readonly class="mono" /></div>
               <div class="field"><label>输入 App 当前显示的 6 位数字</label><input id="totpCode" inputmode="numeric" maxlength="6" placeholder="123456" /></div>

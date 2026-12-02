@@ -784,7 +784,11 @@ $('#btnTotpSetup').addEventListener('click', async () => {
     const d = await api('/api/totp/setup', { method: 'POST', body: {} });
     if (!d.ok) throw new Error(d.error || '生成失败');
     $('#totpSecret').value = d.secret;
-    if (d.qr) $('#totpQr').src = d.qr;
+    const qr = $('#totpQr');
+    // 没拿到二维码就别留一个 src 空的 <img>：浏览器会给它画个破图标，看着像加载失败
+    if (qr) {
+      if (d.qr) { qr.src = d.qr; qr.hidden = false; } else { qr.removeAttribute('src'); qr.hidden = true; }
+    }
     $('#totpBox').classList.remove('hidden');
     $('#totpCode').focus();
   } catch (e) { $('#totpMsg').textContent = '生成失败：' + e.message; }

@@ -129,6 +129,13 @@ async function handle(p, req, res, url) {
   if (p === '/api/access' && req.method === 'GET') {
     const limit = Math.max(1, Math.min(500, Number(url.searchParams.get('limit') || 100)));
     const d = readAccess(limit);
+    // minimal=1：只要 summary（总数 / 2xx·4xx·5xx / Top 路径与域名），不要明细行。
+    // 概览页那张「请求总数」卡就是这种用法 —— 它原来拉 200 行，而每行还要跑一次
+    // simulateMatch 去标「命中了哪条规则」，纯属白烧 CPU 和带宽。
+    // 注意 summary 本来就是按 limit 条算的，所以传同样的 limit 数字不会变。
+    if (url.searchParams.get('minimal') === '1') {
+      return sendJson(res, 200, Object.assign({}, d, { rows: [] }));
+    }
     // 给每行标上它命中的规则，前端才能「点日志跳到规则」
     const rows = ((d && d.rows) || []).map((r) => {
       const m = simulateMatch(String(r.uri || '/').split('?')[0], r.host || '', r.method || 'GET');
