@@ -1306,9 +1306,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ---- API 令牌 ----
 let TOK = [];
-function escHtml(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
 async function loadTokens() {
   const box = $('#tokenBody');
   if (!box) return;
@@ -1317,22 +1314,22 @@ async function loadTokens() {
     TOK = d.items || [];
     const grid = $('#tokenPerms');
     if (grid && !grid.childElementCount) {
-      grid.innerHTML = (d.points || []).map((p) => '<label class="permopt"><input class="chk" type="checkbox" value="' + escHtml(p.key) + '" /> ' + escHtml(p.label) + '</label>').join('');
+      grid.innerHTML = (d.points || []).map((p) => '<label class="permopt"><input class="chk" type="checkbox" value="' + esc(p.key) + '" /> ' + esc(p.label) + '</label>').join('');
     }
     if (!TOK.length) {
       box.innerHTML = '<tr><td colspan="5"><div class="empty">还没有令牌。上面填个名字、勾几个权限点就能生成。</div></td></tr>';
       return;
     }
     box.innerHTML = TOK.map((t) => '<tr>' +
-      '<td><div>' + escHtml(t.name) + '</div><div class="sub">' + (t.enabled ? '启用中' : '已停用') + (t.expiresAt ? ' · ' + new Date(t.expiresAt).toLocaleDateString('zh-CN') + ' 到期' : '') + '</div></td>' +
-      '<td class="mono">' + escHtml(t.hint) + '</td>' +
-      '<td>' + ((t.perms || []).map((k) => '<span class="permchip">' + escHtml(k) + '</span>').join('') || '<span class="sub">只读</span>') + '</td>' +
-      '<td>' + (t.lastUsedAt ? escHtml(new Date(t.lastUsedAt).toLocaleString('zh-CN', { hour12: false })) + '<div class="sub">' + (t.useCount || 0) + ' 次</div>' : '<span class="sub">从未使用</span>') + '</td>' +
-      '<td class="nowrap"><button class="sm ghost" data-tok="toggle" data-id="' + escHtml(t.id) + '">' + (t.enabled ? '停用' : '启用') + '</button> ' +
-      '<button class="sm danger" data-tok="del" data-id="' + escHtml(t.id) + '">吊销</button></td>' +
+      '<td><div>' + esc(t.name) + '</div><div class="sub">' + (t.enabled ? '启用中' : '已停用') + (t.expiresAt ? ' · ' + new Date(t.expiresAt).toLocaleDateString('zh-CN') + ' 到期' : '') + '</div></td>' +
+      '<td class="mono">' + esc(t.hint) + '</td>' +
+      '<td>' + ((t.perms || []).map((k) => '<span class="permchip">' + esc(k) + '</span>').join('') || '<span class="sub">只读</span>') + '</td>' +
+      '<td>' + (t.lastUsedAt ? esc(new Date(t.lastUsedAt).toLocaleString('zh-CN', { hour12: false })) + '<div class="sub">' + (t.useCount || 0) + ' 次</div>' : '<span class="sub">从未使用</span>') + '</td>' +
+      '<td class="nowrap"><button class="sm ghost" data-tok="toggle" data-id="' + esc(t.id) + '">' + (t.enabled ? '停用' : '启用') + '</button> ' +
+      '<button class="sm danger" data-tok="del" data-id="' + esc(t.id) + '">吊销</button></td>' +
       '</tr>').join('');
   } catch (e) {
-    box.innerHTML = '<tr><td colspan="5"><div class="empty">读不到令牌：' + escHtml(e.message) + '</div></td></tr>';
+    box.innerHTML = '<tr><td colspan="5"><div class="empty">读不到令牌：' + esc(e.message) + '</div></td></tr>';
   }
 }
 document.addEventListener('DOMContentLoaded', () => {

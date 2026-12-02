@@ -303,7 +303,6 @@ function paintLastLogin() {
   try { v = JSON.parse(sessionStorage.getItem('cfp-last-login') || 'null'); } catch (e) { v = null; }
   if (!v || !v.at || sessionStorage.getItem('cfp-last-login-shown')) { bar.classList.add('hidden'); return; }
   sessionStorage.setItem('cfp-last-login-shown', '1');
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const when = new Date(Number(v.at)).toLocaleString();
   bar.innerHTML = '<span class="bico">✓</span><div class="msg">上次登录：' + esc(when)
     + (v.ip ? ' · ' + esc(v.ip) : '')

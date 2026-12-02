@@ -330,7 +330,6 @@ async function load() {
   async function loadPeers() {
     const body = $('#peerBody');
     if (!body) return;
-    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const since = (t) => { if (!t) return '—'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); if (s < 90) return s + ' 秒前'; if (s < 5400) return Math.round(s / 60) + ' 分钟前'; return Math.round(s / 3600) + ' 小时前'; };
     const row = (p, selfRow) => {
       const h = p.health || {};
@@ -541,7 +540,6 @@ async function load() {
 async function loadHaSlots() {
   const body = $('#haBody');
   if (!body) return;
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   try {
     const d = await api('/api/ha/slots');
     const rows = (d.slots || []).map((s) => {
@@ -569,7 +567,6 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadCron() {
   const box = document.getElementById('cronBody');
   if (!box) return;
-  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const since = (ms) => {
     if (!ms) return '从未运行';
     const d = Math.max(0, Math.round((Date.now() - ms) / 1000));
