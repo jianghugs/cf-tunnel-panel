@@ -2,6 +2,25 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.92
+
+### 修了
+- **告警不再常驻误报**：规则统一按 `cf_role{role="leader"}` 过滤。之前备用实例的 `cf_tunnel_up=0`、
+  `cf_caddy_ok=0`、拒写产生的 503 全被当成故障，监控页常年挂着 4 条 firing（TunnelDown×2、
+  CaddyPushFailing、Panel5xx），真出事反而看不出来。
+- **Prometheus 不再重复抓同一个进程**：去掉 `8080`（Caddy 指向当前 leader 的那条），只抓
+  8090/8095 两色本身。原来 up、请求数、5xx 都是双份。
+- **TOTP 二维码不再显示破图标**：没拿到二维码时把 `<img>` 收起来，而不是留个空 `src`。
+- **首页少拉 200 行明细**：概览的「请求总数」卡改走 `/api/access?minimal=1`，只要汇总、
+  不要明细行 —— 原来每行还要跑一次规则模拟，纯属白烧 CPU。数字口径不变。
+
+### 加了
+- 三个纯函数单测并接进 `tools/check.sh`：
+  `test/unit-guard.test.mjs`（域名/路径覆盖、遮挡判定）、
+  `test/unit-hitstats.test.mjs`（增量游标、半行、轮转、分享归组）、
+  `test/unit-certwatch.test.mjs`（到期天数按时区/零点算）。
+  以后改这几块底层逻辑，`bash tools/check.sh` 就能拦住回退。
+
 ## v0.29.91
 
 ## 修复：公网面板有一半请求落在只读备份实例上
