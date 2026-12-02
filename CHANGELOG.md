@@ -2,6 +2,18 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.100
+
+### 新增
+- 通知通道支持 **Telegram**：填 @BotFather 给的 Bot Token + chat_id 即可。正文一律按纯文本发（不启用 HTML 解析 —— 通知里有主机名和 URL，一个 `<` 或 `&` 就会让 Telegram 返回 400）。
+- 设置页通道表：格式选「Telegram 机器人」时，「地址」格自动变成 chat_id、「密钥」格变成 Bot Token，保存后 chat_id 会回填可改、Token 只回「已配置」。
+
+### 修复
+- Telegram 在部分错误下仍回 HTTP 200，只在 body 里给 `ok:false`。现在会解析 body，避免把「发送失败」记成「发送成功」。
+
+### 校验
+- 保存时就挡下三种填错：chat_id 不是数字、Token 格式不对（形如 `123456:AA…`）、Telegram 通道还填了 webhook 地址。
+
 ## v0.29.99
 
 ## v0.29.99
