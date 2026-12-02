@@ -1532,4 +1532,12 @@ const EN_V0880 = {
 };
 Object.assign(EN, EN_V0880);
 
+const EN_V0950 = {
+  '当前密码（改口令时验证）': 'Current password (verified when changing it)',
+  '新密码（至少 8 位，不能是纯数字或常见弱口令）': 'New password (8+ characters, not all digits, not a common weak password)',
+  '清空用户名会让任何人直接打开这个面板，所以要点两次确认。改口令会踢掉所有已登录设备。': 'Clearing the username lets anyone open this panel, so it asks twice. Changing the password signs every device out.',
+  '要求管理员必须开启二次验证（勾上之后，管理员没开 TOTP 前只能看不能改，先去把 TOTP 开起来）': 'Require admins to enable two-factor auth (until they do, admins can read but not change things)',
+};
+Object.assign(EN, EN_V0950);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

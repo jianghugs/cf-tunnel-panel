@@ -937,6 +937,15 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
     wmon2.close();
   }
 
+  // v0.29.95 登录安全加固：设置页多了「当前密码」与「强制二次验证」，总览页多了「上次登录」提示条
+  {
+    const { doc: sdoc2 } = await open('/settings');
+    chk('设置: 有「当前密码」输入框（改口令要验旧口令）', !!sdoc2.querySelector('#panelOldPass'), '');
+    chk('设置: 有「要求管理员必须开启二次验证」开关', !!sdoc2.querySelector('#togRequireTotp'), '');
+    const { doc: odoc2 } = await open('/');
+    chk('总览: 有「上次登录」提示条', !!odoc2.querySelector('#lastLoginBar'), '');
+  }
+
   let bad = 0;
   for (const [ok, name, extra] of results) {
     if (!ok) bad++;

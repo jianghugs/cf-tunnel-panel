@@ -85,15 +85,24 @@ async function handle(p, req, res, url) {
       }
       if (body.security && typeof body.security === 'object') {
         const sec = body.security;
-        const deny = String(sec.ipDeny || '').slice(0, 2000);
+        const prev = state.settings.security || {};
+        // 没传的字段保留原值：「安全」卡和「双因子」卡是两个地方保存的，
+        // 任何一边只带自己那几项，整体替换会把另一边抹掉。
+        const deny = sec.ipDeny === undefined ? String(prev.ipDeny || '') : String(sec.ipDeny || '').slice(0, 2000);
         parseCidrs(deny); // 校验，不合法直接抛
+        const rl = (sec.rateLimit && typeof sec.rateLimit === 'object') ? sec.rateLimit : (prev.rateLimit || {});
+        const requireTotp = sec.requireTotp === undefined ? !!prev.requireTotp : !!sec.requireTotp;
+        if (requireTotp && !(state.totp && state.totp.enabled && state.totp.secret)) {
+          throw new Error('先给自己的账号开二次验证（设置 → 双因子），再要求管理员必须开启');
+        }
         state.settings.security = {
           ipDeny: deny,
           rateLimit: {
-            enabled: !!(sec.rateLimit && sec.rateLimit.enabled),
-            rps: Math.max(0, Math.min(100000, Number((sec.rateLimit || {}).rps) || 0)),
-            burst: Math.max(0, Math.min(100000, Number((sec.rateLimit || {}).burst) || 0)),
+            enabled: !!rl.enabled,
+            rps: Math.max(0, Math.min(100000, Number(rl.rps) || 0)),
+            burst: Math.max(0, Math.min(100000, Number(rl.burst) || 0)),
           },
+          requireTotp,
         };
       }
       if (body.notify && typeof body.notify === 'object') {

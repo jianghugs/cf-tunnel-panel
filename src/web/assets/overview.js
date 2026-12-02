@@ -294,6 +294,24 @@ const shortCode = (x) => String(x || '').slice(0, 8);
 const pageCode = () => shortCode(((document.querySelector('meta[name="cfp-code"]') || {}).content) || '');
 let _warmTimer = 0;
 
+/* 上次登录提示：只在登录后第一次打开页面时显示一次。数据来自登录响应的 lastLogin，
+   存在 sessionStorage 里（服务端不额外维护一份「上次登录」字段）。 */
+function paintLastLogin() {
+  const bar = $('#lastLoginBar');
+  if (!bar) return;
+  let v = null;
+  try { v = JSON.parse(sessionStorage.getItem('cfp-last-login') || 'null'); } catch (e) { v = null; }
+  if (!v || !v.at || sessionStorage.getItem('cfp-last-login-shown')) { bar.classList.add('hidden'); return; }
+  sessionStorage.setItem('cfp-last-login-shown', '1');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const when = new Date(Number(v.at)).toLocaleString();
+  bar.innerHTML = '<span class="bico">✓</span><div class="msg">上次登录：' + esc(when)
+    + (v.ip ? ' · ' + esc(v.ip) : '')
+    + '。不是你？去「设置 → 登录会话」踢掉所有设备并改口令。</div><button class="bx" data-close>×</button>';
+  bar.classList.remove('hidden');
+  bar.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) bar.classList.add('hidden'); });
+}
+
 async function paintWarmHint(d) {
   const bar = $('#warmBar');
   if (!bar) return;
@@ -594,6 +612,7 @@ async function refresh() {
     await paintCharts();
     paintGrafana(d);
     await paintWarmHint(d);
+    paintLastLogin();
     $('#updAt').textContent = '更新于 ' + fmtClock();
   } catch (e) {
     toast('读取状态失败：' + e.message, 'err');

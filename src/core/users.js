@@ -139,9 +139,15 @@ function remove(id) {
   return arr.splice(i, 1)[0];
 }
 
-function touchLogin(name) {
+/** 记一次登录：把上一次挪到 prev，再写本次。 */
+function touchLogin(name, ip = '') {
   const u = find(name);
-  if (u) u.lastLoginAt = Date.now();
+  if (u) {
+    u.prevLoginAt = Number(u.lastLoginAt) || 0;
+    u.prevLoginIp = String(u.lastLoginIp || '');
+    u.lastLoginAt = Date.now();
+    if (ip) u.lastLoginIp = String(ip);
+  }
   return u;
 }
 

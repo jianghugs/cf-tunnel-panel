@@ -150,23 +150,59 @@ function maybeNotifyNewIp(known, ip, user, role) {
   notify('loginNewIp', '新设备登录面板', `账号：${user}（${role}）\nIP：${ip}\n时间：${new Date().toLocaleString('zh-CN')}\n\n如果不是你本人登录，去「设置 → 登录会话」把它踢掉。`).catch(() => {});
 }
 
+// 账号不存在时也跑一次同成本的 bcrypt：否则「不存在的用户」立刻返回、存在的用户慢 60~100ms，
+// 这个时间差本身就是一个不用登录就能用的账号枚举器。
+let DUMMY_HASH = '';
+function dummyHash() {
+  if (!DUMMY_HASH) DUMMY_HASH = secret.hash('cfp-no-such-account');
+  return DUMMY_HASH;
+}
+
+/** 这个账号「上一次」登录的时间与 IP（本次登录成功后才会被覆盖） */
+function lastLoginOf(name) {
+  const root = String((state.panel && state.panel.user) || '');
+  if (name && root && name === root) {
+    return { at: Number(state.panel.lastLoginAt) || 0, ip: String(state.panel.lastLoginIp || '') };
+  }
+  const ent = users.find(name);
+  return { at: Number((ent && ent.lastLoginAt) || 0), ip: String((ent && ent.lastLoginIp) || '') };
+}
+
+/** 记下本次登录（内置管理员记在 state.panel，其余用户记在用户表） */
+function markLogin(name, ip) {
+  const root = String((state.panel && state.panel.user) || '');
+  if (name && root && name === root) {
+    state.panel.lastLoginAt = Date.now();
+    state.panel.lastLoginIp = String(ip || '');
+    return;
+  }
+  users.touchLogin(name, ip);
+}
+
 function login({ user, pass, ip = '', ua = '', remember = false }) {
   const admin = state.panel || {};
   const u = String(user || '');
   const p = String(pass || '');
   let role = '';
-  if (admin.user && u === admin.user && secret.verify(admin.pass, p)) role = 'admin';
-  else {
+  if (admin.user && u === admin.user) {
+    if (secret.verify(admin.pass, p)) role = 'admin';
+  } else {
     const ent = users.find(u);
-    if (ent && ent.enabled !== false && ent.pass && secret.verify(ent.pass, p)) role = ent.role;
+    if (ent && ent.enabled !== false && ent.pass) {
+      if (secret.verify(ent.pass, p)) role = ent.role;
+    } else {
+      secret.verify(dummyHash(), p);
+    }
   }
   if (!role) return null;
   if (state.totp && state.totp.enabled && state.totp.secret) {
     return { needTotp: true, role, user: u, challenge: issueChallenge(u, role) };
   }
   const known = knownIps();
+  const lastLogin = lastLoginOf(u);
   const s = session.create({ user: u, role, ip, ua, remember: !!remember });
-  users.touchLogin(u);
+  s.lastLogin = lastLogin;
+  markLogin(u, ip);
   maybeNotifyNewIp(known, ip, u, role);
   return s;
 }
@@ -192,9 +228,12 @@ function completeTotp({ challenge, code, ip = '', ua = '', remember = false }) {
   }
   if (!passed) return { ok: false, error: '验证码不对（注意手机时间要和服务器一致）' };
   const known = knownIps();
+  const lastLogin = lastLoginOf(ch.u);
   const s = session.create({ user: ch.u, role: ch.r, ip, ua, remember: !!remember });
+  s.lastLogin = lastLogin;
+  markLogin(ch.u, ip);
   maybeNotifyNewIp(known, ip, ch.u, ch.r);
-  return { ok: true, session: s, usedRecovery };
+  return { ok: true, session: s, usedRecovery, lastLogin };
 }
 
 // Basic 认证每次请求都要跑一次 bcrypt（本机 aarch64 上 10 轮约 170ms），
@@ -235,9 +274,16 @@ const AUTH_BLOCK_MS = 10 * 60 * 1000;
 
 /** 取真实客户端 IP：优先 X-Forwarded-For 首段（经 Caddy/Cloudflare 转发时），否则用 socket 地址。 */
 function clientIpOf(req) {
+  // 只有在「对端就是本机反代」（127.0.0.1 / ::1）时才相信 X-Forwarded-For。
+  // 面板端口是 0.0.0.0 监听的：局域网里任何人可以直连 8090/8095 自己编一条 XFF，
+  // 每次换一个假 IP 就能把「10 分钟错 8 次就锁」绕得干干净净（实测：伪造 3 个 IP，三个都还是「还剩 7 次」）。
+  // 直连一律用 socket 地址。
+  // 经 Caddy 时取首段：Caddy 的 trusted_proxies 只认 Cloudflare 网段，客户端自带的伪造值会被丢掉，
+  // 所以首段要么是真访客 IP（CF 追加），要么是 Caddy 自己写的对端地址。
+  const peer = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+  if (!(peer === '127.0.0.1' || peer === '::1')) return peer || 'unknown';
   const xf = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
-  if (xf) return xf;
-  return (req.socket && req.socket.remoteAddress) || 'unknown';
+  return xf || peer || 'unknown';
 }
 
 function authBlockedFor(req) {

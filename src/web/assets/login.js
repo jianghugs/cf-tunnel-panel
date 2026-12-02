@@ -116,7 +116,15 @@
       });
       var d = await r.json().catch(function () { return {}; });
       if (d && d.needTotp) { toTotp(d.challenge); submit.disabled = false; submit.textContent = t('下一步'); return; }
-      if (r.ok && d.ok) { location.href = f.getAttribute('data-next') || '/'; return; }
+      if (r.ok && d.ok) {
+        /* 上次登录的时间/IP 只在登录响应里给一次，先存起来，登录后由页面提示一次 */
+        try { if (d.lastLogin) sessionStorage.setItem('cfp-last-login', JSON.stringify(d.lastLogin)); } catch (e) {}
+        var to = f.getAttribute('data-next') || '/';
+        /* 服务端已经筛过，这里再挡一次：`//host` 就是跳去外站 */
+        if (to.charAt(0) !== '/' || to.charAt(1) === '/' || to.indexOf(String.fromCharCode(92)) >= 0) to = '/';
+        location.href = to;
+        return;
+      }
       var msg = d.error || t('登录失败');
       /* 账号/口令类错误落在对应字段上，其余（限流、网络）走整体提示 */
       if (!need && r.status === 401) {

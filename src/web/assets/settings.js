@@ -279,6 +279,7 @@ function fill() {
   $('#rlOn').checked = !!rl.enabled;
   $('#rlRps').value = rl.rps || 20;
   $('#rlBurst').value = rl.burst || 40;
+  $('#togRequireTotp').checked = !!sec.requireTotp;
   const n = s.notify || {};
   $('#evDown').checked = !!(n.events && n.events.tunnelDown);
   $('#evUrl').checked = !!(n.events && n.events.urlChange);
@@ -330,6 +331,7 @@ async function save() {
     security: {
       ipDeny: $('#ipDeny').value.trim(),
       rateLimit: { enabled: $('#rlOn').checked, rps: Number($('#rlRps').value) || 20, burst: Number($('#rlBurst').value) || 40 },
+      requireTotp: !!$('#togRequireTotp').checked,
     },
     notify: {
       channels: collectChannels(),
@@ -608,10 +610,15 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btnPanelAuth').addEventListener('click', async () => {
     const user = $('#panelUser').value.trim();
     const pass = $('#panelPass').value;
-    if (user && !pass) { $('#authMsg').textContent = '要设用户名就得一起填密码'; return; }
+    const oldPass = $('#panelOldPass').value;
+    if (user && !pass) { $('#authMsg').textContent = '要设用户名就得一起填新密码'; return; }
+    if (!user && !confirm('清空用户名 = 关闭面板登录，之后任何人打开这个地址都能直接进。确定要关吗？')) return;
     try {
-      const d = await api('/api/panel-auth', { method: 'POST', body: { user, pass } });
+      const body = { user, pass, oldPass };
+      if (!user) body.confirmOff = 'yes';
+      const d = await api('/api/panel-auth', { method: 'POST', body });
       $('#panelPass').value = '';
+      $('#panelOldPass').value = '';
       if (d.relogin) {
         $('#authMsg').textContent = '口令已更新，所有登录已失效，正在跳转登录页…';
         toast(`口令已更新，已踢掉 ${d.revoked} 个会话`, 'ok');
@@ -622,6 +629,18 @@ document.addEventListener('DOMContentLoaded', () => {
       toast(d.authEnabled ? '已开启面板登录' : '已关闭面板登录', 'ok');
     } catch (e) {
       $('#authMsg').textContent = e.message;
+    }
+  });
+
+  // 强制二次验证是「开关」，点一下就生效（跟整页保存分开，避免改一个开关要先滚到底再点保存）
+  $('#togRequireTotp').addEventListener('change', async (e) => {
+    const on = !!e.target.checked;
+    try {
+      await api('/api/settings', { method: 'POST', body: { security: { requireTotp: on } } });
+      toast(on ? '已要求管理员必须开启二次验证' : '已取消强制二次验证', 'ok');
+    } catch (err) {
+      e.target.checked = !on;
+      toast(err.message, 'err', 9000);
     }
   });
 

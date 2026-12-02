@@ -292,7 +292,7 @@ async function handler(req, res) {
       clearAuthFail(req);
       auditRecord({ actor: r.session.user, ip, method: 'POST', path: '/api/login', status: 200, action: r.usedRecovery ? '登录成功（恢复码）' : '登录成功（二次验证）', target: r.session.role });
       res.setHeader('Set-Cookie', session.cookieHeader(r.session.rawId || r.session.id || '', { secure: session.isSecure(req), remember: !!body.remember }));
-      return sendJson(res, 200, { ok: true, user: r.session.user, role: r.session.role, usedRecovery: !!r.usedRecovery });
+      return sendJson(res, 200, { ok: true, user: r.session.user, role: r.session.role, usedRecovery: !!r.usedRecovery, lastLogin: r.lastLogin || null });
     }
 
     const s2 = login({ user: body.user, pass: body.pass, ip, ua, remember: !!body.remember });
@@ -312,7 +312,7 @@ async function handler(req, res) {
     log(`面板登录成功（${ip}，${s2.user}${s2.role === 'viewer' ? ' 只读' : s2.role === 'operator' ? ' 运维' : ''}）`, 'panel');
     auditRecord({ actor: s2.user, ip, method: 'POST', path: '/api/login', status: 200, action: '登录成功', target: s2.role });
     res.setHeader('Set-Cookie', session.cookieHeader(s2.rawId || s2.id || '', { secure: session.isSecure(req), remember: !!(body && body.remember) }));
-    return sendJson(res, 200, { ok: true, user: s2.user, role: s2.role });
+    return sendJson(res, 200, { ok: true, user: s2.user, role: s2.role, lastLogin: s2.lastLogin || null });
   }
   if (p === '/api/logout' && req.method === 'POST') {
     const s = session.fromReq(req);
@@ -419,6 +419,20 @@ async function handler(req, res) {
       auditRecord({ actor: auth.who, ip: clientIpOf(req), method: req.method, path: p, status: 403, action: '跨站请求被拦下', ok: false });
       return sendJson(res, 403, { ok: false, error: '跨站请求被拒绝（CSRF 防护）：请刷新页面后重试' });
     }
+  }
+
+  // 设置里勾了「管理员必须开二次验证」但面板自己还没开：不能拦登录（拦了就谁也进不来开它），
+  // 只拦写操作 —— 进得来、开得了 TOTP，别的都改不了。
+  // 放行「开 TOTP 自己要用的那几个接口」。这里刻意用字符串拼接而不是正则：
+  // tools/openapi.js 会把「以 /api 开头的那种正则字面量」当成新接口定义扫出来（凭空多一个 GET 接口），
+  // 接口清单就红了。
+  const TOTP_BASE = '/api';
+  if ((state.settings && state.settings.security && state.settings.security.requireTotp)
+      && !(state.totp && state.totp.enabled && state.totp.secret)
+      && (auth.role || 'admin') === 'admin'
+      && !/^(GET|HEAD|OPTIONS)$/.test(req.method)
+      && !(p === TOTP_BASE + '/login' || p === TOTP_BASE + '/logout' || p.indexOf(TOTP_BASE + '/totp') === 0)) {
+    return sendJson(res, 403, { ok: false, code: 'TOTP_SETUP', error: '管理员还没开二次验证：请先到「设置 → 双因子」开启，再改其它配置' });
   }
 
 

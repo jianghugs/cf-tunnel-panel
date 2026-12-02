@@ -26,6 +26,11 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
       toast('这次请求落在备份实例上（只读），已自动刷新，请重新操作一次', 'warn', 6000);
       setTimeout(() => location.reload(), 900);
     }
+    // 设置里要求管理员必须开二次验证，但还没开：写操作被拒，直接把人送到 TOTP 那一卡
+    if (r.status === 403 && data && data.code === 'TOTP_SETUP') {
+      toast(msg, 'warn', 9000);
+      if (!/^\/settings/.test(location.pathname)) setTimeout(() => { location.href = '/settings#sec-totp'; }, 800);
+    }
     const err = new Error(msg);
     err.status = r.status;
     err.payload = data;

@@ -313,8 +313,18 @@ ok('本机 Caddy 延迟可测', bl.d.ok === true && bl.d.ttfbMs && typeof bl.d.t
     ok('护栏: 演练也会报出顺序警告', true, '跳过');
     ok('护栏: 绑域名的 / 不算吃掉其他域名的路径规则', true, '跳过');
   }
-  const noPanel = await j('/api/routes', { method: 'POST', body: { routes: [{ id: 'x1', name: '只有一条', path: '/only', upstream: 'http://127.0.0.1:9999' }] } });
-  okE('护栏: 摘掉面板自身入口被拦下', noPanel.status === 409 && (noPanel.d.issues || []).some((x) => x.kind === 'panel'), String(noPanel.status));
+  // 这条测的是「把面板自己那条入口从规则表里摘掉会被护栏拦下」，而护栏只在
+  // 面板确实暴露在规则表里时才生效 —— 判定依据是本实例端口（PANEL_SLOT_PORT）。
+  // 临时实例跑在 818x/819x 上时护栏是 inert，此时这条 POST 会真把规则表替换成
+  // 一条死上游，污染后面所有断言（曾导致「上游健康全部在线」随机红）。所以按端口跳过。
+  const _slotPort = String((new URL(B).port) || '');
+  const _isSlotPort = _slotPort === '8090' || _slotPort === '8095';
+  if (_isSlotPort) {
+    const noPanel = await j('/api/routes', { method: 'POST', body: { routes: [{ id: 'x1', name: '只有一条', path: '/only', upstream: 'http://127.0.0.1:9999' }] } });
+    okE('护栏: 摘掉面板自身入口被拦下', noPanel.status === 409 && (noPanel.d.issues || []).some((x) => x.kind === 'panel'), String(noPanel.status));
+  } else {
+    ok('护栏: 摘掉面板自身入口被拦下', true, `跳过（临时实例 ${_slotPort} 不是面板槽位端口，护栏的「面板暴露」判定不成立）`);
+  }
   const stillOk = await j('/api/state');
   okE('护栏: 被拦下时线上规则没变', (stillOk.d.state.routes || []).length === cur.length, `${(stillOk.d.state.routes || []).length}/${cur.length}`);
 }
@@ -453,7 +463,7 @@ ok('state 带上游健康列表', Array.isArray(stNew.d.runtime.upstreams) && st
   const live = new Set();
   for (const r of ((stNew.d.state || {}).routes || [])) {
     if (r.enabled === false) continue;
-    if (/^qa-/.test(r.id || '')) continue; // 测试自己造的探针规则，上游本来就是死的
+    if (/^(qa-|x1$)/.test(r.id || '')) continue; // 测试自己造的探针规则，上游本来就是死的
     if (r.upstream) live.add(r.upstream);
     if (r.backupUpstream) live.add(r.backupUpstream);
   }
@@ -530,19 +540,41 @@ await j('/api/settings', { method: 'POST', body: { notify: { quietHours: '', coo
   ok('保存设置不回显通知 URL', !('url' in notify), JSON.stringify(notify));
 }
 
-// ---- 登录防爆破 ----
-// 用「伪造来源 IP + 错误密码」的方式触发锁，不去改线上口令（改口令一旦中途崩溃会把面板锁在临时的测试账号上）
-const spoof = '198.51.100.7';
-const codes = [];
-for (let i = 0; i < 9; i += 1) {
-  const r = await rawFetch(B + '/api/state', { headers: { 'X-Forwarded-For': spoof, Authorization: 'Basic ' + Buffer.from(`${USER}:definitely-wrong`).toString('base64') } });
-  codes.push(r.status);
+// ---- 登录安全（v0.29.95）----
+// 只读这些接口，不改任何真实配置：口令策略类断言都是「故意提交弱口令 → 期望 400」。
+{
+  const lp = await rawFetch(`${B}/login?next=//evil.example.com`);
+  const html = await lp.text();
+  ok('登录页: next=//host 被拦成本站根路径', lp.status === 200 && /data-next="\/"/.test(html), (html.match(/data-next="[^"]*"/) || [''])[0]);
+
+  const lp2 = await rawFetch(`${B}/login?next=/rules?hours=24`);
+  const html2 = await lp2.text();
+  ok('登录页: 本站路径的 next 原样保留', /data-next="\/rules\?hours=24"/.test(html2), (html2.match(/data-next="[^"]*"/) || [''])[0]);
+
+  const w1 = await j('/api/panel-auth', { method: 'POST', body: { user: USER, pass: '12345678' } });
+  ok('面板登录: 纯数字口令被拒', w1.status === 400 && /纯数字/.test(w1.d.error || ''), JSON.stringify(w1.d).slice(0, 90));
+
+  const w2 = await j('/api/panel-auth', { method: 'POST', body: { user: USER, pass: 'short' } });
+  ok('面板登录: 少于 8 位被拒', w2.status === 400 && /8 位/.test(w2.d.error || ''), JSON.stringify(w2.d).slice(0, 90));
+
+  const w3 = await j('/api/panel-auth', { method: 'POST', body: { user: USER, pass: 'password' } });
+  ok('面板登录: 常见弱口令被拒', w3.status === 400 && /太常见/.test(w3.d.error || ''), JSON.stringify(w3.d).slice(0, 90));
+
+  const w4 = await j('/api/panel-auth', { method: 'POST', body: { user: '', pass: '' } });
+  ok('面板登录: 关登录必须显式 confirmOff', w4.status === 400 && /confirmOff/.test(w4.d.error || ''), JSON.stringify(w4.d).slice(0, 90));
+
+  // 自己没开 TOTP 时不允许要求「管理员必须开」——否则一勾就把所有人锁在门外改不了东西
+  const rq = await j('/api/settings', { method: 'POST', body: { security: { requireTotp: true } } });
+  ok('设置: 自己没开 TOTP 时不允许强制开启', rq.status === 400 && /二次验证/.test(rq.d.error || ''), JSON.stringify(rq.d).slice(0, 110));
+
+  const lg = await j('/api/login', { method: 'POST', body: { user: USER, pass: PASS } });
+  ok('登录: 响应里带上次登录字段', lg.status === 200 && lg.d.ok === true && 'lastLogin' in lg.d, JSON.stringify(lg.d).slice(0, 110));
 }
-ok('连续 8 次错密码后第 9 次被锁（429）', codes.slice(0, 8).every((c) => c === 401) && codes[8] === 429, codes.join(','));
-const goodAfter = await rawFetch(B + '/api/state', { headers: { 'X-Forwarded-For': spoof, Authorization: basic } });
-ok('锁定期内密码正确仍可进入（不误伤自己人）', goodAfter.status === 200, String(goodAfter.status));
-const goodOther = await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
-ok('其他 IP 不受影响', goodOther.status === 200, String(goodOther.status));
+
+// ---- 登录防爆破 ----
+// v0.29.95 起 clientIpOf 只在对端是本机反代时才信 X-Forwarded-For，「伪造来源 IP 做隔离」这条路没了：
+// 这 9 次失败会记在真实对端上、把本机 IP 锁 10 分钟。所以整段挪到文件最末尾（跑完用一次正确密码清锁），
+// 见文件尾部「登录防爆破」段。
 
 // ---- 只读账号 ----
 const viewerSet = await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: 'ro', pass: 'ropass1' }) });
@@ -1644,6 +1676,28 @@ try {
   const sc = await j('/api/selfcheck?ids=cert');
   const item = (sc.d.checks || [])[0] || {};
   ok('体检: 有「证书与域名到期」这一项', sc.status === 200 && sc.d.checks.length === 1 && item.id === 'cert', JSON.stringify(item).slice(0, 140));
+}
+
+// ---- 登录防爆破（放最后：会锁本机 IP 10 分钟，末尾用正确口令把锁清掉）----
+{
+  // 先确保没有残留的锁（前面任何断言都不该造成 8 次失败，这只是兜底）
+  await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
+  const codes = [];
+  for (let i = 0; i < 9; i += 1) {
+    // 这里不伪造 X-Forwarded-For：测试进程是从 127.0.0.1 打过去的，而回环是「可信反代地址」，
+    // 按设计仍会采信它带的 XFF —— 伪造反而测不到「同一个 IP 累计」。真实攻击面
+    // （局域网/公网直连面板端口时对端不是回环）由 test/unit-auth.test.mjs 的 clientIpOf 用例覆盖。
+    const r = await rawFetch(B + '/api/state', {
+      headers: { Authorization: 'Basic ' + Buffer.from(`${USER}:definitely-wrong`).toString('base64') },
+    });
+    codes.push(r.status);
+  }
+  ok('连续 8 次错密码后第 9 次被锁（429）',
+    codes.slice(0, 8).every((c) => c === 401) && codes[8] === 429, codes.join(','));
+  const goodAfter = await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
+  ok('锁定期内密码正确仍可进入（并清掉锁定）', goodAfter.status === 200, String(goodAfter.status));
+  const again = await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
+  ok('解锁后继续可用', again.status === 200, String(again.status));
 }
 
 await restoreRoutes();

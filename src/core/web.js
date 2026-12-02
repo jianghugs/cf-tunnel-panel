@@ -84,7 +84,11 @@ ${(activePage.extra || []).map((f) => `<script src="${AV(f + '.js')}"></script>`
 /** 独立登录页：不套外壳（没登录时不该看到导航），自带一点样式。 */
 function loginPage({ next = '/', error = '', lang = 'zh' } = {}) {
   const title = (state.settings && state.settings.panelTitle) || 'Cloudflare 隧道面板';
-  const safeNext = String(next || '/').startsWith('/') ? String(next || '/') : '/';
+  // 只认「本站绝对路径」：`//evil.com` 是协议相对 URL，浏览器会当成外站跳过去（钓鱼最爱）；
+  // 反斜杠在部分浏览器里会被归一化成 `/`，所以一并拒掉。
+  const nextRaw = String(next || '/');
+  const safeNext = (nextRaw.charAt(0) === '/' && nextRaw.charAt(1) !== '/' && nextRaw.indexOf(String.fromCharCode(92)) < 0)
+    ? nextRaw : '/';
   const t = (k) => i18n.t(lang, k);
   return `<!doctype html>
 <html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="dark">

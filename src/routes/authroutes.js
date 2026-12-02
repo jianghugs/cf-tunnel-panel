@@ -24,6 +24,26 @@ const {
   authOf,
 } = require('./_deps');
 
+// 面板口令的常见弱口令（只列最常见的，不做十万行字典：目的只是拦住 admin/1234 这种）
+const COMMON_PASSWORDS = new Set([
+  'password', 'password1', 'passw0rd', 'p@ssw0rd', '12345678', '123456789', '1234567890', '23456789',
+  '87654321', '88888888', '11111111', '00000000', 'qwerty123', 'qwertyui', 'qwerty12', 'abc12345',
+  'admin123', 'administrator', 'root1234', 'letmein1', 'iloveyou', 'welcome1', 'changeme', 'a1234567',
+  '1qaz2wsx', 'qazwsxedc', 'zxcvbnm1', 'cfp12345', 'cfpanel1', 'tunnel12',
+]);
+
+/** 面板口令强度检查：返回空串表示通过，否则是人话原因 */
+function weakPassword(pass, user) {
+  const p = String(pass || '');
+  if (p.length < 8) return '面板密码至少 8 位（这个口令是整台机器的总入口）';
+  if (p.length > 200) return '面板密码最多 200 位';
+  if (user && p.toLowerCase() === String(user).toLowerCase()) return '密码不能和用户名一样';
+  if (/^\d+$/.test(p)) return '密码不能是纯数字';
+  if (/^(.)\1+$/.test(p)) return '密码不能是同一个字符重复';
+  if (COMMON_PASSWORDS.has(p.toLowerCase())) return '这个密码太常见了（常见弱口令名单里有），换一个';
+  return '';
+}
+
 async function handle(p, req, res, url) {
   // 会话管理
   if (p === '/api/sessions' && req.method === 'GET') {
@@ -131,10 +151,29 @@ async function handle(p, req, res, url) {
     const body = await readBody(req);
     const pUser = String(body.user || '').trim();
     const pPass = String(body.pass || '');
-    if (pUser && pPass.length < 4) return sendJson(res, 400, { ok: false, error: '面板密码至少 4 位' });
+    const enabled = !!pUser;
+    // 改口令 / 关登录都是「撬门」动作，得先证明自己是现在的主人：
+    // 一个被借走的登录态不该能直接换掉口令、顺手再把真主人踢下线。
+    // 本机回环（127.0.0.1 / ::1）豁免 —— 口令改错了还能 ssh 进去救回来。
+    const peer = String((req.socket && req.socket.remoteAddress) || '').replace(/^::ffff:/, '');
+    const viaLoopback = peer === '127.0.0.1' || peer === '::1';
+    if (!viaLoopback && state.panel.user && state.panel.pass) {
+      const oldPass = String(body.oldPass || '');
+      if (!oldPass) return sendJson(res, 400, { ok: false, error: '改面板登录要先填「当前密码」' });
+      if (!secret.verify(state.panel.pass, oldPass)) return sendJson(res, 400, { ok: false, error: '当前密码不对' });
+    }
+    // 清空用户名 = 彻底关掉面板登录，谁打开都进得去。这种「拆门」动作必须显式确认。
+    if (!enabled && String(body.confirmOff || '') !== 'yes') {
+      return sendJson(res, 400, { ok: false, error: '关闭面板登录后任何人都能直接打开面板：确认请传 confirmOff=yes' });
+    }
+    if (enabled && pPass) {
+      const weak = weakPassword(pPass, pUser);
+      if (weak) return sendJson(res, 400, { ok: false, error: weak });
+    }
     state.panel.user = pUser;
-    // 口令只存 bcrypt 哈希：state.json、备份、导出里都不再出现明文
-    state.panel.pass = pPass ? secret.hash(pPass) : '';
+    // 口令只存 bcrypt 哈希：state.json、备份、导出里都不再出现明文。
+    // 留空 = 不改（原来无脑写成空串，等于「只改用户名就把密码废了」）。
+    if (pPass) state.panel.pass = secret.hash(pPass);
     saveState('panel-auth');
     clearBasicCache();
     // 改口令等于「我不相信现在所有还登着的设备」：全踢，让所有人重新登录。
