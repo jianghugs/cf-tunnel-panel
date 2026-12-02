@@ -449,6 +449,7 @@ function publicSettings() {
       format: String(c.format || 'generic'),
       hasUrl: !!String(c.url || '').trim(),
       hasSecret: !!String(c.secret || '').trim(),
+      chatId: String(c.chatId || ''),
       enabled: c.enabled !== false,
     })),
     format: s.notify.format,

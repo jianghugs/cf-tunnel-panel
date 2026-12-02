@@ -60,15 +60,17 @@ function channelList(includeDisabled = false) {
   const n = state.settings.notify || {};
   const arr = Array.isArray(n.channels) ? n.channels : [];
   const list = arr
-    .filter((c) => c && typeof c === 'object' && String(c.url || '').trim())
     .map((c, i) => ({
       id: String(c.id || `c${i + 1}`),
       name: String(c.name || `通道 ${i + 1}`).slice(0, 40),
       format: String(c.format || 'generic'),
       url: String(c.url || '').trim(),
       secret: String(c.secret || ''),
+      chatId: String(c.chatId || '').trim(),
       enabled: c.enabled !== false,
-    }));
+    }))
+    // Telegram 没有 webhook 地址：靠 token（secret）+ chat_id 才成立，不能按 url 过滤掉
+    .filter((c) => (c.format === 'telegram' ? !!(c.secret && c.chatId) : !!c.url));
   if (list.length) return includeDisabled ? list : list.filter((c) => c.enabled);
   if (String(n.url || '').trim()) {
     const legacy = [{ id: 'legacy', name: '默认通道', format: String(n.format || 'generic'), url: String(n.url).trim(), secret: String(n.secret || ''), enabled: true }];
@@ -100,8 +102,18 @@ async function sendOne(ch, title, text, event) {
   } else if (ch.format === 'bark') {
     url = url.replace(/\/+$/, '') + '/' + encodeURIComponent(title) + '/' + encodeURIComponent(text);
     body = '{}';
+  } else if (ch.format === 'telegram') {
+    // Telegram：token 存在 secret、目标存在 chatId；正文一律纯文本
+    // 不设 parse_mode —— 正文里有主机名 / URL，按 HTML 解析时一个 < 或 & 就会 400
+    url = `https://api.telegram.org/bot${ch.secret}/sendMessage`;
+    body = JSON.stringify({ chat_id: ch.chatId, text: line, disable_web_page_preview: true });
   }
   const r = await fetch(url, { method: 'POST', headers, body, signal: AbortSignal.timeout(8000) });
+  if (ch.format === 'telegram' && r.ok) {
+    // Telegram 有些错误仍回 HTTP 200，只在 body 里给 ok:false；不解析就会被记成「发送成功」
+    const j = await r.json().catch(() => null);
+    if (j && j.ok === false) throw new Error('Telegram：' + (j.description || '未知错误'));
+  }
   return r;
 }
 

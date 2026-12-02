@@ -1547,4 +1547,10 @@ const EN_V0960 = {
 };
 Object.assign(EN, EN_V0960);
 
+const EN_V1000 = {
+  '地址 / chat_id': 'Address / chat_id',
+  '密钥 / Token': 'Secret / Token',
+};
+Object.assign(EN, EN_V1000);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

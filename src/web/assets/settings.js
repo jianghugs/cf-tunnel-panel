@@ -152,6 +152,10 @@ const NOTIFY_FMT = {
     label: 'Bark 推送地址', ph: 'https://api.day.app/你的Key', secret: false,
     hint: '在 Bark App 里复制推送地址，末尾不要带斜杠；面板会自动拼成 /标题/正文。自建服务器就填你的域名/Key。',
   },
+  telegram: {
+    label: 'Telegram 机器人', ph: 'chat_id（数字，群组是负数）', secret: true,
+    hint: '先跟机器人说一句话（或把它拉进群），再把 @BotFather 给的 Bot Token（123456:AA…）填「密钥」、把 chat_id 填「地址」这一格。这台机器要能直连 api.telegram.org。',
+  },
 };
 
 function bindHook() {
@@ -217,8 +221,8 @@ function chanRow(c) {
   return `<tr data-cid="${esc(id)}">
     <td data-label="名称"><input data-k="name" value="${esc(c.name || '')}" placeholder="例如：飞书群" /></td>
     <td data-label="格式"><select data-k="format">${Object.keys(NOTIFY_FMT).map((k) => `<option value="${k}"${k === fmt ? ' selected' : ''}>${esc(NOTIFY_FMT[k].label)}</option>`).join('')}</select></td>
-    <td data-label="地址"><input data-k="url" value="" placeholder="${esc(c.hasUrl ? '已配置（留空不改）' : (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).ph)}" /></td>
-    <td data-label="密钥"><input data-k="secret" type="password" value="" placeholder="${esc(c.hasSecret ? '已配置（留空不改）' : (need ? '有加签才需要' : '不需要'))}" ${need ? '' : 'disabled'} />
+    <td data-label="${fmt === 'telegram' ? 'chat_id' : '地址'}"><input data-k="url" value="${fmt === 'telegram' ? esc(c.chatId || '') : ''}" placeholder="${esc(fmt === 'telegram' ? (c.chatId ? '当前的 chat_id（可直接改）' : (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).ph) : (c.hasUrl ? '已配置（留空不改）' : (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).ph))}" /></td>
+    <td data-label="密钥"><input data-k="secret" type="password" value="" placeholder="${esc(c.hasSecret ? '已配置（留空不改）' : (fmt === 'telegram' ? 'Bot Token：123456:AA…' : (need ? '有加签才需要' : '不需要')))}" ${need ? '' : 'disabled'} />
       ${c.hasSecret ? '<button class="sm ghost" data-clear="1" title="清空这条通道的密钥">清空</button>' : ''}</td>
     <td data-label="启用"><input class="chk" data-k="enabled" type="checkbox" ${c.enabled === false ? '' : 'checked'} /></td>
     <td data-label="操作" class="nowrap"><button class="sm ghost" data-test="1">测试</button> <button class="sm danger" data-del="1">删除</button></td>
@@ -231,7 +235,7 @@ function renderChannels(list) {
   chanKey = 0;
   const rows = (list && list.length) ? list : [];
   body.innerHTML = rows.length ? rows.map(chanRow).join('')
-    : '<tr><td colspan="6" class="empty">还没有通道 —— 点下面「添加通道」（飞书 / 钉钉 / Bark / 通用 Webhook 都行）</td></tr>';
+    : '<tr><td colspan="6" class="empty">还没有通道 —— 点下面「添加通道」（飞书 / 钉钉 / Bark / Telegram / 通用 Webhook 都行）</td></tr>';
   if ($('#notifyHint')) {
     $('#notifyHint').textContent = rows.length
       ? '同一条通知会发到所有「启用」的通道；格式决定 payload 长相，填错地址保存时会被挡下。'
@@ -244,11 +248,15 @@ function collectChannels() {
   document.querySelectorAll('#chanBody tr[data-cid]').forEach((tr, i) => {
     const q = (k) => tr.querySelector(`[data-k="${k}"]`);
     const clearBtn = tr.querySelector('[data-clear="1"]');
+    const cf = q('format').value;
+    const raw = (q('url').value || '').trim();
     const c = {
       id: tr.dataset.cid || `n${i + 1}`,
       name: (q('name').value || '').trim() || `通道 ${i + 1}`,
-      format: q('format').value,
-      url: (q('url').value || '').trim(),
+      format: cf,
+      // Telegram 那一格填的是 chat_id，不是地址
+      url: cf === 'telegram' ? '' : raw,
+      chatId: cf === 'telegram' ? raw : '',
       secret: (q('secret').value || '').trim(),
       enabled: q('enabled').checked,
     };

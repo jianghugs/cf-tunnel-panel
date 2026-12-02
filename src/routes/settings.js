@@ -117,8 +117,8 @@ async function handle(p, req, res, url) {
         }
         const prevN = state.settings.notify || {};
         const cool = n.cooldownSec === undefined ? (prevN.cooldownSec || 0) : n.cooldownSec;
-        const fmt = ['generic', 'dingtalk', 'feishu', 'bark'].includes(n.format) ? n.format
-          : (['generic', 'dingtalk', 'feishu', 'bark'].includes(prevN.format) ? prevN.format : 'generic');
+        const fmt = ['generic', 'dingtalk', 'feishu', 'bark', 'telegram'].includes(n.format) ? n.format
+          : (['generic', 'dingtalk', 'feishu', 'bark', 'telegram'].includes(prevN.format) ? prevN.format : 'generic');
         // 每种格式的地址长得完全不一样，填错了只会「静默不送达」，所以在保存时就挡住
         const shape = {
           dingtalk: [/^https:\/\/oapi\.dingtalk\.com\/robot\/send/i, '钉钉机器人地址形如 https://oapi.dingtalk.com/robot/send?access_token=…（在群设置 → 机器人 → 自定义 → Webhook 里复制）'],
@@ -130,7 +130,7 @@ async function handle(p, req, res, url) {
         const secretGiven = String(n.secret || '').trim();
         const secret = n.clearSecret === true ? '' : (secretGiven || state.settings.notify.secret || '');
         // 多通道：给了 channels 就整体替换；每条按自己的 format 校验地址
-        const FORMATS = ['generic', 'dingtalk', 'feishu', 'bark'];
+        const FORMATS = ['generic', 'dingtalk', 'feishu', 'bark', 'telegram'];
         const SHAPES = {
           dingtalk: /^https:\/\/oapi\.dingtalk\.com\/robot\/send/i,
           feishu: /^https:\/\/(open\.feishu\.cn|open\.larksuite\.com)\/open-apis\/bot\/v2\/hook\//i,
@@ -154,9 +154,17 @@ async function handle(p, req, res, url) {
             const prevC = (prevN.channels || []).find((x) => String(x.id) === id) || {};
             const csecret = c.clearSecret === true ? ''
               : (String(c.secret || '').trim() || String(prevC.secret || ''));
+            const cchat = String(c.chatId === undefined ? (prevC.chatId || '') : c.chatId).trim().slice(0, 24);
+            if (cfmt === 'telegram') {
+              // Telegram 用 token + chat_id，没有 webhook 地址；填错只会静默不送达，所以保存时就挡
+              if (curl) throw new Error(`通道「${c.name || id}」是 Telegram，不要填地址（只填 Bot Token 和 chat_id）`);
+              if (!/^-?\d{5,20}$/.test(cchat)) throw new Error(`通道「${c.name || id}」的 chat_id 必须是数字（个人号正数、群组负数）`);
+              if (!csecret) throw new Error(`通道「${c.name || id}」是 Telegram，要填 Bot Token（@BotFather 给的）`);
+              if (!/^\d{6,}:[\w-]{25,}$/.test(csecret)) throw new Error(`通道「${c.name || id}」的 Bot Token 形如 123456:AA…，别把 chat_id 填进这一格`);
+            }
             return {
               id, name: String(c.name || `通道 ${i + 1}`).slice(0, 40),
-              format: cfmt, url: curl, secret: csecret, enabled: c.enabled !== false,
+              format: cfmt, url: curl, secret: csecret, chatId: cchat, enabled: c.enabled !== false,
             };
           });
         }

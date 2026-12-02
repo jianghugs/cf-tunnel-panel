@@ -553,6 +553,31 @@ const st2 = (await j('/api/state')).d.state.settings.notify;
 ok('静默时段/冷却可保存', quietOk.d.ok !== false && st2.quietHours === '23:00-07:00' && st2.cooldownSec === 120, JSON.stringify(st2));
 await j('/api/settings', { method: 'POST', body: { notify: { quietHours: '', cooldownSec: 300 } } });
 
+// ---- Telegram 通知通道 ----
+// 全部用明显假的 token，且结束时清空通道，绝不把真实凭据留在实例里
+{
+  const FAKE = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  const base = { id: 'tg-test', name: 'Telegram 测试', format: 'telegram' };
+  const noChat = await j('/api/settings', { method: 'POST', body: { notify: { channels: [{ ...base, secret: FAKE }] } } });
+  ok('Telegram 通道: chat_id 必填且必须是数字', noChat.status === 400 && /chat_id/.test((noChat.d && noChat.d.error) || ''),
+    `${noChat.status} ${(noChat.d && noChat.d.error) || ''}`);
+  const badTok = await j('/api/settings', { method: 'POST', body: { notify: { channels: [{ ...base, chatId: '7552606142', secret: '7552606142' }] } } });
+  ok('Telegram 通道: 把 chat_id 填进 token 会被挡', badTok.status === 400 && /Bot Token/.test((badTok.d && badTok.d.error) || ''),
+    `${badTok.status} ${(badTok.d && badTok.d.error) || ''}`);
+  const withUrl = await j('/api/settings', { method: 'POST', body: { notify: { channels: [{ ...base, chatId: '7552606142', secret: FAKE, url: 'https://example.com/x' }] } } });
+  ok('Telegram 通道: 不允许再填 webhook 地址', withUrl.status === 400 && /不要填地址/.test((withUrl.d && withUrl.d.error) || ''),
+    `${withUrl.status} ${(withUrl.d && withUrl.d.error) || ''}`);
+  const good = await j('/api/settings', { method: 'POST', body: { notify: { channels: [{ ...base, chatId: '7552606142', secret: FAKE }] } } });
+  const chans = (((good.d || {}).settings || {}).notify || {}).channels || [];
+  const tg = chans.find((x) => x.id === 'tg-test') || {};
+  ok('Telegram 通道: 可保存，回 chatId 但不回 token',
+    good.d.ok !== false && tg.chatId === '7552606142' && tg.hasSecret === true && !('secret' in tg), JSON.stringify(tg));
+  const tst = await j('/api/notify/test', { method: 'POST', body: { channelId: 'tg-test' } });
+  ok('Telegram 通道: 测试接口认得这条通道（token 是假的，发不出去属正常）',
+    tst.status === 200 && !/不存在/.test(JSON.stringify(tst.d || {})), `${tst.status} ${JSON.stringify(tst.d || {}).slice(0, 160)}`);
+  await j('/api/settings', { method: 'POST', body: { notify: { channels: [], clearUrl: true, clearSecret: true } } });
+}
+
 // ---- 设置回包脱敏 ----
 {
   const r = await j('/api/settings', { method: 'POST', body: { panelTitle: 'cf-tunnel-panel' } });
