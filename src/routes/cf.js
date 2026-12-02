@@ -3,6 +3,7 @@
  * cf 相关路由（C8 拆分自 src/server.js，块内逻辑逐行未改）。
  * 公共依赖统一在 ./_deps.js（十份样板合并后的唯一一份）。
  */
+const web = require('../core/web');
 const {
   path,
   auditRecord,
@@ -311,14 +312,21 @@ async function handle(p, req, res, url) {
     let body = {};
     try { body = await readBody(req); } catch { body = {}; }
     try {
+      // 预热哪个域名（v0.29.90）：请求带的 > 浏览器实际在用的那个（Cloudflare 会带 X-Forwarded-Host）
+      // > 本机 Host 头 > 最后才回落到配置里的命名隧道。
+      // 以前是「挑第一条带域名的命名隧道」，多隧道部署上会去预热别人的域名：
+      // demo.jianghugs.shop 已经指向 192.168.0.60:8788，那里的 /login 是 404 —— 一个都没预热到，
+      // 却照样把状态记成「已预热」，横幅还自己消失了。
+      const fwdHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+      const rawHost = String(req.headers.host || '').trim();
       const named = publicTunnels().find((t) => t.mode === 'named' && t.publicHostname);
-      const host = String(body.host || (named && named.publicHostname) || '').trim();
-      if (!host) throw new Error('没有可用的公网域名：先在「隧道出口」里配一条命名隧道，或在请求里带 host');
+      const host = String(body.host || fwdHost || rawHost || (named && named.publicHostname) || '').trim();
+      if (!host) throw new Error('没有可用的公网域名：在请求里带 host，或先在「隧道出口」里配一条命名隧道');
       const base = /^https?:\/\//i.test(host) ? host.replace(/\/+$/, '') : `https://${host}`;
       const v = (() => { try { return (ident.buildInfo().code || 'dev').slice(0, 8); } catch { return 'dev'; } })();
-      const def = ['/login', `/assets/app.css?v=${v}`, `/assets/app.js?v=${v}`, '/badge.svg'];
-      const paths = (Array.isArray(body.paths) && body.paths.length ? body.paths : def).slice(0, 12)
-        .map((x) => (String(x).startsWith('/') ? String(x) : '/' + String(x)));
+      const paths = (Array.isArray(body.paths) && body.paths.length ? body.paths.map(String) : web.warmPaths(v))
+        .slice(0, 40)
+        .map((x) => (x.startsWith('/') ? x : '/' + x));
       const out = [];
       for (const path0 of paths) {
         const t0 = Date.now();
@@ -345,12 +353,24 @@ async function handle(p, req, res, url) {
           }
         }
       }
+      // 只有 2xx/3xx 才算真预热成功。以前把「请求了几个」当成功数，404 也记成已预热，
+      // 横幅于是在什么都没做成的情况下自己消失 —— 比不显示更糟。
+      const good = out.filter((x) => x.status >= 200 && x.status < 400);
+      const bad = out.filter((x) => !(x.status >= 200 && x.status < 400));
       const hit = out.filter((x) => x.cache === 'HIT').length;
-      state.warm = { code: v, at: Date.now(), host: base, paths: out.length, hit };
+      state.warm = {
+        code: v, at: Date.now(), host: base,
+        paths: out.length, ok: good.length, hit,
+        badCount: bad.length,
+        bad: bad.slice(0, 6).map((x) => ({ path: x.path, status: x.status || 0 })),
+      };
       saveState('cache-warm');
-      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '预热边缘缓存', target: `${host} · ${out.length} 个路径` });
-      log(`缓存预热：${host} → ${out.length} 个路径，HIT ${hit} 个`, 'panel');
-      return sendJson(res, 200, { ok: true, host: base, version: v, hit, total: out.length, results: out });
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '预热边缘缓存', target: `${host} · 成功 ${good.length}/${out.length}` });
+      log(`缓存预热：${host} → 成功 ${good.length}/${out.length}，HIT ${hit}`, 'panel');
+      return sendJson(res, 200, {
+        ok: true, host: base, version: v, hit, total: out.length,
+        okCount: good.length, badCount: bad.length, bad: state.warm.bad, results: out,
+      });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
     }

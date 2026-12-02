@@ -672,11 +672,14 @@ async function runBench() {
     try {
       const d = await api('/api/cf/cache/warm', { method: 'POST', body: {} });
       const rows = (d.results || []).map((r) => `${r.path} → ${r.status || 'ERR'} ${r.cache || ''}${r.age ? ' age=' + r.age : ''}${r.colo ? ' [' + r.colo + ']' : ''} ${r.ms}ms`).join('\n');
-      // hit 是「这次请求本来就命中」的数量。第一次预热必然是 0/4（MISS 到源站），
-      // 那不是失败，是把资源推进缓存 —— 别用「0/4 命中」这种看着像出错的说法。
-      const msg = d.hit === 0
-        ? `${d.host}：已把 ${d.total} 个资源推进边缘缓存（版本 ${d.version}），下一次访问就是 HIT`
-        : `${d.host}：${d.total} 个资源，其中 ${d.hit} 个本来就在缓存里（版本 ${d.version}）`;
+      // hit 是「这次请求本来就命中」的数量。第一次预热必然是 0（MISS 到源站），那不是失败。
+      // 真正要报的是 okCount：只有 2xx/3xx 才算预热成功（v0.29.90 起接口按状态码统计）。
+      const okN = Number(d.okCount) || 0;
+      const badN = (d.bad || []).length;
+      const msg = okN === 0
+        ? `${d.host}：一个都没预热成功${badN ? `（${(d.bad || []).slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、')}）` : ''}，检查域名是否指向本面板`
+        : `${d.host}：已把 ${okN}/${d.total} 个资源推进边缘缓存（版本 ${d.version}），下一次访问就是 HIT`
+          + (badN ? `；${badN} 个失败` : '');
       if (wmsg) wmsg.textContent = msg;
       const out = document.getElementById('cacheRuleOut');
       if (out) { out.textContent = rows; out.classList.remove('hidden'); }

@@ -123,6 +123,16 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
       chk('总览: 规则表有主机列', th.includes('主机'), th.join(','));
     }
     chk('总览: 有预热提醒位', !!doc.querySelector('#warmBar'), '');
+    // v0.29.90：版本指纹走 head 的 meta（不再额外打一次 /healthz），横幅出现时必须带「立即预热」
+    chk('总览: head 带版本指纹 meta',
+      /^[0-9a-z]{6,12}$/.test(((doc.querySelector('meta[name="cfp-code"]') || {}).content) || ''),
+      ((doc.querySelector('meta[name="cfp-code"]') || {}).content) || '缺');
+    {
+      const wb = doc.querySelector('#warmBar');
+      const shown = !!wb && !/\bhidden\b/.test(wb.className);
+      chk('总览: 横幅出现时带「立即预热」按钮', !shown || !!wb.querySelector('[data-warm]'),
+        shown ? wb.className : '横幅未显示（此实例已预热过）');
+    }
     chk('总览: 有监控嵌入卡（默认隐藏）', !!doc.querySelector('#grafanaCard'), '');
 
     // v0.13.5：点图例跳到规则页要能定位并高亮

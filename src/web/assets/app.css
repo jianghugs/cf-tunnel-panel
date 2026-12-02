@@ -288,6 +288,7 @@ label.inline{display:flex;gap:7px;align-items:center;font-size:var(--fs-sm);colo
 .hint.banner .bx{flex:0 0 auto;background:none;border:0;cursor:pointer;color:var(--dim);
   font-size:16px;line-height:1;padding:3px 7px;border-radius:6px}
 .hint.banner .bx:hover{color:var(--fg);background:var(--panel)}
+.hint.banner .acts{flex:0 0 auto;display:flex;align-items:center;gap:6px}
 
 /* 页面内区块标题（并列卡片前的分组头，v0.29.84 概览的「隧道出口」用） */
 .sec-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0 -2px}

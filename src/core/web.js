@@ -44,6 +44,7 @@ function pageShell(active, body, lang = 'zh') {
   <meta name="theme-color" content="#1b7f5a" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${i18n.t(lang, activePage.title)} · ${title}</title>
+<meta name="cfp-code" content="${ASSET_V}">
 <script src="/boot.js?v=${ASSET_V}"></script>
 <link rel="stylesheet" href="${AV('app.css')}">
 <link rel="icon" href="/badge.svg" type="image/svg+xml">
@@ -202,4 +203,32 @@ function serveText(req, res, body, type, cache = 'no-cache', extra = {}) {
 const { VERSION } = require('./paths');
 const { SEC_HEADERS } = require('./util');
 
-module.exports = { pageShell, readPage, serveText, loginPage };
+/**
+ * 预热边缘缓存要 GET 的路径清单（v0.29.90）。
+ * 以前是接口里写死 4 条（/login、app.css、app.js、badge.svg），漏掉的资源首个访客照样回源，
+ * 文案却写着「把新资源准备好」。这里从页面表 + 资源清单动态生成，页面表改了自动跟上。
+ * 注意真实路径：manifest / icon / offline / sw 都在 /assets/ 下，根上的 /sw.js 是 404。
+ */
+function warmPaths(code) {
+  const v = code || ASSET_V;
+  const list = [
+    '/login',
+    `/boot.js?v=${v}`,
+    '/badge.svg',
+    `/assets/app.css?v=${v}`,
+    `/assets/app.js?v=${v}`,
+    `/assets/login.js?v=${v}`,
+    '/assets/manifest.webmanifest',
+    '/assets/icon.svg',
+    '/assets/offline.html',
+    '/assets/sw.js',
+  ];
+  for (const pg of PAGES) {
+    list.push(`/assets/${pg.file}.js?v=${v}`);
+    for (const ex of pg.extra || []) list.push(`/assets/${ex}.js?v=${v}`);
+  }
+  const seen = new Set();
+  return list.filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
+}
+
+module.exports = { pageShell, readPage, serveText, loginPage, warmPaths, ASSET_V };

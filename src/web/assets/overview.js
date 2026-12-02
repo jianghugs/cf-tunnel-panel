@@ -284,40 +284,59 @@ function drawPaths(groups, hours, unmatched) {
     <div class="chart-note">最近 ${hours} 小时；另有 <b>${(unmatched && unmatched.total) || 0}</b> 次没命中任何规则（健康检查、未知路径）${(unmatched && unmatched.err) ? `，其中 5xx <b>${unmatched.err}</b> 次` : ''}${hours > 72 ? '<br>7 天口径来自小时聚合（只保计数，不保留延迟明细）' : ''}</div>`;
 }
 
-// 部署提醒（页面顶部横幅）：三种状态 —— 没预热过 / 预热的是旧版本 / 正常（隐藏）。
-// 注意：预热接口存的是 8 位短指纹（ident.buildInfo().code.slice(0,8)），
-// 这里必须同样截 8 位比较，否则「旧 vs 新」永远不相等，横幅永远关不掉。
+// 部署提醒（页面顶部横幅）：三态 —— 没预热过 / 预热的是旧版本 / 正常（隐藏）。
+// v0.29.90 三处改法：
+//   ① 版本指纹从页面 head 的 <meta name="cfp-code"> 读（web.js 注入），不再单独打一次 /healthz；
+//   ② 横幅上直接给「立即预热」按钮，不用跳工具箱找；
+//   ③ 预热结果分成败：state.warm.ok 是成功数，ok === 0 时红条报原因，不许静默变「已预热」。
 const WARM_DKEY = 'cfp-warm-dismissed';
 const shortCode = (x) => String(x || '').slice(0, 8);
+const pageCode = () => shortCode(((document.querySelector('meta[name="cfp-code"]') || {}).content) || '');
+let _warmTimer = 0;
 
 async function paintWarmHint(d) {
   const bar = $('#warmBar');
   if (!bar) return;
-  let code = '';
-  try { code = String(((await api('/healthz')) || {}).code || ''); } catch { return; }
+  const cur = pageCode();
   const w = (d && d.state && d.state.warm) || null;
-  const cur = shortCode(code);
   bar.dataset.code = cur;
+  const perms = (d && d.perms) || [];
+  // 预热打的是 /api/cf/*（credentials 权限点），只读账号看不到按钮，免得点了 403
+  const canWarm = !!(d && d.canWrite) && (perms.includes('credentials') || (d && d.role === 'admin'));
 
-  const show = (html) => {
-    bar.className = 'hint warn banner';
+  const close = '<button class="bx" type="button" data-close aria-label="关闭这条提示" title="关闭">×</button>';
+  const acts = (canWarm ? '<button class="sm" type="button" data-warm>立即预热</button>' : '')
+    + '<a class="sm ghost" href="/tools">工具箱</a>';
+  const show = (cls, html, title) => {
+    bar.className = 'hint ' + cls + ' banner';
+    bar.title = title || '';
     bar.innerHTML = `<span class="bico" aria-hidden="true">!</span><div class="msg">${html}</div>`
-      + '<button class="bx" type="button" data-close aria-label="关闭这条提示" title="关闭">×</button>';
+      + `<div class="acts">${acts}</div>${close}`;
   };
-  const hide = () => { bar.className = 'hint warn hidden'; bar.innerHTML = ''; };
+  const hide = () => { bar.className = 'hint warn hidden'; bar.innerHTML = ''; bar.title = ''; };
 
   if (!w) {
-    show('边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点'
-      + ' <a href="/tools">工具箱 → 预热缓存</a> 先跑一次就好。');
+    show('warn', '边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点「立即预热」跑一次就好（十几秒）。');
     return;
   }
+  const bad = (w.bad || []).filter((x) => x && x.path);
+  const badText = bad.length
+    ? `上次预热有 ${bad.length} 个没成功（${bad.slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、')}）`
+    : '';
+  const verTip = `${shortCode(w.code) || '?'} → ${cur || '?'}`;
+
   if (shortCode(w.code) && cur && shortCode(w.code) !== cur) {
     let dismissed = '';
     try { dismissed = localStorage.getItem(WARM_DKEY) || ''; } catch { dismissed = ''; }
     if (dismissed === cur) { hide(); return; }
-    show(`面板换过版本（<code>${esc(shortCode(w.code))}</code> → <code>${esc(cur)}</code>）：`
-      + '边缘缓存里还是上一版的资源，首个访客会慢一点。点'
-      + '<a href="/tools">重新预热</a>把新资源准备好（十几秒）。');
+    show('warn',
+      '面板换过版本：边缘缓存里还是上一版的资源，首个访客会慢一点。点「立即预热」把新资源准备好（十几秒），预热完这条提示会自动消失。', verTip);
+    return;
+  }
+  if (Number(w.ok) === 0 && badText) {
+    const badN = Number(w.badCount) || bad.length;
+    const sample = bad.slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、');
+    show('err', `上次预热 ${badN} 个全都没成功（${sample}）。点「立即预热」重试，或确认这个域名确实指向本面板。`, verTip);
     return;
   }
   hide();
@@ -590,11 +609,39 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('#btnRefresh').addEventListener('click', refresh);
   const wb = $('#warmBar');
-  if (wb) wb.addEventListener('click', (e) => {
-    if (!e.target.closest('[data-close]')) return;
-    try { localStorage.setItem(WARM_DKEY, wb.dataset.code || ''); } catch {}
-    wb.className = 'hint warn hidden';
-    wb.innerHTML = '';
+  if (wb) wb.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-close]')) {
+      try { localStorage.setItem(WARM_DKEY, wb.dataset.code || ''); } catch {}
+      wb.className = 'hint warn hidden';
+      wb.innerHTML = '';
+      return;
+    }
+    const btn = e.target.closest('[data-warm]');
+    if (!btn) return;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '预热中…';
+    try {
+      const r = await api('/api/cf/cache/warm', { method: 'POST', body: {} });
+      const okN = Number(r.okCount) || 0;
+      if (okN > 0) {
+        wb.className = 'hint ok banner';
+        wb.innerHTML = '<span class="bico" aria-hidden="true">✓</span><div class="msg">'
+          + `已预热 ${okN}/${r.total} 个资源（${esc(r.host)}），下一次访问就是 HIT。这条提示马上收起来。</div>`;
+        clearTimeout(_warmTimer);
+        _warmTimer = setTimeout(() => { wb.className = 'hint warn hidden'; wb.innerHTML = ''; }, 8000);
+      } else {
+        const b = (r.bad || []).slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、');
+        wb.className = 'hint err banner';
+        wb.innerHTML = '<span class="bico" aria-hidden="true">!</span><div class="msg">'
+          + `预热没成功（${esc(r.host)}）${b ? '：' + esc(b) : ''}。去 <a href="/tools">工具箱</a> 看详情。</div>`
+          + '<button class="bx" type="button" data-close aria-label="关闭">×</button>';
+      }
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = label;
+      toast('预热失败：' + err.message, 'err');
+    }
   });
   $('#trendHours').addEventListener('change', paintCharts);
   const ah = $('#auditHours');

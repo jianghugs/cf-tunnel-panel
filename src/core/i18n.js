@@ -1502,6 +1502,16 @@ const EN_V0870 = {
 Object.assign(EN, EN_V0870);
 
 // v0.29.88：域名到期卡布局修复 + 命名隧道「入口与去向」说明
+const EN_V0900 = {
+  '「试自动查」会依次问 Cloudflare、该后缀的注册局、以及常见注册商的 RDAP，查到就直接填上；都查不到（有些注册商不开放）再手填。': 'Lookup asks Cloudflare, then the registry for that TLD, then common registrars over RDAP; if it finds the date it fills it in, otherwise type it by hand (some registrars do not publish RDAP).',
+  '边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点「立即预热」跑一次就好（十几秒）。': 'The edge cache has never been warmed, so the first visitor waits for assets to come from the origin. Hit "Warm now" once (about ten seconds).',
+  '面板换过版本：边缘缓存里还是上一版的资源，首个访客会慢一点。点「立即预热」把新资源准备好（十几秒），预热完这条提示会自动消失。': 'The panel was upgraded: the edge cache still holds the previous build, so the first visitor is slower. Hit "Warm now" to fetch the new assets (about ten seconds); this notice disappears once it finishes.',
+  '预热没成功': 'Warming failed',
+  '上次预热有 ': 'Last warm had ',
+  ' 个没成功（': ' failures (',
+  '立即预热': 'Warm now',
+};
+
 const EN_V0890 = {
   '先问 Cloudflare，再按 IANA 找注册局和注册商的 RDAP；都查不到就只能手填': 'Asks Cloudflare first, then the registry/registrar RDAP from the IANA bootstrap; if neither answers, fill it in by hand',
   '自动查没查到': 'Lookup found nothing',
