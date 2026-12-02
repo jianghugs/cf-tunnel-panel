@@ -81,7 +81,7 @@ function slotLink(instance) {
   return '';
 }
 
-const CHECK_LABEL = { ok: ['通过', 'ok'], warn: ['注意', 'warn'], fail: ['失败', 'err'] };
+const CHECK_LABEL = { ok: ['通过', 'ok'], warn: ['注意', 'warn'], fail: ['失败', 'err'], skip: ['跳过', 'muted'] };
 
 let lastCheckData = null;
 
@@ -90,9 +90,14 @@ function renderCheck(r) {
   if (!box) return;
   if (!r || !r.checks || !r.checks.length) { box.innerHTML = '<div class="empty">没拿到体检结果</div>'; return; }
   lastCheckData = r;
+  const skipped = r.skip || 0;
+  // 备份实例按设计不持连接器、也不下发配置：那些项返回 skip，别让它看起来像故障
+  const roleNote = r.role === 'standby'
+    ? '<div class="hint" style="margin-bottom:10px"><span class="bico">i</span><div class="msg">这是只读备份实例：出口与配置下发相关的检查已跳过，要看完整结果请到主实例。</div></div>'
+    : '';
   const head = r.fail
     ? `<div class="hint banner" style="margin-bottom:12px"><span class="bico">!</span><div class="msg">${r.fail} 项失败、${r.warn} 项需要注意（共 ${r.total} 项）</div></div>`
-    : `<div class="muted" style="margin-bottom:12px">${r.total} 项全部通过${r.warn ? `，其中 ${r.warn} 项值得留意` : ''}</div>`;
+    : `<div class="muted" style="margin-bottom:12px">${r.total - skipped} 项通过${r.warn ? `，其中 ${r.warn} 项值得留意` : ''}${skipped ? `，${skipped} 项跳过（备份实例不适用）` : ''}</div>`;
   const rows = r.checks.map((c) => {
     const [txt, cls] = CHECK_LABEL[c.status] || [c.status, 'muted'];
     return `<tr>
@@ -103,7 +108,7 @@ function renderCheck(r) {
       <td class="mono sm muted nowrap">${c.ms}ms</td>
     </tr>`;
   }).join('');
-  box.innerHTML = head + `<div class="tbl-wrap"><table class="tbl">
+  box.innerHTML = roleNote + head + `<div class="tbl-wrap"><table class="tbl">
     <thead><tr><th>状态</th><th>项目</th><th>结果</th><th>怎么办</th><th>耗时</th></tr></thead>
     <tbody>${rows}</tbody></table></div>
     <div class="row" style="margin-top:10px"><button class="sm ghost" id="btnCheckDl">导出本次体检 JSON</button></div>`;

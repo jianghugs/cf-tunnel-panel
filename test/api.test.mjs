@@ -51,8 +51,12 @@ async function snapRoutes() {
     const d = await r.json();
     _snapRoutes = (d.state && d.state.routes) || null;
     const st = (d.state && d.state.settings) || {};
+    const nf = Object.assign({}, st.notify || {});
+    // /api/state 里的通道是脱敏的（只有 hasUrl/hasSecret，没有 url/secret/chatId），
+    // 拿它去还原一定会被服务端 400 拒；通道由下面「只在没有真实通道时才跑」那段自己保护。
+    delete nf.channels;
     _snapSettings = JSON.parse(JSON.stringify({
-      grafana: st.grafana || {}, monitoring: st.monitoring || {}, notify: st.notify || {},
+      grafana: st.grafana || {}, monitoring: st.monitoring || {}, notify: nf,
     }));
   } catch { /* ignore */ }
 }
@@ -558,8 +562,13 @@ ok('静默时段/冷却可保存', quietOk.d.ok !== false && st2.quietHours === 
 await j('/api/settings', { method: 'POST', body: { notify: { quietHours: '', cooldownSec: 300 } } });
 
 // ---- Telegram 通知通道 ----
-// 全部用明显假的 token，且结束时清空通道，绝不把真实凭据留在实例里
-{
+// 全部用明显假的 token，结束时清空自己建的那条。
+// 但这台实例上如果本来就配着真实通道，/api/state 只给脱敏信息（无 url/secret/chatId），
+// 清空之后无法自动还原 —— 所以「已有真实通道」时整段跳过（CI 与临时实例上照常跑）。
+const _preChans = ((((await j('/api/state')).d || {}).state || {}).settings || {}).notify || {};
+const _preChanCount = Array.isArray(_preChans.channels) ? _preChans.channels.length : 0;
+if (_preChanCount) console.log(`    跳过通道写入测试：这台实例已有 ${_preChanCount} 条真实通道（脱敏不可还原，跑了会把它们清空）`);
+if (!_preChanCount) {
   const FAKE = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
   const base = { id: 'tg-test', name: 'Telegram 测试', format: 'telegram' };
   const noChat = await j('/api/settings', { method: 'POST', body: { notify: { channels: [{ ...base, secret: FAKE }] } } });
@@ -801,6 +810,11 @@ ok('/api/traffic 桶字段齐全', (tr.d.buckets || []).every((b) => 'total' in 
 }
 const hist = await j('/api/history');
 ok('/api/history 可用', hist.d.ok === true && Array.isArray(hist.d.points), String((hist.d.points || []).length));
+{
+  const sc = (await j('/api/selfcheck?nocache=1')).d || {};
+  ok('/api/selfcheck 带角色与跳过计数', typeof sc.role === 'string' && typeof sc.skip === 'number',
+    `role=${sc.role} skip=${sc.skip} total=${sc.total}`);
+}
 const nh = await j('/api/notify/history');
 ok('/api/notify/history 可用', nh.d.ok === true && Array.isArray(nh.d.items), String((nh.d.items || []).length));
 const sys = await j('/api/system');
@@ -1343,6 +1357,10 @@ try {
   ok('一键封禁：测试后黑名单已还原', afterState === before, JSON.stringify(afterState).slice(0, 60));
 
   // 通知多通道
+  // 这台实例上如果本来就配着真实通道，/api/state 只给脱敏信息（没有 url/secret/chatId），
+  // 写完之后那段「按 hasUrl 回填」的还原对带密钥的通道（telegram 等）无效，会被 400 拒 ——
+  // 与其把生产通道换成测试用的两条，不如整段跳过（CI 与临时实例上照常跑）。
+  if (!_preChanCount) {
   const _chanSnap = (((await j('/api/state')).d.state.settings || {}).notify || {}).channels || [];
   const chSave = await j('/api/settings', { method: 'POST', body: { notify: { channels: [
     { id: 'qa1', name: 'QA 通道一', format: 'generic', url: 'http://127.0.0.1:9/hook' },
@@ -1369,6 +1387,7 @@ try {
   } else {
     await j('/api/settings', { method: 'POST', body: { notify: { channels: [] } } });
   }
+  }   // if (!_preChanCount) —— 有真实通道时跳过通道写入测试
 
   // Grafana 嵌入：设置 https 地址后 CSP 要放行它
   const gSave = await j('/api/settings', { method: 'POST', body: { grafana: { enabled: true, url: 'https://grafana.jianghugs.shop', dashboard: 'cfp-main/a650163', theme: 'dark', panels: [{ panelId: 1, title: '集群角色', h: 200 }] } } });
@@ -1769,6 +1788,13 @@ try {
   const lockEv = (nhJ.items || []).filter((x) => x && x.event === 'loginFail');
   ok('登录锁定会写入通知记录（loginFail）', nh.status === 200 && lockEv.length > 0,
     `${nh.status}/${lockEv.length}${lockEv[0] ? ' ' + String(lockEv[0].status || '') : ''}`);
+}
+
+{
+  const postN = ((((await j('/api/state')).d || {}).state || {}).settings || {}).notify || {};
+  const postCount = Array.isArray(postN.channels) ? postN.channels.length : 0;
+  ok('通知通道数在测试前后一致（不破坏实例上已配好的通道）',
+    postCount === _preChanCount, `跑前 ${_preChanCount} 条 · 跑后 ${postCount} 条`);
 }
 
 await restoreRoutes();

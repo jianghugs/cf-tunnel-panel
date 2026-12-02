@@ -120,6 +120,10 @@ async function runChecks(state, ctx = {}, opts = {}) {
     const loaded = runtime.caddy ? runtime.caddy.routeCount : null;
     const local = (s.routes || []).filter((x) => !x.disabled).length;
     const caddyOk = !!(runtime.caddy && runtime.caddy.ok);
+    // 备份实例从不推 Caddy 配置，lastPush 天然是空的 —— 拿它当「下发失败」会让人以为坏了
+    if ((ctx.role || 'leader') === 'standby') {
+      return { status: 'ok', detail: `备份实例不下发配置（本地 ${local} 条，Caddy 由主实例维护）` };
+    }
     if (!caddyOk) return { status: 'fail', detail: '最后一次下发失败', hint: (runtime.caddy && runtime.caddy.error) || '看「规则」页顶部提示' };
     if (loaded === null || loaded === undefined) return { status: 'warn', detail: '拿不到 Caddy 的规则数' };
     return {
@@ -147,6 +151,11 @@ async function runChecks(state, ctx = {}, opts = {}) {
       const rt = runtime.tunnels && runtime.tunnels[t.id];
       const st = rt ? rt.status : 'stopped';
       const url = (rt && (rt.publicUrl || rt.url)) || '';
+      // 备份实例按设计不持 cloudflared 连接器（PANEL_HA_WARM=1 才热备）。
+      // 这里要是报「进程没在跑」，用户会以为出口挂了 —— 跳过，既不算失败也不算通过。
+      if ((ctx.role || 'leader') === 'standby' && st !== 'running') {
+        return { status: 'skip', detail: '备份实例不持有连接器（出口由主实例承载）', hint: '滚动升级期间这是正常状态；看出口状态请到主实例。' };
+      }
       if (st !== 'running') {
         return { status: 'fail', detail: `进程没在跑（${st}）`, hint: '在「隧道出口」页点「启动」；反复退出看日志里的 cloudflared 报错。' };
       }
@@ -360,7 +369,9 @@ async function runChecks(state, ctx = {}, opts = {}) {
 
   const fail = checks.filter((c) => c.status === 'fail').length;
   const warn = checks.filter((c) => c.status === 'warn').length;
-  return { ok: fail === 0, fail, warn, total: checks.length, checkedAt: Date.now(), checks };
+  const skip = checks.filter((c) => c.status === 'skip').length;
+  const role = ctx.role || 'leader';
+  return { ok: fail === 0, fail, warn, skip, role, total: checks.length, checkedAt: Date.now(), checks };
 }
 
 /* ---------------- 结果留痕：手动跑和定时跑都写这里 ---------------- */
