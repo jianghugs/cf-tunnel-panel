@@ -302,6 +302,14 @@ function noteAuthFail(req) {
   if (st.count >= AUTH_FAIL_LIMIT && st.until < now) {
     st.until = now + AUTH_BLOCK_MS;
     log(`面板登录连续失败 ${st.count} 次（${ip}），已锁定 ${AUTH_BLOCK_MS / 60000} 分钟`, 'panel');
+    // v0.29.98：设置页一直有这个「登录失败」开关，后端却从没发过通知——等于开关是摆设。
+    // 只在「锁死」这一刻发（不是每次输错都发），否则自己敲错两次就被刷屏；
+    // 冷却与静默仍由 notify() 统一管（settings.notify.cooldownSec / quietHours）。
+    const loopback = (ip === '127.0.0.1' || ip === '::1');
+    notify('loginFail', `面板登录连续失败 ${st.count} 次，已锁定 ${AUTH_BLOCK_MS / 60000} 分钟`,
+      `IP：${ip}\n连续失败：${st.count} 次\n锁定到：${new Date(st.until).toLocaleString('zh-CN')}\n\n`
+      + '如果不是你本人在输密码，说明有人在猜这台面板的口令：建议去「设置 → 登录方式」换一个更长的口令，并把二次验证（双因子）打开。'
+      + (loopback ? '\n\n（来源是本机回环地址，也可能是你自己或本机脚本在试密码。）' : '')).catch(() => {});
   }
   authFails.set(ip, st);
 }

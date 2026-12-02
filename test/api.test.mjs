@@ -1708,6 +1708,12 @@ try {
   ok('锁定期内密码正确仍可进入（并清掉锁定）', goodAfter.status === 200, String(goodAfter.status));
   const again = await rawFetch(B + '/api/state', { headers: { Authorization: basic } });
   ok('解锁后继续可用', again.status === 200, String(again.status));
+  // v0.29.98：锁死这一刻要留下通知记录（设置页「登录失败」开关此前有开关、没实现）
+  const nh = await rawFetch(B + '/api/notify/history', { headers: { Authorization: basic } });
+  const nhJ = await nh.json().catch(() => ({}));
+  const lockEv = (nhJ.items || []).filter((x) => x && x.event === 'loginFail');
+  ok('登录锁定会写入通知记录（loginFail）', nh.status === 200 && lockEv.length > 0,
+    `${nh.status}/${lockEv.length}${lockEv[0] ? ' ' + String(lockEv[0].status || '') : ''}`);
 }
 
 await restoreRoutes();
