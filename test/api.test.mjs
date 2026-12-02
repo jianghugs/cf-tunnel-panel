@@ -982,6 +982,9 @@ ok('退出全部设备：返回踢掉数量并清 cookie', all.status === 200 &&
   if (warm.status === 200) {
     const st2 = await j('/api/state');
     ok('预热后记录代码指纹（用于部署提醒）', !!(st2.d.state.warm && st2.d.state.warm.code), JSON.stringify(st2.d.state.warm || null).slice(0, 80));
+    ok('预热不会把回环地址记成预热过的域名',
+      !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String((st2.d.state.warm || {}).host || '')),
+      JSON.stringify((st2.d.state.warm || {}).host || '(空)'));
   }
 
   // 页面绝不能被 CDN 缓存（里面有版本号、登录态）

@@ -660,6 +660,8 @@ function startLeaderWork() {
       const { ASSET_V } = require('./core/web');
       const w = state.warm || {};
       if (w.code === ASSET_V || !w.host || !Number(w.ok)) return;
+      // 兜底：历史版本可能已经把回环地址记进来了，见到就跳过（面板不是 https，抓了也全失败）
+      if (/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(w.host))) return;
       warmCache({ host: w.host })
         .then((r) => log(`边缘缓存自愈预热：${r.base} → 成功 ${r.good.length}/${r.out.length}（之前是 ${w.code}）`, 'panel'))
         .catch((e) => log('边缘缓存自愈预热失败：' + e.message, 'panel'));

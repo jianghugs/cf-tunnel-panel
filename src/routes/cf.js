@@ -464,6 +464,11 @@ async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}
   const host = String(hostIn || fh || rh || (named && named.publicHostname) || '').trim();
   if (!host) throw new Error('没有可用的公网域名：在请求里带 host，或先在「隧道出口」里配一条命名隧道');
   const base = /^https?:\/\//i.test(host) ? host.replace(/\/+$/, '') : `https://${host}`;
+  // 回环地址（API 测试、本机 curl 直连实例时就是这种）不是「公网域名」，不能当成预热过的入口记下来：
+  // 否则下次发版自愈会照着 https://127.0.0.1:8095 去抓，而面板本身不是 https，18 条全失败。
+  const loopbackHost = (() => {
+    try { return /^(127\.0\.0\.1|localhost|\[::1\]|::1)$/i.test(new URL(base).hostname); } catch { return false; }
+  })();
   const v = (() => { try { return (ident.buildInfo().code || 'dev').slice(0, 8); } catch { return 'dev'; } })();
   const paths = (Array.isArray(pathsIn) && pathsIn.length ? pathsIn.map(String) : web.warmPaths(v))
     .slice(0, 40)
@@ -500,7 +505,10 @@ async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}
   const bad = out.filter((x) => !(x.status >= 200 && x.status < 400));
   const hit = out.filter((x) => x.cache === 'HIT').length;
   state.warm = {
-    code: v, at: Date.now(), host: base,
+    code: v, at: Date.now(),
+    // 回环预热保留上一次记下的公网域名（没有就留空），别把回环写进去
+    host: loopbackHost ? String((state.warm && state.warm.host) || '') : base,
+    loopback: loopbackHost || undefined,
     paths: out.length, ok: good.length, hit,
     badCount: bad.length,
     bad: bad.slice(0, 6).map((x) => ({ path: x.path, status: x.status || 0 })),
