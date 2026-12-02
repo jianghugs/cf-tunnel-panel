@@ -51,6 +51,17 @@ async function pollTick(win, delta = 1, ms = 12000) {
   await sleep(250);
 }
 
+// 翻译字典以前内联在 /boot.js 里，现在挪到了独立文件 /dict.js（中文页面根本不加载它）。
+// 真实英文页面会引它，jsdom 这里替测试直接取一份。
+let __DICT = null;
+async function dictOf() {
+  if (!__DICT) {
+    const txt = await (await fetch(BASE + '/dict.js')).text();
+    __DICT = JSON.parse(txt.replace(/^\s*window\.__CFP_DICT=/, '').replace(/;\s*$/, ''));
+  }
+  return __DICT;
+}
+
 async function open(path, wait = 900, until = null) {
   const errors = [];
   const dom = await JSDOM.fromURL(BASE + path, {
@@ -127,6 +138,10 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     chk('总览: head 带版本指纹 meta',
       /^[0-9a-z]{6,12}$/.test(((doc.querySelector('meta[name="cfp-code"]') || {}).content) || ''),
       ((doc.querySelector('meta[name="cfp-code"]') || {}).content) || '缺');
+    // 中文界面不需要字典（1014 条英文对照、约 28KB gzip），别让它出现在中文页面的 head 里
+    chk('中文页面不加载翻译字典',
+      !doc.querySelector('script[src^="/dict.js"]'),
+      (doc.querySelector('script[src^="/dict.js"]') || {}).src || '');
     {
       const wb = doc.querySelector('#warmBar');
       const shown = !!wb && !/\bhidden\b/.test(wb.className);
@@ -421,8 +436,11 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
       doc.body.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     }
     // v0.29.26：英文模式下侧栏「一键体检」不能留中文
-    // 中文页面里 t() 本来就原样返回，所以这条要看词典本身（boot.js 注入的 __CFP_DICT）
-    chk('i18n: 一键体检有英文', !!(win.__CFP_DICT && win.__CFP_DICT['一键体检'] === 'Health check'), (win.__CFP_DICT || {})['一键体检'] || 'absent');
+    // 中文页面里 t() 本来就原样返回，所以这条要看词典本身（现在来自独立文件 /dict.js）
+    {
+      const D = await dictOf();
+      chk('i18n: 一键体检有英文', D['一键体检'] === 'Health check', D['一键体检'] || 'absent');
+    }
     chk('概览: 无脚本错误', errors.length === 0, errors.join(' | ').slice(0, 160));
   }
 
@@ -542,7 +560,7 @@ chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.queryS
   {
     const { dom, doc, win } = await open('/settings', 1400);
     chk('i18n: 暴露了翻译函数', typeof win.__cfpT === 'function', typeof win.__cfpT);
-    const dict = win.__CFP_DICT || {};
+    const dict = await dictOf();
     const keys = Object.keys(dict);
     chk('i18n: 词典 ≥ 480 条', keys.length >= 480, String(keys.length));
     chk('i18n: 含新增页面文案', dict['出口设置'] === 'Exit settings', String(dict['出口设置']));

@@ -324,7 +324,12 @@ async function handler(req, res) {
   // 静态资源与首帧脚本都免登录：登录页自己也要用 app.css，而且它们不含任何密钥。
   // 放在鉴权之前还有个好处：Cloudflare 能把这些 URL 当公开资源缓存。
   if (p === '/boot.js' && (req.method === 'GET' || req.method === 'HEAD')) {
-    return _httpBoot.serve(req, res, { lang: langOf(req), dict: _i18n.clientDict() });
+    return _httpBoot.serve(req, res, { lang: langOf(req) });
+  }
+  // 前端字典（只有英文界面需要，中文页面压根不会请求它）。
+  // 带 ?v=<代码指纹> 引用 → 内容变了 URL 也变，所以能给一年 immutable。
+  if (p === '/dict.js' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return _httpBoot.serveDict(req, res, { dict: _i18n.clientDict() });
   }
 
   // ---------- Alertmanager 回调（用自己的令牌，不依赖面板登录）----------

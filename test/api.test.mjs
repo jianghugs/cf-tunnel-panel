@@ -390,12 +390,23 @@ ok('/legacy 已下线（404）', lg.status === 404, String(lg.status));
   }
   const boot = await rawFetch(B + '/boot.js');
   const bootTxt = await boot.text();
-  ok('/boot.js 可用且注入语言与字典', boot.status === 200 && /__CFP_LANG/.test(bootTxt) && /__CFP_DICT/.test(bootTxt),
+  ok('/boot.js 可用且注入语言', boot.status === 200 && /__CFP_LANG/.test(bootTxt),
     `${boot.status} ${bootTxt.length}B`);
+  // 字典以前内联在 boot.js 里（1014 条 ≈ 50KB、gzip 28KB），而它每页都要下一次且 no-store。
+  // 现在中文页面完全不拉字典，英文页面改拉可缓存的 /dict.js。boot.js 应该只剩主题 + 语言。
+  ok('/boot.js 不再内联字典（体积 < 2KB）', bootTxt.length < 2048 && !/"总览":"/.test(bootTxt),
+    `${bootTxt.length}B`);
   ok('/boot.js 是 JS 且不缓存', /javascript/.test(boot.headers.get('content-type') || '') && /no-store/.test(boot.headers.get('cache-control') || ''),
     boot.headers.get('content-type') + ' / ' + boot.headers.get('cache-control'));
   const loginJs = await rawFetch(B + '/assets/login.js');
   ok('登录页脚本是外部文件', loginJs.status === 200, String(loginJs.status));
+  // 英文界面用的翻译字典，单独一个文件 + 一年 immutable
+  const dict = await rawFetch(B + '/dict.js');
+  const dictTxt = await dict.text();
+  ok('/dict.js 可用且带字典', dict.status === 200 && /__CFP_DICT=\{/.test(dictTxt) && /"总览":"/.test(dictTxt),
+    `${dict.status} ${dictTxt.length}B`);
+  ok('/dict.js 长缓存', /immutable/.test(dict.headers.get('cache-control') || ''),
+    dict.headers.get('cache-control') || '缺');
 }
 {
   const sec = await j('/api/security/attempts?hours=24');
@@ -1042,8 +1053,12 @@ try {
   const boot = await rawFetch(B + '/boot.js');
   const bootText = await boot.text();
   ok('i18n：/boot.js 可匿名访问', boot.status === 200, String(boot.status));
-  ok('i18n：页面静态文案已进词典', /Exit settings/.test(bootText) && /This rule is not last/.test(bootText), '');
-  const dictKeys = (bootText.match(/"[^"]{2,}"\s*:/g) || []).length;
+  // 字典已从 /boot.js 挪到独立的 /dict.js（中文页面根本不加载它，boot.js 只剩 250 字节）
+  const dict = await rawFetch(B + '/dict.js');
+  const dictText = await dict.text();
+  ok('i18n：/dict.js 可匿名访问', dict.status === 200, String(dict.status));
+  ok('i18n：页面静态文案已进词典', /Exit settings/.test(dictText) && /This rule is not last/.test(dictText), '');
+  const dictKeys = (dictText.match(/"[^"]{2,}"\s*:/g) || []).length;
   ok('i18n：词典规模 ≥ 480 条', dictKeys >= 480, String(dictKeys));
 }
 

@@ -189,6 +189,32 @@ if d.get("drift") is not False:
     echo "✅ 公网校验通过"
   fi
 
+  # 预热边缘缓存：发版后 URL 里的 ?v= 都变了，边缘那边还是上一版的 app.css / app.js。
+  # 不管的话：第一个访客要等回源（慢一点），概览页还会弹一条「面板换过版本，点立即预热」。
+  # 这里把面板自己的资源清单先抓一遍（18 个路径，3~5 秒），提示就不会再出现。
+  # 抓的是公网 URL，静态资源与 /login 都免登录，所以不需要任何凭据。
+  # 失败只警告、不阻断：大不了回到「手动点一次」。
+  if [ "$DO_BUILD" -eq 1 ] && [ -n "${PANEL_HOST:-}" ] && [ "${PCODE:-000}" = "200" ]; then
+    step "预热边缘缓存（$PUBLIC_BASE）"
+    WARMPATHS="$(bash tools/node.sh -e 'process.stdout.write(require("./src/core/web").warmPaths().join("\n"))' 2>/dev/null || true)"
+    if [ -n "$WARMPATHS" ]; then
+      WOK=0; WTOT=0
+      while IFS= read -r _wp; do
+        [ -n "$_wp" ] || continue
+        WTOT=$((WTOT + 1))
+        _wc=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$PUBLIC_BASE$_wp" 2>/dev/null || echo 000)
+        case "$_wc" in 2*|3*) WOK=$((WOK + 1)) ;; esac
+      done <<< "$WARMPATHS"
+      if [ "$WOK" -ge $((WTOT * 3 / 4)) ]; then
+        echo "✅ 边缘缓存已预热（$WOK/$WTOT 个路径）"
+      else
+        echo "⚠️  预热只成功 $WOK/$WTOT —— 发版照常，概览页会显示提示，可手动点「立即预热」"
+      fi
+    else
+      echo "  跳过预热（拿不到资源清单，可能 node 跑不起来）"
+    fi
+  fi
+
   # 推到 Docker Hub：放在「本机 + 公网都验过」之后 —— 发布出去的镜像必须是已经跑起来过的那份。
   # 认证靠本机已有的 /root/.docker/config.json（docker login 一次即可），脚本不再收 token。
   if [ "$PUSH_HUB" -eq 1 ]; then

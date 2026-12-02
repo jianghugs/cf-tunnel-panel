@@ -301,11 +301,13 @@ async function paintWarmHint(d) {
   const w = (d && d.state && d.state.warm) || null;
   bar.dataset.code = cur;
   const perms = (d && d.perms) || [];
-  // 预热打的是 /api/cf/*（credentials 权限点），只读账号看不到按钮，免得点了 403
+  // 预热打的是 /api/cf/*（credentials 权限点）。没这个权限的人看到这条提示也没有任何能做的事，
+  // 就别拿一条自己关不掉（关了下次还得看）的横幅烦他 —— 直接不显示。
   const canWarm = !!(d && d.canWrite) && (perms.includes('credentials') || (d && d.role === 'admin'));
+  if (!canWarm) { bar.className = 'hint warn hidden'; bar.innerHTML = ''; bar.title = ''; return; }
 
   const close = '<button class="bx" type="button" data-close aria-label="关闭这条提示" title="关闭">×</button>';
-  const acts = (canWarm ? '<button class="sm" type="button" data-warm>立即预热</button>' : '')
+  const acts = '<button class="sm" type="button" data-warm>立即预热</button>'
     + '<a class="sm ghost" href="/tools">工具箱</a>';
   const show = (cls, html, title) => {
     bar.className = 'hint ' + cls + ' banner';
@@ -314,26 +316,26 @@ async function paintWarmHint(d) {
       + `<div class="acts">${acts}</div>${close}`;
   };
   const hide = () => { bar.className = 'hint warn hidden'; bar.innerHTML = ''; bar.title = ''; };
+  // 8 位代码指纹对用户没有意义，统一说版本号
+  const ver = (d && d.version) ? `v${d.version}` : '';
+  const verTip = ver ? `当前 ${ver}` : '';
 
   if (!w) {
-    show('warn', '边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点「立即预热」跑一次就好（十几秒）。');
+    show('warn', '边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点「立即预热」跑一次就好（十几秒）。', verTip);
     return;
   }
   const bad = (w.bad || []).filter((x) => x && x.path);
-  const badText = bad.length
-    ? `上次预热有 ${bad.length} 个没成功（${bad.slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、')}）`
-    : '';
-  const verTip = `${shortCode(w.code) || '?'} → ${cur || '?'}`;
 
   if (shortCode(w.code) && cur && shortCode(w.code) !== cur) {
     let dismissed = '';
     try { dismissed = localStorage.getItem(WARM_DKEY) || ''; } catch { dismissed = ''; }
     if (dismissed === cur) { hide(); return; }
     show('warn',
-      '面板换过版本：边缘缓存里还是上一版的资源，首个访客会慢一点。点「立即预热」把新资源准备好（十几秒），预热完这条提示会自动消失。', verTip);
+      `面板刚更新${ver ? '到 ' + ver : ''}：浏览器和边缘缓存里还是上一版的样式与脚本，首个访客会慢一点。`
+      + '点「立即预热」把新资源备好（十几秒），预热完这条提示会自动消失。', verTip);
     return;
   }
-  if (Number(w.ok) === 0 && badText) {
+  if (Number(w.ok) === 0 && bad.length) {
     const badN = Number(w.badCount) || bad.length;
     const sample = bad.slice(0, 3).map((x) => `${x.path} → ${x.status || 'ERR'}`).join('、');
     show('err', `上次预热 ${badN} 个全都没成功（${sample}）。点「立即预热」重试，或确认这个域名确实指向本面板。`, verTip);

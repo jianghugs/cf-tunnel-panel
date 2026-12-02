@@ -46,6 +46,7 @@ function pageShell(active, body, lang = 'zh') {
 <title>${i18n.t(lang, activePage.title)} · ${title}</title>
 <meta name="cfp-code" content="${ASSET_V}">
 <script src="/boot.js?v=${ASSET_V}"></script>
+${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
 <link rel="stylesheet" href="${AV('app.css')}">
 <link rel="icon" href="/badge.svg" type="image/svg+xml">
 </head>
@@ -92,6 +93,7 @@ function loginPage({ next = '/', error = '', lang = 'zh' } = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${t('登录')} · ${title}</title>
 <script src="/boot.js?v=${ASSET_V}"></script>
+${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
 <link rel="stylesheet" href="${AV('app.css')}">
 <link rel="icon" href="/badge.svg" type="image/svg+xml">
 </head>
