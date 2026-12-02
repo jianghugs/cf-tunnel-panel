@@ -500,6 +500,7 @@ chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.queryS
     chk('登录页: 没有内联脚本（CSP 会拦）', doc.querySelectorAll('script:not([src])').length === 0, String(doc.querySelectorAll('script:not([src])').length));
     chk('登录页: 引用了外部 login.js', !!doc.querySelector('script[src*="login.js"]'), '');
     chk('登录页: 表单带 data-next', !!(doc.querySelector('#loginForm') && doc.querySelector('#loginForm').getAttribute('data-next')), '');
+    chk('登录页: 记住设备默认不勾选', !!(doc.querySelector('#rem') && !doc.querySelector('#rem').checked), '');
     chk('登录页: 双栏布局（品牌区 + 表单区）', !!doc.querySelector('.login-wrap .login-hero') && !!doc.querySelector('.login-wrap .login-card'), '');
     chk('登录页: 有密码显隐/主题/语言三个按钮', !!doc.querySelector('#btnReveal') && !!doc.querySelector('#btnTheme') && !!doc.querySelector('#btnLang'), '');
     chk('登录页: 品牌区有三条卖点', doc.querySelectorAll('.login-hero .feat li').length === 3, String(doc.querySelectorAll('.login-hero .feat li').length));
@@ -942,6 +943,8 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
     const { doc: sdoc2 } = await open('/settings');
     chk('设置: 有「当前密码」输入框（改口令要验旧口令）', !!sdoc2.querySelector('#panelOldPass'), '');
     chk('设置: 有「要求管理员必须开启二次验证」开关', !!sdoc2.querySelector('#togRequireTotp'), '');
+    chk('设置: 没开 TOTP 时那个开关是灰的', sdoc2.querySelector('#togRequireTotp').disabled === true,
+      String(sdoc2.querySelector('#togRequireTotp').disabled));
     const { doc: odoc2 } = await open('/');
     chk('总览: 有「上次登录」提示条', !!odoc2.querySelector('#lastLoginBar'), '');
   }

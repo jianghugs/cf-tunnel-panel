@@ -547,6 +547,13 @@ await j('/api/settings', { method: 'POST', body: { notify: { quietHours: '', coo
   const html = await lp.text();
   ok('登录页: next=//host 被拦成本站根路径', lp.status === 200 && /data-next="\/"/.test(html), (html.match(/data-next="[^"]*"/) || [''])[0]);
 
+  ok('登录页: 记住设备默认不勾选', /id="rem"(?![^>]*\bchecked\b)/.test(html),
+    (html.match(/<input[^>]*id="rem"[^>]*>/) || [''])[0]);
+  ok('登录页: 不再向未登录访客显示版本号', !/class="ver"/.test(html),
+    (html.match(/class="ver"[^>]*>[^<]*/) || ['无'])[0]);
+  ok('登录页: CSP 带 frame-ancestors', /frame-ancestors 'self'/.test(lp.headers.get('content-security-policy') || ''),
+    (lp.headers.get('content-security-policy') || '(空)').slice(-46));
+
   const lp2 = await rawFetch(`${B}/login?next=/rules?hours=24`);
   const html2 = await lp2.text();
   ok('登录页: 本站路径的 next 原样保留', /data-next="\/rules\?hours=24"/.test(html2), (html2.match(/data-next="[^"]*"/) || [''])[0]);

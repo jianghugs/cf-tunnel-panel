@@ -263,6 +263,16 @@ function fillNotifyChannels() {
   renderChannels(n.channels || []);
 }
 
+// 「要求管理员必须开启二次验证」只有本人已经开了 TOTP 之后才允许勾选：
+// 否则一勾就把所有人锁在门外（后端也会 400，这里提前在界面上说清楚）
+function syncRequireTotp(totpOn) {
+  const cb = $('#togRequireTotp');
+  if (!cb) return;
+  const h = $('#totpReqHint');
+  cb.disabled = !totpOn;
+  if (h) h.textContent = totpOn ? '' : '（先点下面的「生成二维码」把 TOTP 开起来，这个开关才能打开）';
+}
+
 function fill() {
   const s = ST.state.settings || {};
   $('#panelTitle').value = s.panelTitle || '';
@@ -280,6 +290,7 @@ function fill() {
   $('#rlRps').value = rl.rps || 20;
   $('#rlBurst').value = rl.burst || 40;
   $('#togRequireTotp').checked = !!sec.requireTotp;
+  syncRequireTotp(!!(s.totp && s.totp.enabled));
   const n = s.notify || {};
   $('#evDown').checked = !!(n.events && n.events.tunnelDown);
   $('#evUrl').checked = !!(n.events && n.events.urlChange);

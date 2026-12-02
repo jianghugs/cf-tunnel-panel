@@ -144,7 +144,7 @@
         <div class="field"><label>当前密码（改口令时验证）</label><input id="panelOldPass" type="password" autocomplete="current-password" placeholder="本机回环操作可留空" /></div>
         <div class="field"><label>新密码（至少 8 位，不能是纯数字或常见弱口令）</label><input id="panelPass" type="password" autocomplete="new-password" placeholder="留空 = 不修改" /></div>
       </div>
-      <div class="hint">清空用户名会让任何人直接打开这个面板，所以要点两次确认。改口令会踢掉所有已登录设备。</div>
+      <div class="hint">清空用户名会让任何人直接打开这个面板，所以要点两次确认。改口令会踢掉所有已登录设备。这张卡点下面的「更新登录方式」才保存，和页面底部那个「保存设置」不是一回事。</div>
       <div class="row" style="margin-top:12px"><button class="sm" id="btnPanelAuth">更新登录方式</button><span class="muted" id="authMsg"></span></div>
     </div>
   </div>
@@ -177,7 +177,7 @@
     <div class="hd"><h2>二次验证（TOTP）</h2><div class="sub">手机验证器 App 的 6 位数字，登录时多一道关</div></div>
     <div class="bd">
       <div class="hint" id="totpMsg">开启后，浏览器登录要先输口令、再输验证器里的 6 位数字。curl / 脚本仍可用 Basic（当作机器凭证），所以别把账号口令写进公共脚本。</div>
-      <label class="row" style="margin-top:10px"><input class="chk" type="checkbox" id="togRequireTotp" /><span>要求管理员必须开启二次验证（勾上之后，管理员没开 TOTP 前只能看不能改，先去把 TOTP 开起来）</span></label>
+      <label class="row" style="margin-top:10px"><input class="chk" type="checkbox" id="togRequireTotp" /><span>要求管理员必须开启二次验证（勾上之后，管理员没开 TOTP 前只能看不能改，先去把 TOTP 开起来）</span><span class="muted" id="totpReqHint"></span></label>
       <div id="totpOff">
         <div class="row" style="margin-top:10px"><button class="sm" id="btnTotpSetup">生成二维码</button><span class="muted">用 Google Authenticator / 1Password / Authy 扫码</span></div>
         <div id="totpBox" class="hidden" style="margin-top:12px">

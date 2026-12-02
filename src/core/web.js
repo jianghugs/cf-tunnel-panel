@@ -106,7 +106,7 @@ ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
   <aside class="login-hero">
     <div class="brand">
       <span class="logo" aria-hidden="true">CF</span>
-      <div><div class="nm">${title}</div><div class="ver">v${VERSION}</div></div>
+      <div><div class="nm">${title}</div></div>
     </div>
     <h2>${t('把家里的服务，安全地放到公网')}</h2>
     <ul class="feat">
@@ -144,14 +144,14 @@ ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
           <p class="fmsg faint" id="tHint">${t('验证器 App 里的 6 位数字，或恢复码（XXXX-XXXX）')}</p>
         </div>
         <label class="remember" for="rem">
-          <input class="chk" type="checkbox" id="rem" checked>
+          <input class="chk" type="checkbox" id="rem">
           <span>${t('记住这台设备 30 天')}</span>
         </label>
       </div>
       <div class="hint err hidden" id="err" role="alert"></div>
       <button class="primary login-submit" type="submit">${t('登录')}</button>
     </form>
-    <p class="tips">${t('不勾选「记住这台设备」时，登录状态保留 7 天；随时可在「设置 → 登录会话」里查看并踢掉其它设备。')}</p>
+    <p class="tips">${t('勾上「记住这台设备」= 这台设备 30 天免密；不勾 = 7 天，且 12 小时不动会自动失效。随时可在「设置 → 登录会话」里查看并踢掉其它设备。')}</p>
   </main>
 </div>
 <script src="${AV('login.js')}"></script>
@@ -187,7 +187,7 @@ function serveText(req, res, body, type, cache = 'no-cache', extra = {}) {
         }
       }
     } catch { /* 配置坏了就退化成只允许 self */ }
-    headers['Content-Security-Policy'] = `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-src ${frameSrc}; base-uri 'none'; form-action 'self'`;
+    headers['Content-Security-Policy'] = `default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://static.cloudflareinsights.com; connect-src 'self' https://cloudflareinsights.com; frame-src ${frameSrc}; base-uri 'none'; form-action 'self'; frame-ancestors 'self'`;
   }
   if (req.headers['if-none-match'] === etag) {
     res.writeHead(304, headers);

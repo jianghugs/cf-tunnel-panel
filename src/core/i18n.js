@@ -1540,4 +1540,11 @@ const EN_V0950 = {
 };
 Object.assign(EN, EN_V0950);
 
+const EN_V0960 = {
+  '勾上「记住这台设备」= 这台设备 30 天免密；不勾 = 7 天，且 12 小时不动会自动失效。随时可在「设置 → 登录会话」里查看并踢掉其它设备。': 'Ticking "remember this device" keeps this device signed in for 30 days; unticked = 7 days, and it expires after 12 hours of inactivity. You can review and revoke other devices under Settings → Sessions.',
+  '（先点下面的「生成二维码」把 TOTP 开起来，这个开关才能打开）': '(Click "Generate QR code" below to set up TOTP first — only then can this switch be turned on)',
+  '清空用户名会让任何人直接打开这个面板，所以要点两次确认。改口令会踢掉所有已登录设备。这张卡点下面的「更新登录方式」才保存，和页面底部那个「保存设置」不是一回事。': 'Clearing the username lets anyone open this panel, so it asks twice. Changing the password signs every device out. This card saves with "Update sign-in" below; the "Save settings" button at the bottom of the page does not apply to it.',
+};
+Object.assign(EN, EN_V0960);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };
