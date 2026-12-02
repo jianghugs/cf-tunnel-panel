@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-02，v0.29.104）：生产 API 471/471、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 459/459 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-02，v0.29.108）：生产 API 468/468、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 456/456 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 
@@ -251,3 +251,16 @@ ss -ltnp | grep 8080
 - 真正把 `state.warm` 写进去的是面板自己：leader 接管 30 秒后若发现版本不一致，就按**上次成功预热过的域名**（`state.warm.host`）重跑一次。只在「上次 ok>0 且记着域名」时做，绝不猜域名（猜错会把 demo 域名当面板域名，18 个路径全 404 → 横幅变成红条）。
 - 相关代码：`src/routes/cf.js` 的 `warmCache()`（路由与自愈共用）、`src/server.js` 的 `startLeaderWork()`、`src/core/web.js` 的 `warmPaths()`。
 - `/boot.js` 只有 250 字节（主题 + 语言），翻译字典在 `/dict.js`（1014 条，仅英文页面加载，带 `?v=` 一年 immutable）。别再把字典塞回 boot.js。
+
+## 🔐 凭据只有一个出口：`src/core/redact.js`
+
+state 里的密钥字段（`panel.pass` / `users[].pass` / `tunnels[].token` / `routes[].basicAuth.hash` /
+`settings.cf.token` / `settings.alerts.hookToken` / `settings.notify.url` 与 `channels[].url|secret` /
+`totp.secret|pending|recovery` / `tokens[].hash`）一律由 `redactState(state, { full })` 统一清空。
+**新增密钥字段必须同步加进这个文件** —— 历史上漏过三次：导出漏了 CF Token 与用户 hash；备份下载干脆没脱敏；导入把用户密码抹成空。
+
+三条硬规矩：
+
+1. 任何「把 state 交给前端」的接口都要过 `redactState`；要全量就显式 `{ full: true }`，且调用方必须已校验 `role === 'admin'`。
+2. 脱敏**只能在深拷贝上做**。早先一版写成 `copy.users = users.map(u => blank(u, 'pass'))`，而 `users` 是原数组引用 → 「看一眼导出」就把所有账号的 bcrypt 从 state 里抹掉，下一次 `saveState` 落盘即永久生效。
+3. 脱敏数据回流必须沿用旧值。`/api/import` 回灌时，同名用户 / 同 id 隧道 / 同 zone 的凭据要 `if (!新值) 新值 = 旧值`，否则「导出（脱敏）→ 导入」这条正常流程会让账号登不上、隧道掉线 —— 跑一次 API 回归就会踩到。
