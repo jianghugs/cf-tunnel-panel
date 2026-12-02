@@ -115,7 +115,17 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-02，v0.29.99）：生产 API 464/464、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 452/452 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-02，v0.29.100）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+
+#### 📨 通知通道的血缘（v0.29.100）
+
+通道统一存 `state.settings.notify.channels[]`，每条 `{id, name, format, url, secret, chatId, enabled}`：
+
+- `generic / dingtalk / feishu / bark` 都靠 **url** 成立；`telegram` **没有 url**，靠 `secret`（Bot Token）+ `chatId` 成立 —— 所以 `channelList()` 的过滤条件不能只看 url，否则 Telegram 通道会被静默丢掉（改的是 `src/core/notify.js` 里那条 `.filter`）。
+- Telegram 的错误**不全是** HTTP 非 2xx：有些情况回 `200 + {"ok":false}`，`sendOne()` 里会解析 body 判 `ok===false` 再抛错，否则会被记成「发送成功」。
+- 正文字段一律**不启用 `parse_mode`**：通知里有主机名/URL，按 HTML 解析时一个 `<` 或 `&` 就 400。
+- 生产这台机器直连 `api.telegram.org`（解析到 IPv6），不需要代理，单条约 1.2~1.4 秒（TLS 握手占 0.9s）。
+- 注意：`test/api.test.mjs` 的 Telegram 用例结尾会 `POST /api/settings {channels: []}` 清空通道 —— **跑完生产全量 API 回归后，生产上配好的通道会没掉，要重配一次**。
 
 #### 📏 覆盖率的口径
 
