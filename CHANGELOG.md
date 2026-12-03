@@ -2,6 +2,19 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.109
+
+## 修复
+
+- **导入脱敏导出不再抹掉通知通道的密钥**：`/api/import` 的保护逻辑补上 `notify.channels[].secret / url / chatId`（按 id 沿用），整组缺失时沿用当前通道。
+  之前只保护了老的单通道 `notify.secret`，所以跑一遍全量 API 回归（或「导出（脱敏）→ 导入」这条正常流程）会把 Telegram 的 Bot Token 清成空。表现很迷惑：通道还挂在设置页里，点「测试」却报「没有启用任何通知通道」——因为列表读原始 `channels`，发送侧走 `channelList()`，后者要求 telegram 必须有 secret。
+- 设置页对「已启用但缺 Bot Token」的 Telegram 通道直接标红「缺 Bot Token，这条发不出去」，不再等点了测试才暴露。
+
+## 测试
+
+- 新增护栏断言「导入脱敏导出后通道密钥还在（不会被抹成空）」：跑前 1 条 / 有密钥 1 → 跑后 1 条 / 有密钥 1。
+- 临时实例：API 457/457（跳过 12 条）、DOM 258/258、`tools/check.sh` 全绿。
+
 ## v0.29.108
 
 ### 安全
