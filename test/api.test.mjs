@@ -1336,6 +1336,8 @@ try {
   // v0.29.16：backups/ 下现在还有 audit-cleanup/ 之类子目录，列表必须只列 .json，
   // 否则「最新一份备份」会指向一个目录，下载返 400、清理循环也会在 unlink 目录时抛错
   const bkList = ((await j('/api/backups')).d.files || []);
+  ok('备份列表数量在保留上限内（≤200）', bkList.length <= 200, `${bkList.length} 份`);
+  ok('备份文件名都带原因后缀（时间-原因.json）', bkList.length > 0 && bkList.every((f) => /-[a-z0-9-]+\.json$/.test(f)), bkList[0] || '空');
   ok('备份列表只列 .json 文件', bkList.length > 0 && bkList.every((f) => f.endsWith('.json')), bkList.slice(0, 3).join(','));
   const bf = bkList[0];
   const dl = await rawFetch(B + '/api/backups/download?file=' + encodeURIComponent(bf || 'x.json'), { headers: { Authorization: basic } });

@@ -1553,4 +1553,35 @@ const EN_V1000 = {
 };
 Object.assign(EN, EN_V1000);
 
+// 备份列表里的「为什么存了这一份」标签
+const EN_V1160 = {
+  '改了用户': 'Changed users',
+  '应用配置即代码': 'Applied config-as-code',
+  '槽位对齐': 'Slot alignment',
+  '预热记录': 'Cache prewarm record',
+  '首次配置向导': 'Setup wizard',
+  '迁移密钥': 'Migrated secrets',
+  '静音告警': 'Muted alert',
+  '取消静音': 'Unmuted alert',
+  '改告警回调令牌': 'Changed alert hook token',
+  '异地备份设置': 'Remote backup settings',
+  '换了异地备份密钥': 'Rotated remote backup key',
+  '异地备份运行': 'Remote backup run',
+  '切换异地备份自动': 'Toggled remote backup auto',
+  '新建分享': 'Created share',
+  '删除分享': 'Deleted share',
+  '新建 API 令牌': 'Created API token',
+  '改 API 令牌': 'Updated API token',
+  '删除 API 令牌': 'Deleted API token',
+  '新增出口': 'Added tunnel',
+  '删除出口': 'Deleted tunnel',
+  '新增隧道': 'Added tunnel',
+  '新建快速隧道': 'Created quick tunnel',
+  '生成二次验证': 'Started 2FA setup',
+  '开启二次验证': 'Enabled 2FA',
+  '关闭二次验证': 'Disabled 2FA',
+  '重置恢复码': 'Regenerated recovery codes',
+};
+Object.assign(EN, EN_V1160);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

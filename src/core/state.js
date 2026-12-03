@@ -284,6 +284,84 @@ function maybeReloadState(maxAgeMs = 2000) {
   } catch { return false; }
 }
 
+// ---------------------------------------------------------------- 滚动备份
+// 老策略是「每存一次写一份，只按文件名裁到 20 份」。实测会被一次全量 API 回归打穿：
+// 一秒内连存 19 次，20 个名额当场占满，备份跨度只剩 15 分钟，昨天和今早的正常配置
+// 全被挤掉 —— 改坏配置时能回滚的点全是测试中间态（2026-12-03 演练发现）。
+// 现策略：内容没变就不写 → 同一分钟同一原因只留最后一份 → 分层保留
+// （最近 20 份 + 24 小时内每小时首份 + 30 天内每天首份 + 硬上限 200 份）。
+const BK_RECENT = 20;
+const BK_HOUR_MS = 3600e3;
+const BK_DAY_MS = 24 * BK_HOUR_MS;
+const BK_HOUR_KEEP_MS = 24 * BK_HOUR_MS;
+const BK_DAY_KEEP_MS = 30 * BK_DAY_MS;
+const BK_HARD_MAX = 200;
+
+function listBackupFiles() {
+  // 只数 .json：backups/ 下还可能有别的目录（如 audit-cleanup/），
+  // 不过滤会把它当"最老的备份"去 unlink，抛错又被外层 catch 吞掉，备份就永远不清理了
+  try { return fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.json')).sort(); } catch { return []; }
+}
+
+function backupTimeMs(name) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/.exec(String(name || ''));
+  if (!m) return 0;
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]);
+}
+
+function pruneBackups(files) {
+  const keep = new Set(files.slice(-BK_RECENT));
+  const now = Date.now();
+  const seenHour = new Set();
+  const seenDay = new Set();
+  const older = files.slice(0, Math.max(0, files.length - BK_RECENT));
+  for (const f of older) {
+    const t = backupTimeMs(f);
+    if (!t) continue;
+    if (now - t <= BK_HOUR_KEEP_MS) {
+      const h = Math.floor(t / BK_HOUR_MS);
+      if (!seenHour.has(h)) { seenHour.add(h); keep.add(f); }
+      continue;
+    }
+    if (now - t <= BK_DAY_KEEP_MS) {
+      const d = Math.floor(t / BK_DAY_MS);
+      if (!seenDay.has(d)) { seenDay.add(d); keep.add(f); }
+    }
+  }
+  const kept = files.filter((f) => keep.has(f));
+  while (kept.length > BK_HARD_MAX) keep.delete(kept.shift());
+  let removed = 0;
+  for (const f of files) {
+    if (keep.has(f)) continue;
+    try { fs.unlinkSync(path.join(BACKUP_DIR, f)); removed++; } catch {}
+  }
+  return removed;
+}
+
+function writeBackup(reason) {
+  try {
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    const json = JSON.stringify(state, null, 2);
+    const files = listBackupFiles();
+    // ① 内容没变就别存：回归测试、重复点保存都会触发，纯噪音
+    const last = files[files.length - 1];
+    if (last) {
+      try { if (fs.readFileSync(path.join(BACKUP_DIR, last), 'utf8') === json) return; } catch {}
+    }
+    // ② 同一分钟内同一原因只留最后一份：批量操作会连存十几次
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const minute = stamp.slice(0, 16);   // 如 2026-12-03T02-51
+    const suffix = '-' + reason + '.json';
+    for (const f of files) {
+      if (f.startsWith(minute) && f.endsWith(suffix)) {
+        try { fs.unlinkSync(path.join(BACKUP_DIR, f)); } catch {}
+      }
+    }
+    fs.writeFileSync(path.join(BACKUP_DIR, `${stamp}-${reason}.json`), json, { mode: 0o600 });
+    pruneBackups(listBackupFiles());
+  } catch {}
+}
+
 function saveState(reason = 'save') {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = STATE_FILE + '.tmp';
@@ -291,18 +369,7 @@ function saveState(reason = 'save') {
   fs.renameSync(tmp, STATE_FILE);
   lastWriteAt = Date.now();
   try { lastMtime = fs.statSync(STATE_FILE).mtimeMs || lastMtime; } catch {}
-  // 每次保存留一份滚动备份，最多 20 份（小白改坏了可以回滚）
-  try {
-    fs.mkdirSync(BACKUP_DIR, { recursive: true });
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    fs.writeFileSync(path.join(BACKUP_DIR, `${stamp}-${reason}.json`), JSON.stringify(state, null, 2), { mode: 0o600 });
-    // 只数 .json：backups/ 下还可能有别的目录（如 audit-cleanup/），
-    // 不过滤会把它当"最老的备份"去 unlink，抛错又被外层 catch 吞掉，备份就永远不清理了
-    const files = fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.json')).sort();
-    for (const f of files.slice(0, Math.max(0, files.length - 20))) {
-      try { fs.unlinkSync(path.join(BACKUP_DIR, f)); } catch {}
-    }
-  } catch {}
+  writeBackup(reason);
 }
 
 

@@ -55,7 +55,9 @@ async function handle(p, req, res, url) {
 
   if (p === '/api/backups' && req.method === 'GET') {
     try {
-      const files = fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 20);
+      // 分层保留后总量可达几十份（近 20 + 24 小时内每小时 1 + 30 天内每天 1），
+      // 砍到 20 条会让老的那批永远看不到，回滚点等于白留。
+      const files = fs.readdirSync(BACKUP_DIR).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 200);
       return sendJson(res, 200, { ok: true, files });
     } catch {
       return sendJson(res, 200, { ok: true, files: [] });

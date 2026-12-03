@@ -17,6 +17,17 @@ function renderBackups() {
     'share-expire': '清理过期分享', import: '导入了配置', maintenance: '切换维护模式',
     'panel-auth': '改了面板登录', tunnel: '改了隧道出口', tunnels: '改了隧道出口',
     create: '新建出口', delete: '删除出口', start: '启动出口', stop: '停止出口', save: '保存',
+    users: '改了用户', 'config-apply': '应用配置即代码', 'panel-slot': '槽位对齐',
+    'cache-warm': '预热记录', onboard: '首次配置向导', 'migrate-secrets': '迁移密钥',
+    'alert-mute': '静音告警', 'alert-unmute': '取消静音', 'alert-hook-token': '改告警回调令牌',
+    'remote-backup': '异地备份设置', 'remote-backup-key': '换了异地备份密钥',
+    'remote-backup-run': '异地备份运行', 'remote-backup-auto': '切换异地备份自动',
+    'share-add': '新建分享', 'share-del': '删除分享',
+    'token-add': '新建 API 令牌', 'token-update': '改 API 令牌', 'token-del': '删除 API 令牌',
+    'tunnel-add': '新增出口', 'tunnel-del': '删除出口',
+    'cf-tunnel-add': '新增隧道', 'cf-tunnel-quick': '新建快速隧道',
+    'totp-setup': '生成二次验证', 'totp-enable': '开启二次验证',
+    'totp-disable': '关闭二次验证', 'totp-recovery': '重置恢复码',
   };
   const when = (f) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/.exec(f);
