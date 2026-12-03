@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.113）：生产 API 470/470、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.114）：生产 API 470/470、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -290,3 +290,20 @@ state 里的密钥字段（`panel.pass` / `users[].pass` / `tunnels[].token` / `
 1. 看 `#statExits` 有没有值 —— 有值说明 `paintStats` 进去了，停在它中间某句；没值说明更早（`paintExits`/`paintRules`/`loadState`）。
 2. 用 puppeteer 手动 `await refresh()`，返回 ok 也不能算数（内部 catch 吞了），要在 `page.evaluate` 里逐个读 `#statCaddy` / `#auditBox svg` / `.gframe` 是否渲染。
 3. 常见真因是 **`const` 的 TDZ**：在函数第 2 行用了后面才 `const` 声明的变量 → ReferenceError → 被外层 catch 吞掉。2026-12-03 的 0.29.111 就这么翻了一次车。
+
+## 📉 `cf_eventloop_p99_ms` 是噪声地板，别当延迟读
+
+`src/core/metrics.js` 用 `monitorEventLoopDelay({ resolution: 20 })`，实测 **p50 恒等于 resolution** ——
+这是 libuv 定时器的固有偏移，不是事件循环被阻塞：
+
+| resolution | 空闲进程 p50 | 空闲进程 p99 |
+|---|---|---|
+| 20ms | 20.09ms | 21.07ms |
+| 10ms | 10.08ms | 10.16ms |
+| 1ms | 1.06ms | 1.08ms |
+
+生产容器实测 p50 20.07 / p99 20.14 / max 23.59 —— 比**完全空闲**的 node 进程（p99 21.07）还低。
+判断「面板卡了没有」要看 **p99 − p50**（正常 < 2ms）或换 `eventLoopUtilization`，**不要看 p99 绝对值**。
+2026-12-03 曾把 20.3ms 当成性能问题追了一整轮，靠对照实验才翻案（同批查出的真问题见 v0.29.114：
+`readAccess` / `securityAttempts` 每次同步读整份 access.log，securityAttempts 10 分钟窗要 106ms）。
+
