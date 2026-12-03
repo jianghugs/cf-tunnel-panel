@@ -25,6 +25,7 @@ const {
 } = require('./_deps');
 
 const { probePeers } = require('../core/peers');
+const _insight = require('../core/insight');
 const fs = require('fs');
 const { log } = require('../core/util');
 
@@ -163,31 +164,19 @@ async function handle(p, req, res, url) {
   }
 
   if (p === '/api/upstream/health' && req.method === 'GET') {
-    const rows = [];
-    for (const r of state.routes) {
-      if (r.enabled === false) continue;
-      for (const [isBackup, raw] of [[false, r.upstream], [true, r.backupUpstream]]) {
-        if (!raw) continue;
-        const cur = healthOf(raw);
-        if (!cur) continue;
-        const hist = upstreamHist.get(cur.url) || [];
-        const okPts = hist.filter((x) => x.ok);
-        const mss = okPts.map((x) => x.ms).filter((x) => Number.isFinite(x) && x >= 0);
-        const avg = mss.length ? Math.round(mss.reduce((a, b) => a + b, 0) / mss.length) : null;
-        const sorted = mss.slice().sort((a, b) => a - b);
-        const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : null;
-        rows.push({
-          id: r.id, name: r.name, host: r.host || '', path: r.path || '',
-          upstream: cur.url, backup: !!isBackup,
-          ok: !!cur.ok, ms: cur.ms, error: cur.error || null, at: cur.at,
-          samples: hist.length,
-          avail24h: hist.length ? Math.round((okPts.length / hist.length) * 1000) / 10 : null,
-          avgMs24h: avg, p95Ms24h: p95,
-          hist: hist.slice(-1440),
-        });
+    // 探测只在 leader 跑；备份实例本地没有数据 → 用 leader 落的瘦快照补上，并如实标注来源。
+    let rows = _insight.upstreamRows();
+    let fromLeader = false;
+    let snapshotAt = 0;
+    if (!rows.length) {
+      const snap = _insight.readUpstreamSnapshot();
+      if (snap && snap.rows.length) {
+        rows = snap.rows;
+        fromLeader = true;
+        snapshotAt = snap.at || 0;
       }
     }
-    return sendJson(res, 200, { ok: true, available: rows.length > 0, checkedAt: Date.now(), rows });
+    return sendJson(res, 200, { ok: true, available: rows.length > 0, fromLeader, snapshotAt, checkedAt: Date.now(), rows });
   }
 
   // HA 两色：blue :8090 / green :8095 各自的 /healthz 快照。

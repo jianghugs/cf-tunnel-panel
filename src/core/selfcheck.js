@@ -437,7 +437,7 @@ function persist(result, scope = 'all') {
     const rec = {
       at: result.checkedAt || Date.now(),
       scope: scope === 'quick' ? 'quick' : 'all',
-      ok: result.ok, fail: result.fail, warn: result.warn, total: result.total,
+      ok: result.ok, fail: result.fail, warn: result.warn, skip: result.skip || 0, total: result.total,
       bad: (result.checks || []).filter((c) => c.status === 'fail')
         .slice(0, 8)
         .map((c) => ({ id: clip(c.id, 40), name: clip(c.name, 60), detail: clip(c.detail, 200) })),
@@ -446,7 +446,7 @@ function persist(result, scope = 'all') {
 
     let line = JSON.stringify(rec);
     if (line.length > REC_MAX_BYTES) {                  // 兜底：异常大的记录退化成摘要
-      line = JSON.stringify({ at: rec.at, ok: rec.ok, fail: rec.fail, warn: rec.warn, total: rec.total,
+      line = JSON.stringify({ at: rec.at, ok: rec.ok, fail: rec.fail, warn: rec.warn, skip: rec.skip, total: rec.total,
         bad: rec.bad.slice(0, 1).map((x) => ({ id: x.id, name: x.name, detail: clip(x.detail, 80) })) });
     }
     fs.appendFileSync(HIST_FILE, line + '\n');          // 追加是 O(1)，不再整文件重写

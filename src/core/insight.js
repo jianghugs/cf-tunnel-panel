@@ -378,6 +378,12 @@ async function refreshUpstreamHealth() {
     while (arr.length && arr[0].t < cutoff) arr.shift();
   }
   for (const url of Array.from(upstreamHealth.keys())) if (!targets.has(url)) { upstreamHealth.delete(url); upstreamHist.delete(url); }
+  // 落瘦快照给备份实例用（不含 hist 明细，8 条上游约 2KB；落盘失败不影响探测本身）
+  try {
+    const tmp = UPSTREAM_SNAP + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ at: now, rows: upstreamRows({ slim: true }) }));
+    fs.renameSync(tmp, UPSTREAM_SNAP);
+  } catch (e) { /* 忽略 */ }
 }
 
 /** 规则上游可能带路径前缀，匹配时按 origin+path 前缀宽松比对。 */
@@ -632,6 +638,9 @@ function diffRoutes(backupRoutes, currentRoutes) {
 
 const upstreamHealth = new Map(); // upstream url -> { ok, ms, error, at }
 const upstreamHist = new Map(); // upstream url -> [{ t, ok, ms }]（24h 环形，60s 一个点）
+// 备份实例（standby）不跑 refreshUpstreamHealth 的 tick，本地 Map 永远是空的 ——
+// 把 leader 的探测结论落一份瘦快照，让直连备份实例看监控的人也能看到真实通断（2026-12-03）。
+const UPSTREAM_SNAP = path.join(DATA_DIR, 'upstream-health.json');
 
 
 /**
@@ -712,4 +721,45 @@ function securityAttempts(hours = 24, limit = 3000) {
   return out;
 }
 
-module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readLogText, forEachAccess, refreshUpstreamHealth, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };
+/**
+ * 上游健康行：路由与「备份实例快照」共用同一套口径，避免两处算法走偏。
+ * @param {{slim?:boolean}} opts slim=true 时去掉 hist 明细（给小体积快照用）
+ */
+function upstreamRows(opts = {}) {
+  const slim = !!(opts && opts.slim);
+  const rows = [];
+  for (const r of state.routes) {
+    if (r.enabled === false) continue;
+    for (const [isBackup, raw] of [[false, r.upstream], [true, r.backupUpstream]]) {
+      if (!raw) continue;
+      const cur = healthOf(raw);
+      if (!cur) continue;
+      const hist = upstreamHist.get(cur.url) || [];
+      const okPts = hist.filter((x) => x.ok);
+      const mss = okPts.map((x) => x.ms).filter((x) => Number.isFinite(x) && x >= 0);
+      const avg = mss.length ? Math.round(mss.reduce((a, b) => a + b, 0) / mss.length) : null;
+      const sorted = mss.slice().sort((a, b) => a - b);
+      const p95 = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] : null;
+      rows.push({
+        id: r.id, name: r.name, host: r.host || '', path: r.path || '',
+        upstream: cur.url, backup: !!isBackup,
+        ok: !!cur.ok, ms: cur.ms, error: cur.error || null, at: cur.at,
+        samples: hist.length,
+        avail24h: hist.length ? Math.round((okPts.length / hist.length) * 1000) / 10 : null,
+        avgMs24h: avg, p95Ms24h: p95,
+        hist: slim ? [] : hist.slice(-1440),
+      });
+    }
+  }
+  return rows;
+}
+
+/** 读 leader 落的瘦快照；没有/坏了就返回 null（调用方自己决定怎么退化） */
+function readUpstreamSnapshot() {
+  try {
+    const j = JSON.parse(fs.readFileSync(UPSTREAM_SNAP, 'utf8'));
+    return j && Array.isArray(j.rows) ? j : null;
+  } catch (e) { return null; }
+}
+
+module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readLogText, forEachAccess, refreshUpstreamHealth, upstreamRows, readUpstreamSnapshot, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };

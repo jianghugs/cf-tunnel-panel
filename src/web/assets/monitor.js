@@ -127,7 +127,12 @@ async function paintLastCheck() {
     if (last.fail) {
       box.innerHTML = `<div class="hint banner"><span class="bico">!</span><div class="msg">上次体检（${when}）有 ${last.fail} 项失败：${esc((last.bad || []).map((x) => x.name).join('、'))}。点右上角「开始体检」重查。</div></div>`;
     } else {
-      box.innerHTML = `<div class="muted">上次体检：${when}，${last.total} 项全部通过（定时每 5 分钟跑一次，出问题会走通知通道告警）。</div>`;
+      const w = Number(last.warn) || 0;
+      const s = Number(last.skip) || 0;
+      const pass = Math.max(0, (Number(last.total) || 0) - w - s);
+      box.innerHTML = (w || s)
+        ? `<div class="muted">上次体检：${when}，${pass} 项通过${w ? ('，' + w + ' 项提醒') : ''}${s ? ('，' + s + ' 项按设计跳过') : ''}（定时每 5 分钟跑一次，出问题会走通知通道告警）。</div>`
+        : `<div class="muted">上次体检：${when}，${last.total} 项全部通过（定时每 5 分钟跑一次，出问题会走通知通道告警）。</div>`;
     }
   } catch { /* 拿不到就保持「还没查过」的说明态 */ }
 }
@@ -423,9 +428,16 @@ async function load() {
     try {
       const d = await api('/api/upstream/health');
       const note = $('#upHealthNote');
-      if (note) note.textContent = d.available ? (d.rows.length + ' 条上游') : '';
+      if (note) {
+        const ago = d.fromLeader && d.snapshotAt ? Math.max(0, Math.round((Date.now() - d.snapshotAt) / 1000)) : 0;
+        note.textContent = d.available
+          ? (d.rows.length + ' 条上游' + (d.fromLeader ? ' · 由主实例探测' + (ago ? ' ' + ago + ' 秒前' : '') : ''))
+          : '';
+      }
       if (!d.available || !d.rows || !d.rows.length) {
-        b.innerHTML = '<div class="empty empty-inline">没有可探测的上游（停用规则不计）——启用规则后，服务端每分钟探一次</div>';
+        b.innerHTML = (window.ST && window.ST.mode === 'standby')
+          ? '<div class="empty empty-inline">本实例是只读备份，不做上游探测（由主实例负责，结论每 60 秒落一次快照）——稍等片刻刷新，或去主实例看。</div>'
+          : '<div class="empty empty-inline">没有可探测的上游（停用规则不计）——启用规则后，服务端每分钟探一次</div>';
         return;
       }
       b.innerHTML = d.rows.map((r) => {
@@ -435,7 +447,7 @@ async function load() {
         const backup = r.backup ? ' <span class="tag warn">备用</span>' : '';
         return `<div class="uprow"><div class="uprow-main"><b>${esc(r.name || r.id)}</b> ${dot} <span class="muted mono">${esc(r.upstream)}</span>${backup}</div>`
           + `<div class="uprow-meta">可用率 <b>${r.avail24h == null ? '—' : r.avail24h + '%'}</b> · 平均 ${r.avgMs24h == null ? '—' : r.avgMs24h + 'ms'} · P95 ${r.p95Ms24h == null ? '—' : r.p95Ms24h + 'ms'} · ${r.samples} 次采样</div>`
-          + miniBars(r.hist || []) + `</div>`;
+          + (d.fromLeader ? '<div class="sub">柱状图只在主实例有，这里看到的是快照</div>' : miniBars(r.hist || [])) + `</div>`;
       }).join('');
     } catch (e) { b.innerHTML = `<div class="hint err">${esc(e.message)}</div>`; }
   }
