@@ -2,3 +2,12 @@ data/
 .git/
 node_modules/
 *.log
+
+# 监控栈的「运行数据」不是源码：grafana.db 里存着 admin 口令 hash，
+# prometheus-data 是全部指标历史。.gitignore 早已排除它们，但 Dockerfile 是
+# `COPY tools ./tools` —— 少了这几行，本地构建会把 26MB 运行数据打进镜像。
+# （2026-12-03 发现：本地镜像 499MB、/app/tools 26M；CI 产物只有 256K，因为 CI checkout 里没有这些目录。）
+tools/monitoring/grafana-data/
+tools/monitoring/prometheus-data/
+tools/monitoring/alertmanager-data/
+tools/monitoring/data/
