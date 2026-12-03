@@ -325,6 +325,14 @@ const NUMPAT = [
   [/^更早的记录已被丢弃（只保留最近 (\d+) 次）—— 点一下看说明$/, 'Older records were dropped (only the latest $1 are kept) — click for details'],
   [/^「快速」跳过要过 Cloudflare 的出口探测，通常 1 秒内出结果$/, '"Quick" skips exit probes that go through Cloudflare, usually finishes within a second'],
   [/^次（(\d+)%）$/, 'times ($1%)'],
+  // 面板日志（首页「最近日志」卡）：这些是服务端 log() 写下的中文串，
+  // 只翻最常见的几类，其余保持原样（日志本就是中文记录，运维也照中文看）。
+  [/^已下发 (\d+) 条代理规则到 Caddy（监听 (.+?)）$/, 'pushed $1 routes to Caddy (listen $2)'],
+  [/^面板登录成功（(.+?)，(.+?) 只读）$/, 'signed in from $1 as $2 (readonly)'],
+  [/^面板登录成功（(.+?)，(.+?)）$/, 'signed in from $1 as $2'],
+  [/^面板登录失败（(.+?)，本窗口还剩 (\d+) 次机会）$/, 'sign-in failed ($1, $2 attempts left)'],
+  [/^通知已发送（([\w.]+) → (.+?)）HTTP (\d+)$/, 'notification sent ($1 → $2) HTTP $3'],
+  [/^缓存预热：(.+?) → 成功 (\d+)\/(\d+)，HIT (\d+)$/, 'cache warm: $1 → $2/$3 ok, HIT $4'],
   [/^保留最近 (\d+) 天，每天一个文件$/, 'keeps the last $1 days, one file per day'],
   [/^面板自检 (\d+) 项失败$/, 'panel self-check: $1 failed'],
   [/^连续 (\d+) 次启动失败（code=(\d+)），已暂停自动重试。看看上面的日志，修好后点「启动」。$/,
