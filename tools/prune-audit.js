@@ -22,6 +22,7 @@ const APPLY = process.argv.includes('--apply');
 const DIR = path.join(DATA_DIR, 'audit');
 
 function main() {
+  pruneOldBackups();
   let files;
   try {
     files = fs.readdirSync(DIR).filter((f) => /^audit-\d{4}-\d{2}-\d{2}\.jsonl$/.test(f)).sort();
@@ -62,3 +63,25 @@ function main() {
   console.log(`\n共 ${files.length} 个文件 / ${totalLines} 行，其中探针噪音 ${totalNoise} 行；${tail}`);
 }
 main();
+
+/**
+ * 清掉过期的 prune 备份目录（默认 7 天）。
+ * 这些目录是一次性产物，而 state.js 的「只留 20 份」策略只数 .json、不管子目录，
+ * 于是每跑一次 --apply 就永久多一份（实测两次就压了 6MB）。
+ */
+function pruneOldBackups(keepDays = 7) {
+  const root = path.join(DATA_DIR, 'backups');
+  let list = [];
+  try { list = fs.readdirSync(root); } catch (err) { return 0; }
+  const cutoff = Date.now() - keepDays * 86400000;
+  let n = 0;
+  for (const name of list) {
+    if (!/^audit-prune-\d+$/.test(name)) continue;
+    const full = path.join(root, name);
+    try {
+      if (fs.statSync(full).mtimeMs < cutoff) { fs.rmSync(full, { recursive: true, force: true }); n += 1; }
+    } catch (err) { /* 目录被动过就跳过 */ }
+  }
+  if (n) console.log(`  （顺手清理了 ${n} 个超过 ${keepDays} 天的旧备份目录）`);
+  return n;
+}

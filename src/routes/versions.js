@@ -30,7 +30,19 @@ function writeJson(p, obj) {
   fs.renameSync(t, p);
 }
 
+let _imgMemo = { at: 0, data: null };
+const IMG_TTL = 30 * 1000;
+
 async function localImages() {
+  // 查一次 docker socket 约 200ms，而设置页一打开就要这个列表（实测 210~340ms）。
+  // 30 秒足够：镜像只在发版/回滚时变，而那时用户本来就在等。
+  if (_imgMemo.data && Date.now() - _imgMemo.at < IMG_TTL) return _imgMemo.data;
+  const d = await fetchImagesOnce();
+  _imgMemo = { at: Date.now(), data: d };
+  return d;
+}
+
+async function fetchImagesOnce() {
   let raw;
   try {
     raw = await _integrations.dockerApi('/images/json');

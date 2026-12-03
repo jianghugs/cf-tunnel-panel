@@ -881,6 +881,8 @@ async function runSelfcheckOnce(opts) {
       if (prev && prev.ok && !rec.ok) selfcheckAlert(rec);
       else if (prev && !prev.ok && rec.ok) selfcheckRecovered(rec);
     }
+    // 顺手回填 HTTP 缓存：定时自检算完的这份，正是用户打开页面时最想看到的那份
+    try { require('./routes/monitor').primeCache(out); } catch (e) { /* 缓存失败不影响体检 */ }
     return { out, rec };
   })().finally(() => { _selfcheckInflight = null; });
   return _selfcheckInflight;
@@ -915,7 +917,7 @@ server.listen(PORT, '0.0.0.0', async () => {
     setTimeout(() => {
       runSelfcheckQuiet();
       setInterval(runSelfcheckQuiet, 5 * 60 * 1000).unref();
-    }, 45000).unref();
+    }, 12000).unref();
   }
   // 监控与健康巡检两边都跑（只读采样，不改共享状态）
   startMonitor();

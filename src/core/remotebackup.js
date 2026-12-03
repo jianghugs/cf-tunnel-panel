@@ -150,10 +150,6 @@ function fingerprint() {
   }
 }
 
-function removeKey() {
-  try { fs.unlinkSync(KEY_FILE); } catch { /* ignore */ }
-}
-
 /** 测试：能登录 → 能建目录 → 目录可写。 */
 async function test(cfg0) {
   const cfg = validate(cfg0);
@@ -256,4 +252,4 @@ function startScheduler(getCfg, onResult) {
   return true;
 }
 
-module.exports = { defaults, validate, hasKey, keyPath, fingerprint, saveKey, removeKey, test, backup, startScheduler };
+module.exports = { defaults, validate, hasKey, keyPath, fingerprint, saveKey, test, backup, startScheduler };

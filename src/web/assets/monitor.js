@@ -232,7 +232,7 @@ function paintCheckFails(r) {
     + `<div class="sub">最近 ${hours} 小时共 ${runs} 次体检里，上面这些项出过问题（次数多的优先修）。</div>`;
 }
 
-async function runCheck() {
+async function runCheck(fresh) {
   const btn = $('#btnCheck');
   if (btn) { btn.disabled = true; btn.textContent = '体检中…'; }
   const box = $('#checkBody');
@@ -240,7 +240,10 @@ async function runCheck() {
   try {
     const sc = ($('#checkScope') || {}).value || 'all';
     try { localStorage.setItem('cfp-checkScope', sc); } catch (e) {}
-    const r = await api('/api/selfcheck' + (sc === 'quick' ? '?scope=quick' : ''));
+    const q = [];
+    if (sc === 'quick') q.push('scope=quick');
+    if (fresh) q.push('nocache=1'); // 手动点「重新体检」必须真跑，不吃缓存
+    const r = await api('/api/selfcheck' + (q.length ? '?' + q.join('&') : ''));
     renderCheck(r);
   paintCheckHistory();
     if (r && r.fail) toast(`${r.fail} 项失败`, 'err');
@@ -454,7 +457,7 @@ async function load() {
   document.addEventListener('DOMContentLoaded', () => {
     load().catch((e) => toast(e.message, 'err'));
     if ($('#btnMonRefresh')) $('#btnMonRefresh').addEventListener('click', () => { load().catch((e) => toast(e.message, 'err')); loadUpHealth().catch(() => {}); });
-    if ($('#btnCheck')) $('#btnCheck').addEventListener('click', () => runCheck());
+    if ($('#btnCheck')) $('#btnCheck').addEventListener('click', () => runCheck(true));
     // 体检范围记一下：常点「快速」的人不用每次重选
     const scSel = $('#checkScope');
     if (scSel) {

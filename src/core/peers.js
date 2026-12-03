@@ -26,8 +26,4 @@ async function probePeers(peers) {
   return out;
 }
 
-function clearPeerMemo() {
-  _memo = { at: 0, data: null };
-}
-
-module.exports = { probePeers, clearPeerMemo };
+module.exports = { probePeers };

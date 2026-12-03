@@ -31,6 +31,7 @@ const certwatch = require('../core/certwatch');
 /** /api/cf/certs 的短缓存：证书到期是按「天」变的，5 分钟足够；zoneId 换了立刻失效 */
 const CERTS_TTL = 5 * 60 * 1000;
 let _certsMemo = { at: 0, zoneId: '', data: null };
+let _certsRefreshing = false;
 
 
 async function handle(p, req, res, url) {
@@ -395,6 +396,22 @@ async function handle(p, req, res, url) {
       // 而证书到期是按天变的 —— 来回切几次页面没必要每次重算。要强制刷新走 /api/certwatch/check。
       if (_certsMemo.data && _certsMemo.zoneId === cf.zoneId && Date.now() - _certsMemo.at < CERTS_TTL) {
         return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs: _certsMemo.data, cachedAt: _certsMemo.at });
+      }
+      // 过期了但手里还有旧数据：先给旧值、后台补一次（stale-while-revalidate）。
+      // 不改的话，过期那一瞬间恰好点进来的访客要吃 1.5 秒（collectCerts 要打 Cloudflare API），
+      // 而证书到期是按天变的，几分钟的旧值对「还剩多少天」毫无影响。
+      if (_certsMemo.data && _certsMemo.zoneId === cf.zoneId) {
+        const old = _certsMemo.data, oldAt = _certsMemo.at;
+        if (!_certsRefreshing) {
+          _certsRefreshing = true;
+          setImmediate(() => {
+            certwatch.collectCerts()
+              .then((c) => { _certsMemo = { at: Date.now(), zoneId: cf.zoneId, data: c }; })
+              .catch(() => {})
+              .then(() => { _certsRefreshing = false; });
+          });
+        }
+        return sendJson(res, 200, { ok: true, zoneId: cf.zoneId, certs: old, cachedAt: oldAt, stale: true });
       }
       const certs = await certwatch.collectCerts();
       _certsMemo = { at: Date.now(), zoneId: cf.zoneId, data: certs };

@@ -31,6 +31,18 @@ const { log } = require('../core/util');
 // 一键体检缓存：连点、或者概览/监控两个页面同时打开时，20 秒内复用上一次结果
 // （出口探测要打公网、Caddy/Prometheus/Grafana 各一次，是最贵的一组检查）
 let _scCache = null;
+const SC_CACHE_MS = 5 * 60 * 1000;
+
+/**
+ * 把一次全量体检的结果塞进缓存。
+ * 为什么需要：定时自检（server.js 每 5 分钟跑 runSelfcheckQuiet）算完的结果原本直接扔掉，
+ * 而这里的缓存只有 20 秒、还得等访客来触发 —— 于是「缓存刚过期」的第一个访客要吃 1.86 秒。
+ * 让定时那一路回填，用户就基本不会等（体检本身就是「最近一次」的语义）。
+ */
+function primeCache(out) {
+  if (!out) return;
+  _scCache = { key: '|', at: Date.now(), out };
+}
 
 async function handle(p, req, res, url) {
   // 一键体检：把「哪里不对」一次性查出来（面板/Caddy/出口/Prometheus/Grafana/磁盘）
@@ -49,7 +61,7 @@ async function handle(p, req, res, url) {
     const only0 = String(url.searchParams.get('only') || '').toLowerCase();
     const cacheKey = scope + '|' + manualIds;
     const nocache = String(url.searchParams.get('nocache') || '') === '1';
-    if (!nocache && only0 !== 'bad' && _scCache && _scCache.key === cacheKey && Date.now() - _scCache.at < 20000) {
+    if (!nocache && only0 !== 'bad' && _scCache && _scCache.key === cacheKey && Date.now() - _scCache.at < SC_CACHE_MS) {
       return sendJson(res, 200, Object.assign({}, _scCache.out, { cached: true, ageMs: Date.now() - _scCache.at }));
     }
     const { out } = await require('../core/runtime').runSelfcheckOnce({ ids, scope: (scope === 'quick' && !manualIds) ? 'quick' : '' });
@@ -322,4 +334,4 @@ async function handle(p, req, res, url) {
   return false;
 }
 
-module.exports = { handle };
+module.exports = { handle, primeCache };
