@@ -2,6 +2,13 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.119
+
+## Grafana 也收到回环 + 体检不再误报它
+
+- `tools/monitoring/docker-compose.yml`：`GF_SERVER_HTTP_ADDR` 从 `0.0.0.0` 改成 `127.0.0.1`，`GF_SERVER_ROOT_URL` / `GF_SERVER_DOMAIN` 改成公网域名 `grafana.jianghugs.shop`。3000 端口从局域网消失 —— v0.29.118 面板绑回环后，局域网已经打不开面板，那条 `lanUrl` 分支本来就是死的，收掉没有任何功能损失。公网访问仍走 `grafana.jianghugs.shop`（Caddy 反代 + 面板口令）。
+- 体检的 Grafana 项改成「本机回环 → lanUrl → url」依次探活。之前只探 `lanUrl`（`http://192.168.0.59:3000`），Grafana 绑回环后它会直接 `fetch failed`，把体检刷成一条假 warn。Grafana 换到别的机器部署时回环探不通还会自然回落。
+
 ## v0.29.118
 
 ## 收敛暴露面 + 给容器加资源上限
