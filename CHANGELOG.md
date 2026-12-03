@@ -2,6 +2,10 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.130
+
+- fix(state)：`saveState` 与首次创建路径的临时文件名都带上 pid，两个进程共用 data 目录同时保存时不会再往同一个 `.tmp` 交错写、被 rename 成半份 JSON
+
 ## v0.29.129
 
 ### access 日志保留从 ~8 天延长到 ~60 天
