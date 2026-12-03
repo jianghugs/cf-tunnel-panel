@@ -260,8 +260,9 @@ async function handle(p, req, res, url) {
   // --- Cloudflare API 增强：验证 token / 账号域名发现 / 隧道详情 / DNS 记录 ---
   if (p === '/api/traffic') {
     const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 12));
-    // 72 小时以内直接读日志（准确、逐桶 ok/err）；更长的窗口日志已经滚掉了，读小时聚合
-    if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.hourBuckets(hours) });
+    // 24 小时以内直接读日志（准确、逐桶 ok/err）；更长的窗口走小时聚合：
+    // 计数与日志版逐桶一致（2026-12-03 逐小时核对无误），而日志这边要读满 4MB、72 小时档首次 169ms
+    if (hours > 24) return sendJson(res, 200, { ok: true, ...hitstats.hourBuckets(hours) });
     return sendJson(res, 200, { ok: true, ...trafficByHour(hours) });
   }
 
@@ -269,7 +270,7 @@ async function handle(p, req, res, url) {
   if (p === '/api/traffic/paths') {
     const hours = Math.min(168, Math.max(1, Number(url.searchParams.get('hours')) || 12));
     const top = Math.min(8, Math.max(1, Number(url.searchParams.get('top')) || 4));
-    if (hours > 72) return sendJson(res, 200, { ok: true, ...hitstats.pathGroups(hours, top) });
+    if (hours > 24) return sendJson(res, 200, { ok: true, ...hitstats.pathGroups(hours, top) });
     return sendJson(res, 200, { ok: true, ...trafficByPath(hours, top) });
   }
 

@@ -1458,7 +1458,7 @@ Object.assign(EN, EN_V0490);
 
 
 const EN_V0860 = {
-  '7 天口径来自小时聚合（只保计数，不保留延迟明细）': 'The 7-day window comes from hourly aggregates (counts only, no latency detail)',
+  '3 天以上的口径来自小时聚合（只保计数，不保留延迟明细）': 'Windows longer than 3 days come from hourly aggregates (counts only, no latency detail)',
   '小时聚合（不保留延迟明细）': 'Hourly aggregate (no latency detail)',
   '小时聚合不保留延迟明细，要看延迟请选 3 天以内': 'Hourly aggregates keep no latency detail; pick 3 days or less to see latency',
 };
