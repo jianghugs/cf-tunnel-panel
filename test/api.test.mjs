@@ -871,7 +871,7 @@ const au2 = await j('/api/audit?limit=20');
 ok('真实写请求仍然记审计', auReal.status === 200 && (au2.d.rows || []).some((r) => r.path === '/api/settings' && r.method === 'POST' && r.mutating === true), String(au2.d.rows.length));
 ok('审计不记 GET /api/state（查看类不刷屏）', !(au.d.rows || []).some((r) => r.path === '/api/state' && r.ok), '');
 const auq = await j('/api/audit?q=' + encodeURIComponent('settings'));
-ok('审计支持关键字搜索', auq.d.ok && (auq.d.rows || []).every((r) => [r.action, r.path, r.actor, r.ip].join(' ').toLowerCase().includes('settings')), String((auq.d.rows || []).length));
+ok('审计支持关键字搜索', auq.d.ok && (auq.d.rows || []).every((r) => [r.action, r.path, r.actor, r.ip, r.target].join(' ').toLowerCase().includes('settings')), String((auq.d.rows || []).length));
 
 // ---- 审计趋势 ----
 const sTr = await j('/api/audit/trend?hours=3');
@@ -1070,6 +1070,18 @@ ok('退出全部设备：返回踢掉数量并清 cookie', all.status === 200 &&
 
   // v0.13.3：缓存预热接口（无命名隧道时给人话 400，不能 500）
   const warmBefore = ((await j('/api/state')).d.state.warm) || {};
+  const stRec = await j('/api/state');
+  ok('/api/state 暴露 recovery 字段（没恢复过就是 null）',
+    !!(stRec.d) && Object.prototype.hasOwnProperty.call(stRec.d, 'recovery')
+      && (stRec.d.recovery === null || typeof stRec.d.recovery === 'object'),
+    `recovery=${JSON.stringify(stRec.d && stRec.d.recovery).slice(0, 120)}`);
+
+  const scState = await j('/api/selfcheck?scope=all&nocache=1');
+  const stItem = ((scState.d.checks || []).find((c) => c.id === 'state') || {});
+  ok('体检的状态文件项检查可解析性与备份新鲜度',
+    /可解析/.test(stItem.detail || '') && /备份/.test(stItem.detail || ''),
+    `${stItem.status} · ${stItem.detail}`);
+
   const warm = await j('/api/cf/cache/warm', { method: 'POST', body: {} });
   ok('预热接口可用', warm.status === 200 || warm.status === 400, `${warm.status} ${JSON.stringify(warm.d).slice(0, 80)}`);
   if (warm.status === 200) {

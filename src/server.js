@@ -486,6 +486,8 @@ async function handler(req, res) {
     return sendJson(res, 200, {
       version: VERSION,
       mode: lease.isLeader() ? 'leader' : 'standby',
+      // 本次启动如果是从备份救回来的，前端要显著提示（null = 没发生）
+      recovery: (_state.lastRecovery && _state.lastRecovery()) || null,
       // 角色要下发：前端据此把「只读账号点一下才 403」变成「一开始就禁用」
       role: auth.role || 'admin',
       perms: perm.permsOf(auth),
@@ -604,6 +606,18 @@ async function handler(req, res) {
 
 // ---------------------------------------------------------------- 启动
 loadState();
+// 从备份救回配置这件事必须让人知道：日志 + 审计 + 通知，每个进程启动只做一次
+(function reportStateRecovery() {
+  const rec = _state.lastRecovery && _state.lastRecovery();
+  if (!rec) return;
+  log(`[state] 本次启动从备份恢复了配置：${rec.from}（规则 ${rec.routes} 条 / 出口 ${rec.tunnels} 条），原因：${rec.reason}`, 'panel');
+  try {
+    auditRecord({ actor: '(系统)', ip: '127.0.0.1', method: 'SYSTEM', path: '/state/recover', status: 200, action: '从备份恢复配置', target: rec.from });
+  } catch { /* 审计写不进去也不能拦住启动 */ }
+  const when = rec.backupAt ? new Date(rec.backupAt).toLocaleString('zh-CN', { hour12: false }) : '时间未知';
+  _notify.notify('stateRecover', '面板配置是从备份恢复的',
+    `原 state.json 读不出来（${rec.reason}），已用 ${rec.from}（${when}）恢复：规则 ${rec.routes} 条、出口 ${rec.tunnels} 条。坏文件另存为 ${rec.corrupt}，请核对配置后再继续。`).catch(() => {});
+})();
 
 // 会话持久化：落盘的只是 cookie 值的哈希，「记住我」30 天，普通登录 7 天
 const _restored = session.init(require('path').join(DATA_DIR, 'sessions.json'));

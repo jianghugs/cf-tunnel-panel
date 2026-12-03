@@ -14,7 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { ACCESS_LOG_FILE, CADDY_ADMIN, DATA_DIR, STATE_FILE, pkgVersion } = require('./paths');
+const { ACCESS_LOG_FILE, BACKUP_DIR, CADDY_ADMIN, DATA_DIR, STATE_FILE, pkgVersion } = require('./paths');
 
 const TIMEOUT = 3000;
 
@@ -304,9 +304,32 @@ async function runChecks(state, ctx = {}, opts = {}) {
     const st = fs.statSync(STATE_FILE);
     const ageMin = Math.round((Date.now() - st.mtimeMs) / 60000);
     fs.accessSync(STATE_FILE, fs.constants.W_OK);
+    // 「存在且可写」不够：内容坏掉时面板会带着默认配置起来，体检照样是绿的。
+    let parseErr = '';
+    try { JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch (e) { parseErr = e.message; }
+    // 备份新鲜度：真坏的那天，得有一份能用的备份兜底
+    let bkCount = 0;
+    let bkAgeH = null;
+    try {
+      let newest = 0;
+      for (const f of fs.readdirSync(BACKUP_DIR)) {
+        if (!f.endsWith('.json')) continue;
+        bkCount += 1;
+        try {
+          const m = fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs || 0;
+          if (m > newest) newest = m;
+        } catch { /* 单份读不到不影响判断 */ }
+      }
+      if (newest) bkAgeH = Math.round((Date.now() - newest) / 3600000);
+    } catch { /* 没有备份目录 */ }
+    const bk = bkCount ? `最近备份 ${bkAgeH == null ? '?' : bkAgeH} 小时前（${bkCount} 份）` : '没有可用备份';
+    if (parseErr) {
+      return { status: 'fail', detail: `${path.basename(STATE_FILE)} 无法解析（${parseErr}）——面板会用默认配置起来，请立刻从备份恢复` };
+    }
+    const stale = bkAgeH != null && bkAgeH > 24 * 7;
     return {
-      status: 'ok',
-      detail: `${path.basename(STATE_FILE)} ${kb(st.size)} · ${ageMin} 分钟前改过`,
+      status: stale ? 'warn' : 'ok',
+      detail: `${path.basename(STATE_FILE)} ${kb(st.size)} · ${ageMin} 分钟前改过 · 可解析 ✔ · ${bk}`,
     };
   });
 

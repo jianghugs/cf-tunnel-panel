@@ -15,6 +15,7 @@ let state = defaultState();
 let lastMtime = 0;        // 上次读到的 state.json mtime
 let lastWriteAt = 0;      // 本实例上次写盘的时刻
 let lastCheckAt = 0;
+let lastRecovery = null;  // 上次启动时从备份救回配置的记录（没发生就一直是 null）
 
 function defaultState() {
   return {
@@ -36,7 +37,7 @@ function defaultState() {
         // 多通道：每条 {id,name,format,url,secret,enabled}；为空时回落到下面的 url/format（老配置）
         channels: [],
         secret: '',       // 钉钉/飞书「加签」密钥（可选），只在 URL 里有 sign 校验时才需要
-        events: { tunnelDown: true, tunnelUp: true, urlChange: true, caddyFail: true, sessionIp: true, loginNewIp: true, errorSpike: true, loginFail: true, authScan: true, selfcheck: true, promAlert: true },
+        events: { tunnelDown: true, tunnelUp: true, urlChange: true, caddyFail: true, sessionIp: true, loginNewIp: true, errorSpike: true, loginFail: true, authScan: true, selfcheck: true, promAlert: true, stateRecover: true },
         cooldownSec: 300,  // 同一事件多少秒内不重复提醒（0 = 不冷却）
         quietHours: '',    // 静默时段，如 "23:00-07:00"，可逗号分隔多段
         // 自定义文案模板（留空 = 用默认）：可用占位符 {event} {title} {text} {host} {time} {running}/{total}
@@ -230,23 +231,108 @@ function normalizeTunnels() {
 // 都是拿一份空 state 直接 pushCaddy，把线上 6 条规则冲成 1 条。
 let freshState = false;
 
+// 把一段 state.json 文本解析并装进模块变量（首次加载与「从备份恢复」共用同一条路径）
+function applyRaw(raw) {
+  const parsed = JSON.parse(raw);
+  migrateState(parsed);
+  state = deepDefault(parsed, defaultState());
+  state.version = 3;
+  normalizeTunnels();
+  freshState = false;
+}
+
+// state.json 读不出来 / 解析不了时，从 data/backups 里捞一份能用的救回来。
+// 注意：备份是直接 JSON.stringify(state) 落盘的 —— 如果内存里已经坏了，备份也会是坏的，
+// 所以必须逐份 JSON.parse 校验，并优先挑 routes/tunnels 非空的那份。
+function recoverFromBackup(err) {
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const corrupt = `${STATE_FILE}.corrupt-${stamp}`;
+  try {
+    fs.renameSync(STATE_FILE, corrupt);
+  } catch (e) {
+    log(`[state] 坏文件改名失败：${e.message}`);
+  }
+
+  let files = [];
+  try {
+    files = fs.readdirSync(BACKUP_DIR)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => {
+        const p = path.join(BACKUP_DIR, f);
+        let m = 0;
+        try { m = fs.statSync(p).mtimeMs || 0; } catch { /* 读不到时间就排在最老 */ }
+        return { f, p, m };
+      })
+      .sort((a, b) => b.m - a.m);
+  } catch { /* 没有备份目录 */ }
+
+  let pickMe = null;
+  for (const it of files) {
+    let obj = null;
+    try { obj = JSON.parse(fs.readFileSync(it.p, 'utf8')); } catch { continue; }  // 这份也坏，跳过
+    const nR = Array.isArray(obj.routes) ? obj.routes.length : 0;
+    const nT = Array.isArray(obj.tunnels) ? obj.tunnels.length : 0;
+    const cand = { f: it.f, m: it.m, raw: JSON.stringify(obj, null, 2), nR, nT };
+    if (nR > 0 || nT > 0) { pickMe = cand; break; }   // 优先「有内容」的那份
+    if (!pickMe) pickMe = cand;                       // 兜底：空配置也比默认配置强
+  }
+  if (!pickMe) return null;
+
+  try {
+    const tmp = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmp, pickMe.raw, { mode: 0o600 });
+    fs.renameSync(tmp, STATE_FILE);
+  } catch (e) {
+    log(`[state] 把备份写回失败：${e.message}`);
+    return null;
+  }
+  try {
+    applyRaw(pickMe.raw);
+  } catch (e) {
+    log(`[state] 备份内容也无法应用：${e.message}`);
+    return null;
+  }
+  lastMtime = Date.now();
+  lastWriteAt = Date.now();
+  log(`[state] 已从备份恢复配置：${pickMe.f}（规则 ${pickMe.nR} 条 / 出口 ${pickMe.nT} 条），坏文件另存为 ${path.basename(corrupt)}`);
+  return {
+    at: Date.now(),
+    from: pickMe.f,
+    backupAt: pickMe.m || 0,
+    routes: pickMe.nR,
+    tunnels: pickMe.nT,
+    corrupt: path.basename(corrupt),
+    reason: String((err && err.message) || '未知错误'),
+  };
+}
+
 function loadState() {
   try {
     const st = fs.statSync(STATE_FILE);
     lastMtime = st.mtimeMs || 0;
-  } catch { /* 文件不存在时由下面的 catch 处理 */ }
+  } catch { /* 文件不存在：下面 readFileSync 会抛 ENOENT */ }
+
+  let raw = null;
   try {
-    const raw = fs.readFileSync(STATE_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    migrateState(parsed);
-    state = deepDefault(parsed, defaultState());
-    state.version = 3;
-    normalizeTunnels();
-    freshState = false;
+    raw = fs.readFileSync(STATE_FILE, 'utf8');
   } catch (e) {
-    if (e.code !== 'ENOENT') log(`[state] 读取失败，使用默认配置: ${e.message}`);
-    normalizeTunnels();
-    freshState = e.code === 'ENOENT';
+    if (e.code === 'ENOENT') {   // 真·首次启动：用默认配置，别去动备份
+      normalizeTunnels();
+      freshState = true;
+      return;
+    }
+    log(`[state] 读取失败（${e.message}），尝试从备份恢复`);
+    lastRecovery = recoverFromBackup(e);
+    if (!lastRecovery) { normalizeTunnels(); freshState = false; }
+    return;
+  }
+
+  try {
+    applyRaw(raw);
+  } catch (e) {
+    log(`[state] 解析失败（${e.message}），尝试从备份恢复`);
+    lastRecovery = recoverFromBackup(e);
+    if (!lastRecovery) { normalizeTunnels(); freshState = false; }
   }
 }
 
@@ -558,4 +644,4 @@ const { LB_POLICIES, METHODS } = require('./paths');
  */
 function setState(next) { state = next; }
 
-module.exports = { isFreshState, maybeReloadState, acquireLock, stateProxy, setState, deepDefault, defaultOrigin, defaultState, loadState, migrateState, newTunnel, normalizeTunnels, publicRoute, publicSettings, saveState, state, validateRoutes };
+module.exports = { isFreshState, maybeReloadState, acquireLock, stateProxy, setState, deepDefault, defaultOrigin, defaultState, loadState, migrateState, newTunnel, normalizeTunnels, publicRoute, publicSettings, saveState, state, validateRoutes, lastRecovery: () => lastRecovery };

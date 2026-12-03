@@ -324,6 +324,26 @@ function paintLastLogin() {
 
 // 备份实例提示条：正常访问（经 Caddy）不会落到 standby —— 只会把流量给 leader（见 /api/slot-health）。
 // 所以用户看到这条，八成是直接打开了备份实例的端口。写清楚，省得他以为面板坏了。
+// 本次启动如果是从备份救回配置的，顶部常驻提示；点了「知道了」只记住这一次
+function paintRecoverBar(d) {
+  const bar = $('#recoverBar');
+  if (!bar) return;
+  const r = d && d.recovery;
+  if (!r) { bar.classList.add('hidden'); return; }
+  const key = 'cfp-recover-dismissed';
+  if (localStorage.getItem(key) === String(r.at)) { bar.classList.add('hidden'); return; }
+  const when = r.backupAt ? new Date(r.backupAt).toLocaleString('zh-CN', { hour12: false }) : '时间未知';
+  bar.classList.remove('hidden');
+  bar.innerHTML = `<span class="bico">!</span><div class="msg">本次启动时 <code>state.json</code> 读不出来（${esc(r.reason)}），已自动从 <b>${esc(r.from)}</b>（${esc(when)}）恢复：规则 ${r.routes} 条、出口 ${r.tunnels} 条。坏文件另存为 <code>${esc(r.corrupt)}</code>，请核对配置后再继续用。</div><div class="acts"><button class="sm" data-dismiss="1">知道了</button></div>`;
+  const btn = bar.querySelector('[data-dismiss]');
+  if (btn) {
+    btn.addEventListener('click', () => {
+      localStorage.setItem(key, String(r.at));
+      bar.classList.add('hidden');
+    });
+  }
+}
+
 function paintStandbyBar(d) {
   const bar = $('#standbyBar');
   if (!bar) return;
@@ -631,6 +651,7 @@ async function refresh() {
     paintRules(d);
     await paintStats(d);
     paintStandbyBar(d);
+    paintRecoverBar(d);
     await paintCharts();
     paintGrafana(d);
     await paintWarmHint(d);
