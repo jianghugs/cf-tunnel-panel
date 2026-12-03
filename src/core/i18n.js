@@ -1502,6 +1502,71 @@ const EN_V0870 = {
 Object.assign(EN, EN_V0870);
 
 // v0.29.88：域名到期卡布局修复 + 命名隧道「入口与去向」说明
+const EN_V1230 = {
+  // 图表卡片底部的小标签是「合计 <b>1094</b> 次」这种分片结构，整句正则命中不了，
+  // 只能按文本节点的粒度给短词建条目（translateTree 逐文本节点查字典）。
+  '合计': 'sum',
+  '峰值': 'peak',
+  '次': 'times',
+  '次改动': 'changes',
+  '区间最低': 'min',
+  '/小时': '/h',
+  '错误': 'errors',
+  '失败': 'failed',
+  '当前': 'now',
+  '在线': 'online',
+  '这段时间没人动过': 'nothing changed in this window',
+  '挂载是': 'mounted at',
+  '，权限靠': ', permissions via',
+  '补上宿主 docker 组 gid；改完要滚动升级一次才生效，不修也不影响其它功能。':
+    'Add the host docker group gid and run a rolling upgrade for it to take effect. Nothing else breaks without it.',
+  '· 最慢': '· slowest',
+  // 审计动作名由后端 actionOf()/auditRecord() 生成中文，前端渲染时过 t()；
+  // 这些是最常见的几十条，没覆盖到的会原样显示中文（可接受，属数据）。
+  '查看': 'view',
+  '登录': 'sign in', '登录成功': 'signed in', '登录失败': 'sign-in failed',
+  '登录成功（二次验证）': 'signed in (2FA)', '登录成功（恢复码）': 'signed in (recovery code)',
+  '修改代理规则': 'edit routes', '修改全局设置': 'edit settings',
+  '修改隧道出口': 'edit tunnel', '新建隧道出口': 'add tunnel', '删除隧道出口': 'delete tunnel',
+  '启停隧道出口': 'toggle tunnel', '启动全部出口': 'start all tunnels', '停止全部出口': 'stop all tunnels',
+  '一键新建出口': 'quick-create tunnel',
+  '新建一次性分享': 'add share', '删除分享链接': 'delete share',
+  '清除边缘缓存': 'purge edge cache', '预热边缘缓存': 'warm edge cache',
+  '回滚配置': 'rollback config', '导入配置': 'import config', '按声明应用配置': 'apply declared config',
+  '保存配置快照': 'save config snapshot',
+  '新建 DNS 记录': 'add DNS record', '删除 DNS 记录': 'delete DNS record',
+  '云端建隧道': 'create tunnel in cloud', '云端删隧道': 'delete tunnel in cloud',
+  '加公共主机名': 'add public hostname', '删公共主机名': 'delete public hostname',
+  '面板登录口令/账号变更': 'change panel password/user',
+  '改面板口令并踢掉所有会话': 'change panel password (sessions revoked)',
+  '只读账号变更': 'change readonly account', '运维账号变更': 'change operator account',
+  '二次验证设置变更': 'change 2FA settings', '开启二次验证': 'enable 2FA',
+  '踢掉其它会话': 'revoke other sessions', '踢掉登录会话': 'revoke session',
+  '退出全部会话': 'sign out everywhere', '退出全部登录会话': 'sign out all sessions',
+  '发测试通知': 'send test notification', '重发通知': 'resend notification',
+  '链路自测': 'link self-test', '本机回环测速': 'loopback speed test',
+  '测上游可达性': 'probe upstream', 'WebSocket 自测': 'WebSocket self-test',
+  '接收外部告警回调': 'receive alert callback', '会话来源 IP 变更': 'session IP changed',
+  '保存域名到期表': 'save domain expiry table', '关闭维护模式': 'turn maintenance off',
+  '新建面板用户': 'add panel user', '删除面板用户': 'delete panel user',
+  '修改用户权限': 'change user permissions', '重置用户密码': 'reset user password',
+  '停用用户': 'disable user',
+  '跳过首次配置向导': 'skip setup wizard', '重新打开首次配置向导': 'reopen setup wizard',
+  '创建 API 令牌': 'create API token', '吊销 API 令牌': 'revoke API token',
+  // 设置页补充
+  '密钥': 'Secret',
+  '字母数字与 . _ - @，1–40 位': 'Letters, digits and . _ - @, 1–40 chars',
+  '至少 6 位': 'At least 6 characters',
+  'TOTP 二维码': 'TOTP QR code',
+  '192.168.0.108 或 nas.local': '192.168.0.108 or nas.local',
+  'curl -sI https://<域名>': 'curl -sI https://<domain>',
+  '填好上面三项点「生成链接」，会得到一个带 token 的临时地址。到期会自动从 Caddy 摘掉，不用手动删。':
+    'Fill in the three fields above and click "Create link" to get a temporary token URL. It is removed from Caddy automatically when it expires — no need to delete it yourself.',
+  '/api/v1（留空不重写）': '/api/v1 (leave empty for no rewrite)',
+  '下钻：最近 2xx 的曲线与明细': 'Drill down: recent 2xx curve and details',
+  '只显示状态码 ≥500 的请求': 'Show only requests with status ≥ 500',
+};
+
 const EN_V0900 = {
   '「试自动查」会依次问 Cloudflare、该后缀的注册局、以及常见注册商的 RDAP，查到就直接填上；都查不到（有些注册商不开放）再手填。': 'Lookup asks Cloudflare, then the registry for that TLD, then common registrars over RDAP; if it finds the date it fills it in, otherwise type it by hand (some registrars do not publish RDAP).',
   '边缘缓存还没预热过，第一个访客要等资源从源站拉一遍。点「立即预热」跑一次就好（十几秒）。': 'The edge cache has never been warmed, so the first visitor waits for assets to come from the origin. Hit "Warm now" once (about ten seconds).',
@@ -1583,6 +1648,7 @@ const EN_V1160 = {
   '重置恢复码': 'Regenerated recovery codes',
 };
 Object.assign(EN, EN_V1160);
+Object.assign(EN, EN_V1230);
 
 // ===== v0.29.117 英文覆盖补齐：英文界面里仍然显示中文的固定文案 =====
 const EN_V1170 = {

@@ -292,6 +292,44 @@ const NUMPAT = [
   [/^面板刚更新到 (v[\d.]+)：.*$/, 'Panel just updated to $1: the browser and edge cache still hold the previous version, so the first visit is slower. Click warm-up to prepare the new assets (about ten seconds); this notice disappears by itself once done.'],
   [/^进程退出 code=(\d+)$/, 'process exited with code $1'],
   [/^重连 ×(\d+)$/, 'reconnects ×$1'],
+  // v0.29.123：图表 aria-label / 下钻 title / 命中计数 —— 英文界面最后一批长句
+  [/^最近 (\d+) 小时访问量柱状图：合计 (\d+) 次，其中错误 (\d+) 次，峰值 (\d+) 次\/小时；每根柱子的具体数值可用鼠标悬停查看$/, 'Last $1h traffic: $2 requests, $3 errors, peak $4/h. Hover a bar for its exact value.'],
+  [/^最近 (\d+) 小时访问量柱状图：合计 (\d+) 次，其中错误 (\d+) 次，峰值 (\d+) 次\/小时$/, 'Last $1h traffic: $2 requests, $3 errors, peak $4/h'],
+  [/^最近 (\d+) 小时变更趋势柱状图：合计 (\d+) 次改动，失败 (\d+) 次；每根柱子的具体数值可用鼠标悬停查看$/, 'Last $1h changes: $2 changes, $3 failed. Hover a bar for its exact value.'],
+  [/^最近 (\d+) 小时变更趋势柱状图：合计 (\d+) 次改动，失败 (\d+) 次$/, 'Last $1h changes: $2 changes, $3 failed'],
+  [/^出口在线数历史折线图：当前 (\d+) \/ (\d+) 在线，区间最低 (\d+)，共 (\d+) 个采样点$/, 'Exit online history: $1/$2 online now, min $3, $4 samples'],
+  [/^最近 (\d+) 小时各规则流量堆叠图：(.+)$/, 'Last $1h traffic by rule: $2'],
+  [/^合计 (\d+) 次，其中错误 (\d+) 次，峰值 (\d+) 次\/小时$/, 'sum $1, $2 errors, peak $3/h'],
+  [/^另外 (\d+) 条请求打在不属于任何出口的域名上（.*）$/, '$1 more requests hit a domain not bound to any exit (click to see which)'],
+  [/^上次体检 (\d+) 分钟前：(\d+)\/(\d+) 项通过 点进「监控」页可以重新体检$/, 'Checked $1 min ago: $2/$3 passed. Open Monitor to re-run.'],
+  [/^上次体检 (\d+) 小时前：(\d+)\/(\d+) 项通过 点进「监控」页可以重新体检$/, 'Checked $1 h ago: $2/$3 passed. Open Monitor to re-run.'],
+  [/^上次体检 (.+?)前：(\d+)\/(\d+) 项通过 点进「监控」页可以重新体检$/, 'Checked $1 ago: $2/$3 passed. Open Monitor to re-run.'],
+  [/^只显示状态码 ≥(\d+) 的请求$/, 'Show only requests with status ≥ $1'],
+  [/^下钻：最近 (2xx|3xx|4xx|5xx) 的曲线与明细$/, 'Drill down: recent $1 curve and details'],
+  [/^最近窗口里这个路径命中 (\d+) 次$/, 'This path matched $1 times in this window'],
+  [/^(\d+)\/(\d+) 出口在线 · 体检 (\d+)\/(\d+)$/, '$1/$2 exits online · checks $3/$4'],
+  [/^(.+?) · (\d+) 次$/, '$1 · $2 times'],
+  [/^(\d+) 分 (\d+) 秒$/, '$1 min $2 s'],
+  [/^(\d+) 次没命中任何规则（(.+?)），其中 5xx (\d+)$/, '$1 requests matched no rule ($2), $3 of them 5xx'],
+  [/^当前 (v[\d.]+)$/, 'current $1'],
+  [/^· 最慢 (\d+)$/, '· slowest $1'],
+  // 监控页的体检历史：柱状条 title 是「12-03 02:25 · 16/16 通过」这种日期+结果组合，
+  // 全部由数据拼出来，只能按形状匹配；顺序上「· 快速 ·」「· N 项警告 失败：」要先于普通形状。
+  [/^(\d{2}-\d{2} \d{2}:\d{2}) · 快速 · (\d+)\/(\d+) 通过$/, '$1 · quick · $2/$3 passed'],
+  [/^(\d{2}-\d{2} \d{2}:\d{2}) · (\d+)\/(\d+) 通过 · (\d+) 项警告 失败：(.+)$/, '$1 · $2/$3 passed · $4 warnings, failed: $5'],
+  [/^(\d{2}-\d{2} \d{2}:\d{2}) · (\d+)\/(\d+) 通过 · (\d+) 项警告$/, '$1 · $2/$3 passed · $4 warnings'],
+  [/^(\d{2}-\d{2} \d{2}:\d{2}) · (\d+)\/(\d+) 通过$/, '$1 · $2/$3 passed'],
+  [/^上次体检（(.+?)）有 (\d+) 项失败：(.+)$/, 'Last check $1 ago: $2 failed — $3'],
+  [/^上次体检 (\d+) 分钟前：(\d+)\/(\d+) 项通过 失败项：(.+)$/, 'Last check $1 min ago: $2/$3 passed — failed: $4'],
+  [/^上次体检 (\d+) 分钟前：(\d+)\/(\d+) 项通过 点进「监控」页可以重新体检$/, 'Last check $1 min ago: $2/$3 passed. Open Monitor to run it again'],
+  [/^更早的记录已被丢弃（只保留最近 (\d+) 次）—— 点一下看说明$/, 'Older records were dropped (only the latest $1 are kept) — click for details'],
+  [/^「快速」跳过要过 Cloudflare 的出口探测，通常 1 秒内出结果$/, '"Quick" skips exit probes that go through Cloudflare, usually finishes within a second'],
+  [/^次（(\d+)%）$/, 'times ($1%)'],
+  [/^保留最近 (\d+) 天，每天一个文件$/, 'keeps the last $1 days, one file per day'],
+  [/^面板自检 (\d+) 项失败$/, 'panel self-check: $1 failed'],
+  [/^连续 (\d+) 次启动失败（code=(\d+)），已暂停自动重试。看看上面的日志，修好后点「启动」。$/,
+    'Failed to start $1 times in a row (code=$2); auto-retry paused. Check the log above, fix it, then click Start.'],
+  [/^(\d+) 项通过，(\d+) 项提醒$/, '$1 passed, $2 warnings'],
 ];
 
 // 词组级兜底：只替换单位词，尽量不破坏语法
@@ -299,6 +337,7 @@ const WORDS = [
   ['次改动', ' changes'], ['次请求', ' requests'], ['其中错误', 'errors '], ['合计', 'sum '],
   ['个采样点', ' samples'], ['出口在线', ' exits online'], ['在线', ' online'],
   ['峰值', 'peak '], ['每秒', '/s'], ['小时', 'h'], ['分钟', 'min'], ['毫秒', 'ms'],
+  ['区间最低', 'min '], ['次没命中任何规则', ' matched no rule'], ['次改动', ' changes'],
 ];
 
 function tNum(s) {
@@ -390,8 +429,9 @@ function translateText(root) {
 /** 属性也翻：title / placeholder / aria-label / value（按钮文字走文本节点） */
 function translateAttrs(root) {
   if (LANG !== 'en') return;
-  root.querySelectorAll('[title],[placeholder],[aria-label]').forEach((el) => {
-    ['title', 'placeholder', 'aria-label'].forEach((attr) => {
+  // data-label 也要翻：手机端表格堆叠成卡片后，列名由 CSS 的 attr(data-label) 渲染出来
+  root.querySelectorAll('[title],[placeholder],[aria-label],[data-label]').forEach((el) => {
+    ['title', 'placeholder', 'aria-label', 'data-label'].forEach((attr) => {
       const v = el.getAttribute(attr);
       if (!v) return;
       const hit = dictLookup(v);

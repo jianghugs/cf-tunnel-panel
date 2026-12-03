@@ -149,7 +149,7 @@ function renderAudit() {
       <td data-label="时间">${fmtTime(r.at)}</td>
       <td data-label="谁">${esc(r.actor || '-')}${r.actor && r.actor.includes('只读') ? ' <span class="tag">只读</span>' : ''}</td>
       <td data-label="从哪"><span class="mono">${esc(r.ip || '-')}</span></td>
-      <td data-label="做了什么">${esc(r.action || r.path || '-')}</td>
+      <td data-label="做了什么">${esc(t(r.action || r.path || '-'))}</td>
       <td data-label="请求"><span class="mono">${esc(r.method)} ${esc(r.path)}</span></td>
       <td data-label="结果">${auditPill(r.ok, r.status)}</td>
     </tr>`).join('')}</tbody></table></div>
@@ -190,7 +190,7 @@ function fillAuditActions(list) {
   if (!sel || !Array.isArray(list) || !list.length) return;
   const cur = sel.value;
   const opts = ['<option value="">全部动作</option>'].concat(list.map((x) =>
-    `<option value="${esc(x.action)}">${esc(x.action)} ×${x.count}</option>`));
+    `<option value="${esc(x.action)}">${esc(t(x.action))} ×${x.count}</option>`));
   if (sel.dataset.n === String(list.length) && !cur) { /* 已经灌过且没选中，跳过重绘 */ }
   sel.innerHTML = opts.join('');
   if (cur) sel.value = cur;
