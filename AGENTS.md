@@ -253,6 +253,16 @@ ss -ltnp | grep 8080
 - 相关代码：`src/routes/cf.js` 的 `warmCache()`（路由与自愈共用）、`src/server.js` 的 `startLeaderWork()`、`src/core/web.js` 的 `warmPaths()`。
 - `/boot.js` 只有 250 字节（主题 + 语言），翻译字典在 `/dict.js`（1014 条，仅英文页面加载，带 `?v=` 一年 immutable）。别再把字典塞回 boot.js。
 
+## 🧱 容器都以 uid 1000 运行（Caddy 自 v0.29.118 起）
+
+面板镜像在 `Dockerfile` 里钉了 `USER 1000:1000`；Caddy 在 `docker-compose.yml` 里以 `user: "1000:1000"` 运行。
+
+**为什么 Caddy 还必须 `cap_add: ["NET_BIND_SERVICE"]`**：官方镜像给 `/usr/bin/caddy` 设了 file capability（`cap_net_bind_service=ep`，让非 root 能绑 80/443）。`cap_drop: ALL` 会把它从 bounding set 里拿掉，而带 file cap 的二进制在 exec 时要求该能力出现在 bounding set 中，否则直接 `exec /usr/bin/caddy: operation not permitted`。所以 `cap_drop: ALL` 与 `cap_add: [NET_BIND_SERVICE]` 必须成对出现。本项目只监听回环 `:8080` 与 `:20190`（都 >1024），这个能力实际用不上，纯为让二进制能启动。实测容器内 `CapEff=0`。
+
+**换机器 / 重建前要 chown 的**：`caddy_data` 与 `caddy_config` 两个 volume 的 `caddy/` 子目录必须属于 1000，否则 Caddy 写不了 `autosave.json` 与 `locks`、起不来。`data/caddy-logs` 本来就该是 1000（面板与 Caddy 共享）。
+
+**这张 Caddy 不存证书**：TLS 全由 Cloudflare 在边缘终结，Caddy 只监听 `127.0.0.1:8080` 处理明文 HTTP，`/data/caddy` 下只有 `instance.uuid` / `last_clean.json` / `locks`。所以「改 Caddy 用户会不会导致 ACME 证书失效」这个担心在这里不成立。
+
 ## 🔐 凭据只有一个出口：`src/core/redact.js`
 
 state 里的密钥字段（`panel.pass` / `users[].pass` / `tunnels[].token` / `routes[].basicAuth.hash` /

@@ -65,6 +65,14 @@ services:
     container_name: cf-tunnel-caddy
     network_mode: host
     restart: unless-stopped
+    # 不以 root 运行：Caddy 是全部流量的入口，降权后即使被攻破也拿不到宿主机 root。
+    # 镜像给 /usr/bin/caddy 设了 file capability（cap_net_bind_service=ep，官方做法让非 root 能绑 80/443），
+    # 所以 cap_drop ALL 之后必须把 NET_BIND_SERVICE 放回 bounding set，否则 exec 直接 "operation not permitted"。
+    # 本项目只监听 127.0.0.1:8080 与 127.0.0.1:20190（都 >1024），这个能力实际用不上，纯为让二进制能起。
+    user: "1000:1000"
+    cap_drop: ["ALL"]
+    cap_add: ["NET_BIND_SERVICE"]
+    security_opt: ["no-new-privileges:true"]
     # 注意：JSON 配置是 Caddy 的原生格式，不能加 --adapter json（那只有 caddyfile 等适配器才有）
     command: ["caddy", "run", "--config", "/etc/caddy/caddy.json"]
     volumes:
