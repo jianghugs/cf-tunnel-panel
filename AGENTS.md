@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.124）：生产 API 479/479、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 467/467 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.125）：生产 API 481/481、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 469/469 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -360,3 +360,17 @@ Caddy 2.x 的 HTTP server 超时是**扁平字段**，不是 Caddyfile 那个 `t
 1. `caddy validate` 只验证 config adapter，**不深度解码 http app**，未知字段它不管；
 2. 真正的验证是起一个一次性 Caddy（换个 8089/20299 端口）`caddy run` 一次，看 `/config/` 能不能读回来；
 3. 设置超时时不要设 `write_timeout` —— `/api/logs/stream` 是长连接，写超时会把 SSE 掐断（实测 12 秒 83 行无中断才算过）。
+
+### 🛟 state.json 损坏时会发生什么（v0.29.125 起）
+
+`src/core/state.js` 的 `loadState()` 读不出来或 `JSON.parse` 失败时，**不再静默回落默认配置**，而是：
+
+1. 把坏文件改名成 `data/state.json.corrupt-<ISO时间戳>`（留着取证，别手工删）；
+2. 从 `data/backups/` 由新到旧逐份 `JSON.parse` 校验，**优先挑 routes/tunnels 非空的那份**写回 `data/state.json`（备份里也可能有坏的，必须逐份验）；
+3. 写日志（`[state] 已从备份恢复配置：…`）+ 审计（动作「从备份恢复配置」，path `/state/recover`）+ 通知（事件 `stateRecover`）；
+4. `/api/state` 返回 `recovery: {at, from, backupAt, routes, tunnels, corrupt, reason}`（没发生就是 `null`），概览页顶部据此显示红色提示条。
+
+排查时记住三点：
+- 真·首次启动（`state.json` 不存在）**不会**碰备份，行为不变。
+- 备份全坏时仍回落默认配置，日志会写「备份里也没有可用配置」——这时只能手工找 `state.json.corrupt-*` 抢救。
+- 体检的「状态文件」项现在会真 `JSON.parse` 一遍，并显示最近备份有多新（>7 天算提醒）。**以前它只查文件存在，内容坏了照样绿**。
