@@ -253,6 +253,22 @@ ss -ltnp | grep 8080
 - 相关代码：`src/routes/cf.js` 的 `warmCache()`（路由与自愈共用）、`src/server.js` 的 `startLeaderWork()`、`src/core/web.js` 的 `warmPaths()`。
 - `/boot.js` 只有 250 字节（主题 + 语言），翻译字典在 `/dict.js`（1014 条，仅英文页面加载，带 `?v=` 一年 immutable）。别再把字典塞回 boot.js。
 
+## 🚪 监听地址与暴露面（v0.29.118 起）
+
+面板对外**只走 Cloudflare 隧道**，所以自己的端口一律绑回环：
+
+| 服务 | 监听 | 说明 |
+|---|---|---|
+| 面板两槽 | `127.0.0.1:8090` / `:8095` | 由 `PANEL_BIND` 控制（部署脚本与 compose 都设 `127.0.0.1`）；默认值仍是 `0.0.0.0` 兼容老部署 |
+| Caddy | `127.0.0.1:8080` / `:20190` | 隧道 ingress 指向 8080 |
+| Prometheus | `127.0.0.1:9090` | |
+| Alertmanager | `127.0.0.1:9093` | gossip 端口 `9094` 已用 `--cluster.listen-address=` 关掉（单实例不需要，原来它绑 `0.0.0.0`） |
+| cloudflared metrics | `127.0.0.1:<随机或配置的端口>` | **必须永远传 `--metrics 127.0.0.1:…`**：不传时 cloudflared 用自己默认的 `0.0.0.0:20241`，整个局域网都能 curl `/metrics` |
+
+仍对局域网开放的两个（都是设计如此，别再"顺手收掉"）：Grafana `:3000`（匿名 Viewer，面板首页要嵌图）、演示用 whoami `:8091`。
+
+**为什么面板不绑 0.0.0.0**：绑了等于把登录页、`/metrics`、`/badge.svg` 摊给整个内网。用户的实际访问方式是公网域名，收掉不影响使用。
+
 ## 🧱 容器都以 uid 1000 运行（Caddy 自 v0.29.118 起）
 
 面板镜像在 `Dockerfile` 里钉了 `USER 1000:1000`；Caddy 在 `docker-compose.yml` 里以 `user: "1000:1000"` 运行。
