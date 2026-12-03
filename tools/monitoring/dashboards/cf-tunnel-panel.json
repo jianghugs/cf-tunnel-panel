@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "refresh": "30s",
   "time": {
     "from": "now-6h",
@@ -1158,8 +1158,8 @@
     },
     {
       "type": "timeseries",
-      "title": "API 延迟 P95（按接口）",
-      "description": "v0.29.120 起面板自己记的耗时直方图。进程内累计、重启归零；rate 已处理计数器重置。/api/state 是前端轮询，天然最密。",
+      "title": "API 延迟（平均 / P95，按接口）",
+      "description": "v0.29.120 起面板自己记的耗时直方图。平均线永远有值；P95 在 5 分钟内样本太少时会是 nan（断点），属正常。",
       "datasource": {
         "type": "prometheus",
         "uid": "prom-main"
@@ -1176,9 +1176,18 @@
             "type": "prometheus",
             "uid": "prom-main"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(cf_api_ms_bucket[5m])))",
+          "expr": "sum by (path) (rate(cf_api_ms_sum[5m])) / sum by (path) (rate(cf_api_ms_count[5m]))",
           "refId": "A",
-          "legendFormat": "{{path}}"
+          "legendFormat": "{{path}} 平均"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prom-main"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(cf_api_ms_bucket[5m])))",
+          "refId": "B",
+          "legendFormat": "{{path}} P95"
         }
       ],
       "fieldConfig": {
