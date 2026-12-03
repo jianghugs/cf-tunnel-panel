@@ -117,7 +117,7 @@ hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 
 /* 侧栏工具条：主题 / 命令面板 / 语言 —— 单独一行，靠左、等宽，不再挤在 logo 下面 */
 .side-tools{display:flex;gap:6px;padding:2px 12px 10px}
-.side-tools .btn{flex:0 0 auto;min-width:34px;min-height:32px;justify-content:center;color:var(--dim)}
+.side-tools .btn,.side-tools .sm{flex:0 0 auto;min-width:34px;min-height:32px;justify-content:center;color:var(--dim)}
 .side-tools .btn:hover{color:var(--fg)}
 
 .nav{padding:2px 8px 6px;display:flex;flex-direction:column;gap:2px;overflow:auto}
@@ -190,7 +190,7 @@ html:not([data-theme="light"]) .topbar{background:color-mix(in srgb,var(--panel)
 .card > .hd h2{font-size:var(--fs-md)}
 .card > .hd > h2,.card > .hd > h3{white-space:nowrap}
 .card > .hd .sub{font-size:var(--fs-xs);color:var(--dim);min-width:0}
-.card > .hd .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+.card > .hd .right{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .card > .hd .right > button,.card > .hd .right > .sm,.card > .hd .right > .btn{white-space:nowrap;flex:0 0 auto}
 .card > .bd{padding:16px;min-width:0}
 .card > .bd.tight{padding:10px 12px}
@@ -205,7 +205,7 @@ html:not([data-theme="light"]) .topbar{background:color-mix(in srgb,var(--panel)
 
 /* ============ 5. 按钮 ============ */
 button,.btn,a.btn,a.sm{
-  font:inherit;font-size:var(--fs-sm);padding:7px 12px;border-radius:var(--radius-sm);cursor:pointer;
+  font:inherit;font-size:var(--fs-sm);padding:7px 12px;min-height:32px;border-radius:var(--radius-sm);cursor:pointer;
   border:1px solid var(--line2);background:var(--panel2);color:var(--fg);
   display:inline-flex;align-items:center;gap:6px;line-height:1.3;white-space:nowrap;
   transition:background .12s,border-color .12s,color .12s,box-shadow .12s,transform .06s;
@@ -221,7 +221,7 @@ button.danger,.btn.danger{color:var(--err);border-color:var(--err-line);backgrou
 button.danger:hover:not(:disabled),.btn.danger:hover:not(:disabled){background:var(--err-soft);border-color:var(--err)}
 button.ghost,.btn.ghost{background:transparent}
 button.ghost:hover:not(:disabled){background:var(--panel2)}
-button.sm,.btn.sm{font-size:var(--fs-xs);padding:4px 9px}
+button.sm,.btn.sm{font-size:var(--fs-xs);padding:4px 9px;min-height:28px}
 button.icon{padding:6px 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 /* 域名到期表：域名 / 到期日 / 操作 三列对齐。不写成 .row 是因为通用 input{width:100%}
@@ -627,7 +627,11 @@ details.tut[open]>summary{margin-bottom:8px}
 }
 
 /* ============ 19. 断点 900：侧栏折到顶部、单列 ============ */
-@media (max-width:900px){
+@media (max-width: 900px) {
+  /* 平板宽度下卡片头一行放不下：标题一行、右侧控件换到第二行并左对齐 */
+  .card > .hd{flex-wrap:wrap}
+  .card > .hd .right{margin-left:0;width:100%;justify-content:flex-start}
+
   /* 关键：1fr 的隐式 min-width 是 auto，会被最宽的子元素撑开整页。
      .grid2.top 是两列专用规则（0,2,0），这里的 .grid2（0,1,0）压不住它 → 必须同名权重地压回来 */
   .shell{grid-template-columns:minmax(0,1fr)}

@@ -40,6 +40,9 @@ COPY docs ./docs
 RUN chmod -R a+rX /app
 # 把「镜像里这份代码」的指纹写死进镜像；运行时再算一次，不一致就在 /healthz 里报 drift
 RUN node tools/codehash.js > .code-hash
+# 运行时用户钉在镜像里：compose / ha-up.sh 一直显式传 --user 1000:1000，
+# 但手动 docker run 很容易漏 —— 漏了就会以 root 跑、把 data 里的文件写成 root 属主。
+USER 1000:1000
 
 ENV TZ=Asia/Shanghai \
     PORT=8090 \
