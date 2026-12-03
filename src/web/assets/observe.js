@@ -87,7 +87,9 @@ function renderAccess() {
 
 async function loadAccess() {
   try {
-    const d = await api('/api/access?limit=200');
+    // 200 条大约 105KB，其中每行后端还要跑一次 simulateMatch 标规则；
+    // 一屏只看 PER_PAGE 条，100 条足够翻几页，省一半带宽和 CPU。
+    const d = await api('/api/access?limit=100');
     if (!d.available) {
       $('#accessBody').innerHTML = `<div class="hint">${esc(d.note || '还没有访问日志（有流量后这里会自动出现）')}</div>`;
       return;

@@ -50,10 +50,15 @@ function paintRules(d) {
 }
 
 async function paintStats(d) {
+  // 注意：这个常量必须放在函数最前面 —— 下面的 #statExitsX 赋值要用它，
+  // 而 const 有 TDZ，写在后面会 ReferenceError（曾因此把后面三张卡的渲染全带掉）。
+  const standby = d.mode === 'standby';
   const list = d.state.tunnels || [];
   const running = list.filter((t) => rtOf(t.id, d).status === 'running').length;
   $('#statExits').innerHTML = `${running}<small> / ${list.length}</small>`;
-  $('#statExitsX').textContent = running ? '有出口在线' : '当前没有出口在线';
+  $('#statExitsX').textContent = standby
+    ? '只读备份实例（出口由主实例承载）'
+    : (running ? '有出口在线' : '当前没有出口在线');
 
   const routes = d.state.routes || [];
   $('#statRules').textContent = (d.runtime.caddy && d.runtime.caddy.routeCount) || 0;
@@ -64,8 +69,14 @@ async function paintStats(d) {
 
   const ok = caddyOk(d);
   const c = (d.runtime.caddy) || {};
-  $('#statCaddy').innerHTML = ok ? '<span class="ok-hint">正常</span>' : '<span class="err-hint">异常</span>';
-  $('#statCaddyX').textContent = ok ? `监听 ${c.listen || ''}` : (c.error || '下发失败');
+  $('#statCaddy').innerHTML = standby
+    ? '<span class="muted">—</span>'
+    : (ok ? '<span class="ok-hint">正常</span>' : '<span class="err-hint">异常</span>');
+  // 备份实例按设计不推 Caddy：这里既不是「正常」也不是「异常」，给中性文案，
+  // 顺带把兜底文案改准 —— 从没推过（lastPush=0）跟推了失败是两回事。
+  $('#statCaddyX').textContent = standby
+    ? '只读备份实例不下发配置'
+    : (ok ? `监听 ${c.listen || ''}` : (c.error || (c.lastPush ? '下发失败' : '还没推过')));
 
   try {
     const a = await api('/api/access?limit=200&minimal=1');
@@ -309,6 +320,17 @@ function paintLastLogin() {
     + '。不是你？去「设置 → 登录会话」踢掉所有设备并改口令。</div><button class="bx" data-close>×</button>';
   bar.classList.remove('hidden');
   bar.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) bar.classList.add('hidden'); });
+}
+
+// 备份实例提示条：正常访问（经 Caddy）不会落到 standby —— 只会把流量给 leader（见 /api/slot-health）。
+// 所以用户看到这条，八成是直接打开了备份实例的端口。写清楚，省得他以为面板坏了。
+function paintStandbyBar(d) {
+  const bar = $('#standbyBar');
+  if (!bar) return;
+  if (!d || d.mode !== 'standby') { bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  bar.innerHTML = '<span class="bico">!</span><div class="msg">当前是<b>只读备份实例</b>：写操作会被拒绝，体检里「出口」「规则下发」两项按设计跳过。'
+    + '正常从面板域名访问不会落到这里 —— 你多半是直接打开了备份实例的地址（' + esc(location.host) + '）。</div>';
 }
 
 async function paintWarmHint(d) {
@@ -608,6 +630,7 @@ async function refresh() {
     paintExits(d);
     paintRules(d);
     await paintStats(d);
+    paintStandbyBar(d);
     await paintCharts();
     paintGrafana(d);
     await paintWarmHint(d);
