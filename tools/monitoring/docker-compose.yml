@@ -41,12 +41,14 @@ services:
     depends_on:
       - prometheus
     environment:
-      GF_SERVER_HTTP_ADDR: 0.0.0.0
+      # 面板对外只走 Cloudflare 隧道，面板首页的 Grafana 图也是走 https 公网域名，
+      # 所以 3000 没必要摊在局域网（v0.29.118 起面板本体已绑回环，局域网本来也进不来）。
+      GF_SERVER_HTTP_ADDR: 127.0.0.1
       GF_SERVER_HTTP_PORT: "3000"
       GF_SECURITY_ALLOW_EMBEDDING: "true"
       # 走公网域名时，Grafana 需要知道自己的外部地址（否则 /d/ 分享链接与重定向会指回 127.0.0.1）
-      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://192.168.0.59:3000}"
-      GF_SERVER_DOMAIN: "${GRAFANA_DOMAIN:-192.168.0.59}" 
+      GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-https://grafana.jianghugs.shop}"
+      GF_SERVER_DOMAIN: "${GRAFANA_DOMAIN:-grafana.jianghugs.shop}"
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
       GF_USERS_ALLOW_SIGN_UP: "false"

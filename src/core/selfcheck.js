@@ -256,17 +256,23 @@ async function runChecks(state, ctx = {}, opts = {}) {
   const gf = settings.grafana || {};
   push('grafana', 'Grafana', async () => {
     if (!gf.enabled) return { status: 'warn', detail: '没启用嵌入', hint: '设置 → 监控嵌入 → 打开「嵌入 Grafana」' };
-    // 优先打局域网地址：走公网主机名的话这一枪要穿过 Cloudflare，3 秒经常不够，
-    // 会变成「体检时好时坏」的假失败（v0.29.18 前它就是这样反复报超时）
-    const lan = trimUrl(gf.lanUrl);
-    const base = lan || trimUrl(gf.url);
-    if (!base) return { status: 'warn', detail: '没配地址' };
-    let r;
-    try {
-      r = await fetchText(`${base}/api/health`, 6000);
-    } catch (e) {
-      const to = /abort|timeout/i.test(String((e && e.message) || e));
-      return { status: 'warn', detail: `${base} → ${to ? '6 秒没响应（可能只是慢）' : String((e && e.message) || e)}`,
+    // 探活顺序：本机回环 → lanUrl → url。
+    // Grafana 由 tools/monitoring 的 compose 起在同一台机器上（network_mode: host），走回环最快，
+    // 也不受它绑哪个地址影响（v0.29.118 起它只绑 127.0.0.1，lanUrl 那种局域网地址会连不上）。
+    // 换到别的机器部署时，回环探不通会自然回落到 lanUrl / url。
+    // 不走公网主机名当首选：那一枪要穿过 Cloudflare，3 秒经常不够（v0.29.18 前就是这样反复报超时）。
+    const cands = ['http://127.0.0.1:3000', trimUrl(gf.lanUrl), trimUrl(gf.url)]
+      .filter((u, i, a) => u && a.indexOf(u) === i);
+    if (!cands.length) return { status: 'warn', detail: '没配地址' };
+    let base = '';
+    let r = null;
+    let lastErr = null;
+    for (const c of cands) {
+      try { r = await fetchText(`${c}/api/health`, 6000); base = c; break; } catch (e) { lastErr = e; }
+    }
+    if (!r) {
+      const to = /abort|timeout/i.test(String((lastErr && lastErr.message) || lastErr));
+      return { status: 'warn', detail: `${cands[0]} → ${to ? '6 秒没响应（可能只是慢）' : String((lastErr && lastErr.message) || lastErr)}`,
         hint: to ? '体检走的是面板本机出口；如果一直超时，看 Grafana 是不是正在重启。' : '' };
     }
     let db = '';
