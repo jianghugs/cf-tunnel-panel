@@ -661,6 +661,17 @@ const roRead = await rawFetch(B + '/api/state', { headers: { Authorization: roBa
 ok('只读账号可读', roRead.status === 200, String(roRead.status));
 const roWrite = await rawFetch(B + '/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: roBasic }, body: JSON.stringify({ panelTitle: 'hacked' }) });
 ok('只读账号写操作 403', roWrite.status === 403, String(roWrite.status));
+// 只读账号的「看」不能被当成「改」：这三个 POST 只探测、不写状态（/api/curl 能打任意 URL，仍然拒绝）
+const roHost = new URL(B).host;
+const roJson = { 'Content-Type': 'application/json', Authorization: roBasic };
+const roMatch = await rawFetch(B + '/api/match', { method: 'POST', headers: roJson, body: JSON.stringify({ host: 'panel.jianghugs.shop', path: '/x' }) });
+ok('只读账号可用模拟匹配', roMatch.status === 200, String(roMatch.status));
+const roUpTest = await rawFetch(B + '/api/rules/test', { method: 'POST', headers: roJson, body: JSON.stringify({ upstream: 'http://' + roHost }) });
+ok('只读账号可测上游连通', roUpTest.status === 200, String(roUpTest.status));
+const roWs = await rawFetch(B + '/api/ws-test', { method: 'POST', headers: roJson, body: JSON.stringify({ host: 'panel.jianghugs.shop', path: '/' }) });
+ok('只读账号可做 WS 自检', roWs.status === 200, String(roWs.status));
+const roCurl = await rawFetch(B + '/api/curl', { method: 'POST', headers: roJson, body: JSON.stringify({ url: 'http://' + roHost + '/healthz' }) });
+ok('只读账号仍不能随意发请求（/api/curl 403）', roCurl.status === 403, String(roCurl.status));
 const roBadUser = await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: 'a b!', pass: 'ropass1' }) });
 ok('只读账号名非法被拒', roBadUser.status === 400, String(roBadUser.status));
 await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: basic }, body: JSON.stringify({ user: '' }) });

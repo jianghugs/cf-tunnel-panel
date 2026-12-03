@@ -25,6 +25,12 @@ const POINT_PATHS = {
   sessions: [/^\/api\/sessions(\/|$)/],
 };
 
+/**
+ * 只读账号也能用的「探测类」POST：只读本地配置、或打**已配置**的上游，一个字节都不写。
+ * 故意不含 /api/curl —— 它能朝任意 URL 发请求，等于给只读账号一个内网探测跳板。
+ */
+const RO_SAFE = new Set(['/api/match', '/api/rules/test', '/api/ws-test']);
+
 const pointMeta = {};
 for (const p of users.POINTS) pointMeta[p.key] = p;
 
@@ -70,6 +76,8 @@ function check(auth, method, pathname) {
   if (role === 'admin') return { ok: true };
   if (p === '/api/logout') return { ok: true };            // 谁都能退出登录
   if (m === 'GET' || m === 'HEAD') return { ok: true };
+  // 「看」不等于「改」：模拟匹配 / 上游连通 / WS 自检都只读配置，只读账号也该能用。
+  if (role === 'viewer' && RO_SAFE.has(p)) return { ok: true };
   if (role === 'viewer') return { ok: false, error: '当前是只读账号，不能修改任何配置', code: 'readonly' };
   const point = pointOf(p);
   if (!point) return { ok: false, error: '这个操作没有对非管理员开放', code: 'forbidden' };
