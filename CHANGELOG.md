@@ -2,6 +2,14 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.113
+
+**槽位端口自检**：一键体检新增第 16 项「槽位与端口」——读 `/proc/net/tcp{,6}` 找 LISTEN，若同机另一个面板槽位上有进程在听却不回 `/api/slot-health`，直接报 warn（这类僵尸实例会一直占着端口、还可能把一个 CPU 核跑满）。
+
+**审计接口改为异步读**：`/api/audit` 原来同步读几 MB 的审计文件，会把事件循环卡十几毫秒；现在走 `fs.promises`（新增 `listAsync/statsAsync/actionsAsync`），5 秒 memo 与返回结构完全不变。
+
+**IPv4 兜底修一个小告警**：目标写成 IP 时不再把 IP 当 SNI（Node `DEP0123`），握手行为不变。
+
 ## v0.29.112
 
 ## 修复：只读备份实例上的两处「假红」
