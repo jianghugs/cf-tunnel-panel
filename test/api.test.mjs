@@ -567,6 +567,15 @@ await j('/api/settings', { method: 'POST', body: { notify: { quietHours: '', coo
 // 清空之后无法自动还原 —— 所以「已有真实通道」时整段跳过（CI 与临时实例上照常跑）。
 const _preChans = ((((await j('/api/state')).d || {}).state || {}).settings || {}).notify || {};
 const _preChanCount = Array.isArray(_preChans.channels) ? _preChans.channels.length : 0;
+const _preSecretCount = (_preChans.channels || []).filter((c) => c && c.hasSecret).length;
+if (_preChanCount > 0 && _preSecretCount > 0) {
+  // 护栏：前面的 /api/import 用的是脱敏导出（channels[] 里没有 secret），回灌时不能把真密钥抹成空。
+  const _nowN = ((((await j('/api/state')).d || {}).state || {}).settings || {}).notify || {};
+  const _nowList = Array.isArray(_nowN.channels) ? _nowN.channels : [];
+  const _nowSecret = _nowList.filter((c) => c && c.hasSecret).length;
+  ok('导入脱敏导出后通道密钥还在（不会被抹成空）', _nowSecret >= _preSecretCount,
+    `跑前 ${_preChanCount} 条 / 有密钥 ${_preSecretCount} → 现在 ${_nowList.length} 条 / 有密钥 ${_nowSecret}`);
+}
 if (_preChanCount) console.log(`    跳过通道写入测试：这台实例已有 ${_preChanCount} 条真实通道（脱敏不可还原，跑了会把它们清空）`);
 if (!_preChanCount) {
   const FAKE = '123456:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';

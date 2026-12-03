@@ -219,7 +219,7 @@ function chanRow(c) {
   const fmt = c.format || 'generic';
   const need = (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).secret;
   return `<tr data-cid="${esc(id)}">
-    <td data-label="名称"><input data-k="name" value="${esc(c.name || '')}" placeholder="例如：飞书群" /></td>
+    <td data-label="名称"><input data-k="name" value="${esc(c.name || '')}" placeholder="例如：飞书群" />${fmt === 'telegram' && c.enabled !== false && !c.hasSecret ? '<div class="hint err" style="margin-top:4px">缺 Bot Token，这条发不出去</div>' : ''}</td>
     <td data-label="格式"><select data-k="format">${Object.keys(NOTIFY_FMT).map((k) => `<option value="${k}"${k === fmt ? ' selected' : ''}>${esc(NOTIFY_FMT[k].label)}</option>`).join('')}</select></td>
     <td data-label="${fmt === 'telegram' ? 'chat_id' : '地址'}"><input data-k="url" value="${fmt === 'telegram' ? esc(c.chatId || '') : ''}" placeholder="${esc(fmt === 'telegram' ? (c.chatId ? '当前的 chat_id（可直接改）' : (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).ph) : (c.hasUrl ? '已配置（留空不改）' : (NOTIFY_FMT[fmt] || NOTIFY_FMT.generic).ph))}" /></td>
     <td data-label="密钥"><input data-k="secret" type="password" value="" placeholder="${esc(c.hasSecret ? '已配置（留空不改）' : (fmt === 'telegram' ? 'Bot Token：123456:AA…' : (need ? '有加签才需要' : '不需要')))}" ${need ? '' : 'disabled'} />

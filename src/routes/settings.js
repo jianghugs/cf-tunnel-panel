@@ -440,6 +440,27 @@ async function handle(p, req, res, url) {
       if (merged.settings && merged.settings.notify && !merged.settings.notify.url && state.settings.notify.url) {
         merged.settings.notify.url = state.settings.notify.url;
       }
+      // 多通道同理：脱敏导出里 channels[] 只有 hasUrl/hasSecret，没有 url/secret/chatId。
+      // 2026-12-02 这里漏过一次 —— 跑一遍全量 API 回归就把生产 Telegram 的 Bot Token 抹成了空，
+      // 表现是通道还挂在表里、点「测试」却报「没有启用任何通知通道」。
+      if (merged.settings && merged.settings.notify) {
+        const prevChans = (state.settings.notify && Array.isArray(state.settings.notify.channels))
+          ? state.settings.notify.channels : [];
+        const prevMap = new Map(prevChans.map((c) => [String((c && c.id) || ''), c]));
+        if (!Array.isArray(merged.settings.notify.channels) || !merged.settings.notify.channels.length) {
+          if (prevChans.length) merged.settings.notify.channels = prevChans;
+        } else {
+          merged.settings.notify.channels = merged.settings.notify.channels.map((c) => {
+            if (!c || typeof c !== 'object') return c;
+            const old = prevMap.get(String(c.id || ''));
+            if (!old) return c;
+            if (!String(c.secret || '').trim() && old.secret) c.secret = old.secret;
+            if (!String(c.url || '').trim() && old.url) c.url = old.url;
+            if (!String(c.chatId || '').trim() && old.chatId) c.chatId = old.chatId;
+            return c;
+          });
+        }
+      }
       // 面板/只读密码同样不能被脱敏导出抹掉：用户同名且文件里密码为空 → 沿用当前密码
       if (merged.panel) {
         if (!merged.panel.user && state.panel.user) merged.panel = state.panel;
