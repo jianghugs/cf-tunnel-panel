@@ -936,7 +936,11 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
     chk('设置页: 域名卡有保存与加行按钮', !!dst.querySelector('#btnSaveDomains') && !!dst.querySelector('#btnAddDomain'), '');
     const navd = dst.querySelector('.subnav');
     chk('设置页: 导航含「域名到期」', !!navd && /sec-domains/.test(navd.innerHTML), '');
-    const sjsd = fs.readFileSync('src/web/assets/settings.js', 'utf8');
+    // 设置页从 v0.29.128 起拆成 settings.js / settings-security.js / settings-ops.js，
+    // 这里读整个目录再断言 —— 原来只读 settings.js，代码一搬家就假红。
+    const sjsd = fs.readdirSync('src/web/assets')
+      .filter((f) => /^settings.*\.js$/.test(f))
+      .map((f) => fs.readFileSync('src/web/assets/' + f, 'utf8')).join('\n');
     chk('设置页: 域名行带「试自动查」', /data-probe/.test(sjsd) && /试自动查/.test(sjsd), '');
     wst.close();
   }

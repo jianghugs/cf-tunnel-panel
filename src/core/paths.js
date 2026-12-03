@@ -49,7 +49,7 @@ const PAGES = [
   { path: '/tools', file: 'tools', title: '工具箱', ico: '⚒' },
   { path: '/observe', file: 'observe', title: '观测', ico: '◔' },
   { path: '/monitor', file: 'monitor', title: '监控', ico: '◈' },
-  { path: '/settings', file: 'settings', title: '设置', ico: '⚙' },
+  { path: '/settings', file: 'settings', title: '设置', ico: '⚙', extra: ['settings-security', 'settings-ops'] },
   // 首次配置向导：hidden 表示不进侧栏导航，只在还没连上 Cloudflare 时把人带过来
   { path: '/setup', file: 'setup', title: '首次配置', ico: '✦', hidden: true },
 ];

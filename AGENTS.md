@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.126）：生产 API 481/481、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 469/469 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.128）：生产 API 481/481、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 469/469 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -395,3 +395,23 @@ bash tools/check-image.sh cf-tunnel-panel:0.29.126
 ```
 
 误判提醒：`docker images` 的 SIZE 列（499MB）把共享基础层也算进每个镜像，`docker image inspect --format '{{.Size}}'`（108MB）才是这个镜像自身的体积。**别拿前者判断“镜像变胖了”。**
+
+### 🗂️ 设置页拆成三个脚本（v0.29.128）
+
+改设置页的代码时别再只找 `settings.js` —— 它按功能拆过：
+
+| 文件 | 装什么 |
+|---|---|
+| `src/web/assets/settings.js` | 站点/维护/安全/通知通道/Grafana/系统信息/卡片搜索/分区切换 |
+| `src/web/assets/settings-security.js` | 二次验证 TOTP、用户与权限、面板登录、API 令牌 |
+| `src/web/assets/settings-ops.js` | 域名到期表、配置即代码、版本回滚、首次配置向导、异地备份 |
+
+三个脚本由 `src/core/paths.js` 的 PAGES 里 `extra: ['settings-security', 'settings-ops']` 挂上去（和 `/` 页挂 `tunnels.js` 同一个机制），共用全局的 `$ / api / toast / esc / loadState`。
+
+`settings.js` 里仍有 `let ST`（state 缓存），**只有它自己的 IIFE 内部能用**；搬出去的代码不要引用 `ST`，要用就自己 `await loadState()`。
+
+### 🕳️ `.then(...).catch(() => {})` 会静默吞掉 ReferenceError
+
+`settings.js` 里曾有一行 `const tp = (S.settings && S.settings.totp) || {};` —— `S` 从来没定义过。它在 `loadState().then(...)` 回调里，而那个 promise 链末尾挂着 `.catch(() => {})`，于是 ReferenceError 被吃掉，**后面三行（TOTP 卡片切换、恢复码计数、`loadUsers()`）从此再也没执行过**，页面不报错、console 干净、测试也没抓到（v0.29.128 才发现并修掉）。
+
+规矩：`then` 回调里不要出现裸变量名；`catch` 至少要 `console.warn`，别一律静默。
