@@ -16,6 +16,7 @@ const { pushCaddy } = require('./pusher');
 const { readAccess, sampleHistory, securityAttempts } = require('./insight');
 const history = require('./history');
 const audit = require('./audit');
+const insight = require('./insight');
 const { notify } = require('./notify');
 const lease = require('./lease');
 
@@ -43,7 +44,7 @@ let lastLoginAlert = 0;
 let lastScanAlert = 0;
 const prevTunnelStatus = new Map();   // 出口 id -> 上一次看到的状态（用来发现「恢复了」） // 采样节拍：每 12 次（12×5s=60s）落一个点
 function startMonitor() {
-  setInterval(() => {
+  setInterval(async () => {
     histTick += 1;
     // 出口恢复：上一次是 stopped/error/starting，这一次 running → 告诉用户一声
     try {
@@ -62,7 +63,8 @@ function startMonitor() {
     if (histTick % 60 === 0) {
       try {
         const now = Date.now();
-        const acc = readAccess(600);
+        // 带上 since：只读最近 5 分钟需要的字节（约 256KB），不再每次都啃 512KB
+        const acc = await insight.readAccessAsync(600, { since: now - 5 * 60 * 1000 });
         const rows = (acc && acc.rows) || [];
         const recent = rows.filter((r) => now - (r.at || 0) < 5 * 60 * 1000);
         const bad = recent.filter((r) => Number(r.status) >= 500);
@@ -79,7 +81,7 @@ function startMonitor() {
           alertOnlyLeader('authScan', '面板：有 IP 在反复试探受保护服务',
             `${worst.ip} 在 10 分钟内被拒 ${worst.count} 次\n打的规则：${(worst.rules || []).join('、') || '未命中规则'}\n可以在「代理规则」里给该路径加 IP 白名单或基础认证。`);
         }
-        const fails = (audit.list({ limit: 200 }).rows || []).filter((a) => a.action === '登录失败' && now - (a.at || 0) < 10 * 60 * 1000);
+        const fails = ((await audit.listAsync({ limit: 200 })).rows || []).filter((a) => a.action === '登录失败' && now - (a.at || 0) < 10 * 60 * 1000);
         if (fails.length >= 5 && now - lastLoginAlert > 15 * 60 * 1000) {
           lastLoginAlert = now;
           const ips = [...new Set(fails.map((f) => f.ip))].slice(0, 3).join('、');

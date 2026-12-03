@@ -212,24 +212,85 @@ function systemInfo() {
   };
 }
 
-function readAccess(limit = 100, opts = {}) {
-  // opts.maxBytes：往回读多少字节（默认 512KB）；opts.since：只要这个毫秒时间戳之后的记录
+// —— 访问日志的短缓存 + 自适应窗口（v0.29.114）——
+// 实测（生产 7.15MB access.log）：readAccess(600) 8.5ms、readAccess(4MB) 58~70ms、
+// securityAttempts(10 分钟窗) 86~106ms，全部同步跑在主线程（eventloop p99 20.3ms 的来源）。
+// 两处浪费：① 同一份日志被反复读、反复 JSON.parse → 用 (size, mtime) 指纹做 5 秒缓存；
+// ② 不管时间窗多小都读 4MB → 实测约 50B/s（突发 ~750B/s），按窗口算真正需要的字节数。
+// 另：opts.since 每次都是 Date.now()-…，必须量化到分钟，否则缓存永远命不中。
+const ACC_BYTES_PER_SEC = 500;
+const ACC_MIN_BYTES = 256 * 1024;
+const ACC_TTL_MS = 5000;
+const _accMemo = new Map(); // key -> { sig, at, data }
+function _accSig() {
+  try { const st = fs.statSync(ACCESS_LOG_FILE); return st.size + '|' + Math.round(st.mtimeMs); } catch (e) { return 'none'; }
+}
+function _memoGet(key, sig, ttl) {
+  const hit = _accMemo.get(key);
+  if (hit && hit.sig === sig && Date.now() - hit.at < ttl) return hit.data;
+  return undefined;
+}
+function _memoSet(key, sig, data) {
+  _accMemo.set(key, { sig, at: Date.now(), data });
+  if (_accMemo.size > 24) _accMemo.delete(_accMemo.keys().next().value);
+}
+function _accPlan(limit, opts) {
   const MB = 1024 * 1024;
-  const maxBytes = Math.min(Math.max(Number(opts.maxBytes) || 512 * 1024, 32 * 1024), 8 * MB);
-  const since = Number(opts.since) || 0;
-  let raw = '';
+  const capMax = Math.min(Math.max(Number(opts.maxBytes) || 512 * 1024, 32 * 1024), 8 * MB);
+  const sinceRaw = Number(opts.since) || 0;
+  const since = sinceRaw ? Math.floor(sinceRaw / 60000) * 60000 : 0;
+  const spanSec = since ? Math.max(1, (Date.now() - since) / 1000) : 0;
+  const bytes = spanSec ? Math.max(ACC_MIN_BYTES, Math.min(capMax, Math.ceil(spanSec * ACC_BYTES_PER_SEC))) : capMax;
+  return { limit, since, maxBytes: bytes, key: 'acc|' + limit + '|' + since + '|' + bytes };
+}
+function _readTailSync(plan) {
+  const st = fs.statSync(ACCESS_LOG_FILE);
+  const start = Math.max(0, st.size - plan.maxBytes);
+  const fd = fs.openSync(ACCESS_LOG_FILE, 'r');
+  const buf = Buffer.alloc(Math.min(plan.maxBytes, st.size - start));
+  fs.readSync(fd, buf, 0, buf.length, start);
+  fs.closeSync(fd);
+  return buf.toString('utf8');
+}
+async function _readTailAsync(plan) {
+  const fh = await fs.promises.open(ACCESS_LOG_FILE, 'r');
   try {
-    const st = fs.statSync(ACCESS_LOG_FILE);
-    const start = Math.max(0, st.size - maxBytes);
-    const fd = fs.openSync(ACCESS_LOG_FILE, 'r');
-    const buf = Buffer.alloc(Math.min(maxBytes, st.size - start));
-    fs.readSync(fd, buf, 0, buf.length, start);
-    fs.closeSync(fd);
-    raw = buf.toString('utf8');
-  } catch {
-    return { ok: true, available: false, file: ACCESS_LOG_FILE, rows: [], summary: null,
-      note: '还没有访问日志（Caddy 需重启一次以启用 access log，或暂时没有流量）' };
-  }
+    const st = await fh.stat();
+    const start = Math.max(0, st.size - plan.maxBytes);
+    const buf = Buffer.alloc(Math.min(plan.maxBytes, st.size - start));
+    await fh.read(buf, 0, buf.length, start);
+    return buf.toString('utf8');
+  } finally { await fh.close(); }
+}
+const ACC_UNAVAILABLE = { ok: true, available: false, file: ACCESS_LOG_FILE, rows: [], summary: null,
+  note: '还没有访问日志（Caddy 需重启一次以启用 access log，或暂时没有流量）' };
+function readAccess(limit = 100, opts = {}) {
+  // opts.maxBytes：往回读多少字节的上限（默认 512KB）；opts.since：只要这个毫秒时间戳之后的记录
+  const plan = _accPlan(limit, opts || {});
+  const sig = _accSig();
+  const hit = _memoGet(plan.key, sig, ACC_TTL_MS);
+  if (hit !== undefined) return hit;
+  let raw = '';
+  try { raw = _readTailSync(plan); } catch { return ACC_UNAVAILABLE; }
+  const out = _accessFromRaw(raw, plan);
+  _memoSet(plan.key, sig, out);
+  return out;
+}
+async function readAccessAsync(limit = 100, opts = {}) {
+  // 与 readAccess 同语义，只是读文件走 fs.promises —— 请求期间不再同步阻塞事件循环。
+  const plan = _accPlan(limit, opts || {});
+  const sig = _accSig();
+  const hit = _memoGet(plan.key, sig, ACC_TTL_MS);
+  if (hit !== undefined) return hit;
+  let raw = '';
+  try { raw = await _readTailAsync(plan); } catch { return ACC_UNAVAILABLE; }
+  const out = _accessFromRaw(raw, plan);
+  _memoSet(plan.key, sig, out);
+  return out;
+}
+function _accessFromRaw(raw, plan) {
+  const since = plan.since;
+  const limit = plan.limit;
   const lines = raw.split('\n').filter((l) => l.trim().startsWith('{'));
   const rows = [];
   for (const line of lines) {
@@ -649,6 +710,18 @@ const UPSTREAM_SNAP = path.join(DATA_DIR, 'upstream-health.json');
  * @returns {{available:boolean, hours:number, total:number, byRule:Array, byIp:Array, last:string, note:string}}
  */
 function securityAttempts(hours = 24, limit = 3000) {
+  // 同一份日志、同一组参数（监控 tick 每 5 分钟固定调 10/60·2000）没必要重复算
+  const hh = Math.max(0.1, Math.min(168, Number(hours) || 24));
+  const cap0 = Math.max(50, Math.min(8000, Number(limit) || 3000));
+  const key = 'sec|' + hh + '|' + cap0;
+  const sig = _accSig();
+  const hit = _memoGet(key, sig, 60000);
+  if (hit !== undefined) return hit;
+  const result = _securityAttemptsUncached(hours, limit);
+  _memoSet(key, sig, result);
+  return result;
+}
+function _securityAttemptsUncached(hours = 24, limit = 3000) {
   const h = Math.max(0.1, Math.min(168, Number(hours) || 24));
   const cap = Math.max(50, Math.min(8000, Number(limit) || 3000));
   const now = Date.now();
@@ -659,7 +732,11 @@ function securityAttempts(hours = 24, limit = 3000) {
     if (!fs.existsSync(ACCESS_LOG_FILE)) { out.note = '还没有访问日志（有流量后这里会自动出现）'; return out; }
     const st = fs.statSync(ACCESS_LOG_FILE);
     const size = st.size;
-    const from = Math.max(0, size - 4 * 1024 * 1024);
+    // 只读窗口内真正需要的字节：实测约 50B/s、突发 ~750B/s，按 500B/s 估（最少 256KB）。
+    // 原来恒定读 4MB 再逐行 parse，10 分钟窗口实测 106ms（其中绝大部分是白读白 parse）。
+    const winSec = Math.max(60, h * 3600);
+    const needBytes = Math.max(ACC_MIN_BYTES, Math.min(4 * 1024 * 1024, Math.ceil(winSec * ACC_BYTES_PER_SEC)));
+    const from = Math.max(0, size - needBytes);
     const fd = fs.openSync(ACCESS_LOG_FILE, 'r');
     const buf = Buffer.alloc(size - from);
     fs.readSync(fd, buf, 0, buf.length, from);
@@ -762,4 +839,4 @@ function readUpstreamSnapshot() {
   } catch (e) { return null; }
 }
 
-module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readLogText, forEachAccess, refreshUpstreamHealth, upstreamRows, readUpstreamSnapshot, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };
+module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readAccessAsync, readLogText, forEachAccess, refreshUpstreamHealth, upstreamRows, readUpstreamSnapshot, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };

@@ -22,6 +22,7 @@ const {
   history,
   HISTORY_MAX,
   readAccess,
+  readAccessAsync,
   readCaddyOwnLog,
   simulateMatch,
   trafficByHour,
@@ -69,7 +70,7 @@ async function handle(p, req, res, url) {
   if (p === '/api/tunnels/stats' && req.method === 'GET') {
     const url2 = new URL(req.url, 'http://x');
     const hours = Math.min(Math.max(Number(url2.searchParams.get('hours')) || 24, 0.1), 168);
-    const d = readAccess(4000, { since: Date.now() - hours * 3600 * 1000, maxBytes: 4 * 1024 * 1024 });
+    const d = await readAccessAsync(4000, { since: Date.now() - hours * 3600 * 1000, maxBytes: 4 * 1024 * 1024 });
     const rows = (d && d.rows) || [];
     const hostOf = (t) => {
       const u = publicUrlOf(t) || '';
@@ -130,7 +131,7 @@ async function handle(p, req, res, url) {
     const rskey = `${limit}:${hours}`;
     const rsHit = _rstatMemo.get(rskey);
     if (rsHit && Date.now() - rsHit.at < 10000) return sendJson(res, 200, rsHit.val);
-    const d = readAccess(limit, { since, maxBytes: hours ? 4 * 1024 * 1024 : 512 * 1024 });
+    const d = await readAccessAsync(limit, { since, maxBytes: hours ? 4 * 1024 * 1024 : 512 * 1024 });
     const rows = (d && d.rows) || [];
     const acc = new Map(); // index -> {count, s2, s3, s4, s5, durs, bytes}
     const unmatched = { count: 0, s4: 0, s5: 0 };
@@ -185,7 +186,7 @@ async function handle(p, req, res, url) {
     const status = (q.get('status') || '').trim(); // '2xx'|'3xx'|'4xx'|'5xx'|'err'
     const hours = Math.min(72, Math.max(1, Number(q.get('hours')) || 12));
     const since = Date.now() - hours * 3600 * 1000;
-    const d = readAccess(4000, { since, maxBytes: 4 * 1024 * 1024 });
+    const d = await readAccessAsync(4000, { since, maxBytes: 4 * 1024 * 1024 });
     const all = (d && d.rows) || [];
     const isErr = (st) => st >= 400;
     const filtered = all.filter((r) => {
