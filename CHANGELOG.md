@@ -2,6 +2,16 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.129
+
+### access 日志保留从 ~8 天延长到 ~60 天
+
+单个文件 `roll_size_mb` 50MB → 100MB、`roll_keep` 仍是 3 个旧档 → 上限 400MB。
+
+按现在 4~5 MB/天的写入量，能回溯 **60 天以上**；流量高峰 15 MB/天时也有 26 天。磁盘当前用 11%，这 400MB 上限只占 0.08%。
+
+顺带记一条结论：Caddy 2.11.9 的 file writer **只认 `roll_size_mb` / `roll_keep`**，不认 `roll_keep_for`（一次性实例实测 `unknown field "roll_keep_for"` 后进程直接退出），所以「按时间保留」这条路走不通，只能靠大小乘份数估算。
+
 ## v0.29.128
 
 ### 设置页拆分 + 一个静默失效的真 bug + 对比度达标
