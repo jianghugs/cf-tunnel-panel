@@ -823,6 +823,9 @@ ok('/api/history 可用', hist.d.ok === true && Array.isArray(hist.d.points), St
   const sc = (await j('/api/selfcheck?nocache=1')).d || {};
   ok('/api/selfcheck 带角色与跳过计数', typeof sc.role === 'string' && typeof sc.skip === 'number',
     `role=${sc.role} skip=${sc.skip} total=${sc.total}`);
+  const slotChk = (sc.checks || []).find((c) => c.name === '槽位与端口');
+  ok('体检包含「槽位与端口」且未报警', !!slotChk && (slotChk.status === 'ok' || slotChk.status === 'skip'),
+    slotChk ? `${slotChk.status} · ${slotChk.detail}` : '缺少该项');
 }
 const nh = await j('/api/notify/history');
 ok('/api/notify/history 可用', nh.d.ok === true && Array.isArray(nh.d.items), String((nh.d.items || []).length));

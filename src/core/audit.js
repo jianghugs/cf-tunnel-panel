@@ -242,6 +242,73 @@ function readFileRows(file) {
   return rows;
 }
 
+/**
+ * 异步版：同样的 5 秒 memo，只有读文件换成 fs.promises。
+ * 为什么要有：/api/audit 是点开观测页就会打的接口，同步读几 MB 会把事件循环卡十几毫秒
+ * （实测 cf_eventloop_p99_ms 的 20ms 尖峰就出在这类同步读上）。缓存命中时两者都是立即返回。
+ */
+async function readFileRowsAsync(file) {
+  let st;
+  try { st = await fs.promises.stat(file); } catch { return []; }
+  const key = `${st.size}|${st.mtimeMs}`;
+  const hit = _rowsCache.get(file);
+  if (hit && hit.key === key && Date.now() - hit.at < 5000) return hit.rows;
+  let text;
+  try { text = await fs.promises.readFile(file, 'utf8'); } catch { return []; }
+  const rows = [];
+  for (const l of text.split('\n')) {
+    if (!l) continue;
+    try { const o = JSON.parse(l); if (o && typeof o === 'object') rows.push(o); } catch {}
+  }
+  _rowsCache.set(file, { key, at: Date.now(), rows });
+  if (_rowsCache.size > 8) { const k0 = _rowsCache.keys().next().value; _rowsCache.delete(k0); }
+  return rows;
+}
+
+async function readRowsAsync(date, limit = 20000) {
+  const files = [];
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    files.push(path.join(AUDIT_DIR, `audit-${date}.jsonl`));
+  } else {
+    const now = Date.now();
+    files.push(fileFor(now), fileFor(now - 86400 * 1000));
+  }
+  let rows = [];
+  for (const f of files) rows = rows.concat(await readFileRowsAsync(f));
+  rows.sort((a, b) => (a.at || 0) - (b.at || 0));
+  return rows.slice(-limit);
+}
+
+async function listAsync({ limit = 100, q = '', date = '', act = '', bad = false } = {}) {
+  const n = Math.min(Math.max(Number(limit) || 100, 1), 2000);
+  let rows = await readRowsAsync(date);
+  if (!rows.length) rows = buffer.slice();
+  const total = rows.length;
+  rows = rows.filter((r) => matches(r, q)
+    && (!act || String(r.action || '') === act)
+    && (!bad || r.ok === false)).reverse().slice(0, n);
+  return { ok: true, available: rows.length > 0 || total > 0, count: total, rows, date: date || 'recent', keepDays: KEEP_DAYS };
+}
+
+async function actionsAsync(limit = 24) {
+  let rows = await readRowsAsync('');
+  if (!rows.length) rows = buffer.slice();
+  const cnt = new Map();
+  for (const r of rows) {
+    const a = String(r.action || '').trim();
+    if (!a) continue;
+    cnt.set(a, (cnt.get(a) || 0) + 1);
+  }
+  return [...cnt.entries()].sort((x, y) => y[1] - x[1]).slice(0, limit).map(([k, v]) => ({ action: k, count: v }));
+}
+
+async function statsAsync() {
+  const today = fileFor();
+  let todayCount = 0;
+  try { todayCount = (await readFileRowsAsync(today)).length; } catch {}
+  return Object.assign(stats(), { count: todayCount });
+}
+
 /** 读某一天（或最近两天）的行，旧→新 */
 function readRows(date, limit = 20000) {
   const files = [];
@@ -351,6 +418,7 @@ function stats() {
 migrateLegacy();
 ensureDir();
 
-module.exports = { record, list, stats, byHour, actionOf, days, isMutation, actions, AUDIT_MAX, AUDIT_DIR, KEEP_DAYS };
+module.exports = { record, list, stats, byHour, actionOf, days, isMutation, actions, AUDIT_MAX, AUDIT_DIR, KEEP_DAYS,
+  listAsync, statsAsync, actionsAsync };
 /** 兼容旧调用：AUDIT_FILE 现在指向「今天」的分日文件 */
 Object.defineProperty(module.exports, 'AUDIT_FILE', { enumerable: true, get: () => fileFor() });

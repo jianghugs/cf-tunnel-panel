@@ -56,13 +56,13 @@ async function handle(p, req, res, url) {
     const date = url.searchParams.get('date') || '';
     // limit 必须夹住：之前直接透传，一个 ?limit=99999 就能拉 300KB+
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 200, 1), 2000);
-    return sendJson(res, 200, {
-      ...auditList({
-        limit, q: url.searchParams.get('q') || '', date,
-        act: url.searchParams.get('act') || '', bad: url.searchParams.get('bad') === '1',
-      }),
-      stats: auditStats(), days: auditDays(), actions: _audit.actions(),
+    const aL = await _audit.listAsync({
+      limit, q: url.searchParams.get('q') || '', date,
+      act: url.searchParams.get('act') || '', bad: url.searchParams.get('bad') === '1',
     });
+    const aSt = await _audit.statsAsync();
+    const aAc = await _audit.actionsAsync();
+    return sendJson(res, 200, Object.assign({}, aL, { stats: aSt, days: auditDays(), actions: aAc }));
   }
 
   // 按出口聚合：多条隧道跑不同域名时，看谁在吃流量、谁在报错

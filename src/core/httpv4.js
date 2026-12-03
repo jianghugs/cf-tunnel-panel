@@ -18,6 +18,7 @@
 const http = require('http');
 const https = require('https');
 const dns = require('dns');
+const net = require('net');
 
 function getV4(url, opts) {
   const o = typeof opts === 'number' ? { timeout: opts } : (opts || {});
@@ -39,7 +40,8 @@ function getV4(url, opts) {
         port,
         path: (u.pathname || '/') + (u.search || ''),
         method,
-        servername: isTls ? u.hostname : undefined,
+        // 目标写成 IP 时不能拿它当 SNI：Node 会抛 DEP0123，握手还会拿到默认证书
+        servername: isTls && !net.isIP(u.hostname) ? u.hostname : undefined,
         headers: Object.assign({ host: u.hostname }, headers),
         timeout: ms,
       }, (res) => {

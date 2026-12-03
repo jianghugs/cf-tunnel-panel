@@ -72,7 +72,7 @@ async function step(id, name, fn) {
  */
 /** 可以点名的检查项（出口那几项是动态的 exit-<id>，不在这里列） */
 const CHECK_IDS = ['version', 'role', 'caddy', 'routes', 'shadow', 'flaps',
-  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert'];
+  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert', 'slots'];
 
 async function runChecks(state, ctx = {}, opts = {}) {
   const s = state || {};
@@ -307,6 +307,40 @@ async function runChecks(state, ctx = {}, opts = {}) {
   // 11) 访问日志：最近 10 分钟的噪音占比 + 访问行能回溯多久（趋势图的可用窗口）
   // 证书与域名到期：只读 certwatch 的缓存 —— 真正的网络请求由 leader 每 6 小时自己做，
   // 体检不该为用户点的那一下等 3 次 TLS 握手。缓存过期（> 12 小时没更新）就说一声。
+  // 槽位与端口：同机双活最容易出岔子的是「端口被一个不响应的旧实例占着」。
+  // 2026-12-03 真碰上一个残留的测试实例把单核跑满、/api/logs 完全不响应，
+  // 而体检当时查不出来 —— 它只在 /proc 里留着一个 LISTEN 的端口。
+  push('slots', '槽位与端口', async () => {
+    const me = String(process.env.PORT || 8090);
+    let slots = [];
+    try { slots = require('./caddy').panelSlots().map(String); } catch { slots = []; }
+    const listening = listenPorts();
+    const notes = [];
+    let status = 'ok';
+    if (!listening.has(me)) {
+      status = 'fail';
+      notes.push(`本实例 :${me} 没有在监听（进程活着但端口没绑上）`);
+    }
+    for (const p of slots) {
+      if (p === me || !listening.has(p)) continue;
+      const mode = await probeSlot(p);
+      if (mode) notes.push(`同机槽位 :${p} 在跑（${mode}）`);
+      else {
+        if (status === 'ok') status = 'warn';
+        notes.push(`:${p} 有进程在听但不回 /api/slot-health —— 像遗留的旧实例`);
+      }
+    }
+    const off = slots.filter((p) => p !== me && !listening.has(p));
+    if (off.length) notes.push(`${off.map((x) => ':' + x).join('、')} 未监听`);
+    if (!notes.length) notes.push(`本实例 :${me} 正常`);
+    return {
+      status,
+      detail: notes.join('；'),
+      hint: status === 'ok' ? ''
+        : '遗留实例会一直占着端口、还可能把一个 CPU 核跑满；用 docker ps 找到不是当前版本的容器停掉即可。',
+    };
+  });
+
   push('cert', '证书与域名到期', async () => {
     const cw = require('./certwatch');
     const snap = cw.snapshot();
@@ -391,6 +425,48 @@ const clip = (v, n) => { const t = String(v == null ? '' : v); return t.length >
  * 不用 readFileSync 整读：历史上曾有一个 360MB 的 history.jsonl，
  * 整读+整写把事件循环卡了 20 秒，接口直接挂死。
  */
+/**
+ * /proc/net/tcp{,6} 里状态 0A 的就是 LISTEN。三容器都是 --network host，
+ * 所以这里读到的是宿主机的监听表（容器的 PID 命名空间看不到宿主进程，但端口看得到）。
+ */
+function listenPorts() {
+  const out = new Set();
+  for (const f of ['/proc/net/tcp', '/proc/net/tcp6']) {
+    let txt = '';
+    try { txt = fs.readFileSync(f, 'utf8'); } catch { continue; }
+    for (const line of txt.split('\n').slice(1)) {
+      const c = line.trim().split(/\s+/);
+      if (c.length < 4 || c[3] !== '0A') continue;
+      const hex = String(c[1]).split(':').pop();
+      const port = parseInt(hex, 16);
+      if (port) out.add(String(port));
+    }
+  }
+  return out;
+}
+
+/** 探一个槽位端口是不是活的面板实例；返回 'leader' / 'standby' / null（不响应或不是面板） */
+function probeSlot(port, ms = 2500) {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (v) => { if (!done) { done = true; resolve(v); } };
+    try {
+      const req = http.get({ host: '127.0.0.1', port, path: '/api/slot-health', timeout: ms, headers: { host: '127.0.0.1' } }, (res) => {
+        let b = '';
+        res.on('data', (c) => { if (b.length < 4096) b += c; });
+        res.on('end', () => {
+          try {
+            const d = JSON.parse(b);
+            fin(d && (d.mode === 'leader' || d.mode === 'standby') ? d.mode : null);
+          } catch { fin(null); }
+        });
+      });
+      req.on('timeout', () => { req.destroy(); fin(null); });
+      req.on('error', () => fin(null));
+    } catch { fin(null); }
+  });
+}
+
 function tailLines(file, n, maxBytes = 4 * 1024 * 1024) {
   const fd = fs.openSync(file, 'r');
   try {
