@@ -2,6 +2,44 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.120
+
+## 这次改了什么
+
+### 1. `/metrics` 终于有延迟数据了
+原来只有 `cf_panel_requests_total` 计数，接口变慢只能人工 `curl -w` 一次次量。现在按接口记耗时直方图：
+
+```
+cf_api_ms_bucket{method="GET",path="/api/state",le="250"} 1
+cf_api_ms_sum{...} / cf_api_ms_count{...}
+```
+
+只记 `/api/*`（页面和静态资源没意义），长 id 段归一化成 `:id` 防止标签爆炸，探针端点不进统计。
+配套 Grafana 加了一张 **API 延迟 P95（按接口）** 图。
+
+### 2. 三条「坏了没人知道」的看门狗
+| 指标 | 为什么要有 |
+| --- | --- |
+| `cf_hitstats_last_tick_seconds` | 小时聚合停了，3 天以上的流量/命中图会**静默变空**（看着像没流量） |
+| `cf_cert_days_left` / `cf_domain_days_left` | 证书到期原来只发通知、Prometheus 里看不到 |
+| `cf_remote_backup_*` | 异地备份失败只躺在通知记录里 |
+
+新增 4 条告警：`HitstatsStalled`、`CertExpiringSoon`（<7 天 critical）、`DomainExpiringSoon`（<14 天）、`RemoteBackupStale`（>48h）。都只对 leader 生效。
+
+### 3. Caddy 补了两个超时
+`read_timeout: 30s` + `idle_timeout: 120s`（**不是** Caddyfile 那个 `timeouts` 子块，扁平字段）。
+不设 `write_timeout` —— 写超时会掐断 `/api/logs/stream` 的 SSE，实测 12 秒 83 行无中断。
+
+### 4. 清掉 CSP 里的内网 IP
+`frame-src` 原来会把 `settings.grafana.lanUrl` 一起放行，可是 Grafana 自 v0.29.119 起只绑 `127.0.0.1` 了 —— 那个内网地址既嵌不进来、也不该出现在响应头里。代码不再放行，生产 state 里的 `lanUrl` 也已清空。
+
+## 验证
+
+- `tools/check.sh` 全绿（含告警两份一致、ESLint、6 条单测）
+- DOM **258/258**、临时实例 API **462/462（跳过 12）**
+- 一次性 Caddy 实测：`caddy run` 起得来、`/config/` 读回的 `read_timeout`/`idle_timeout` 正确、404 兜底正常、SSE 12 秒 83 行不断
+- Grafana dashboard 22 → **25** 个 panel
+
 ## v0.29.119
 
 ## Grafana 也收到回环 + 体检不再误报它
