@@ -2,6 +2,18 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.126
+
+### 修
+- 本地构建的镜像混进 26MB 监控运行数据：`Dockerfile` 是 `COPY tools ./tools`，而 `.dockerignore` 只排了 4 项，于是 `tools/monitoring/{grafana-data,prometheus-data,alertmanager-data}`（运行数据）被打进镜像 —— 里面 `grafana.db` 含 admin 口令 hash 与盐、`prometheus-data` 是全部指标历史。
+- `.gitignore` 早已排除这三个目录、CI 产物也干净（checkout 后没有它们），所以公开镜像没漏过；但 `release.sh --push-hub` 推的是**本地构建产物**，是一条随时可能把口令 hash 推到公开 Docker Hub 的路。现在 `.dockerignore` 补 4 行堵住，镜像内 `/app/tools` 26M → 260K。
+
+### 加
+- `tools/check-image.sh`：发布镜像的第二道锁 —— 不许出现监控运行数据、不许出现 `*.db`/`*.sqlite`、体积不得超过 520MB。`release.sh` 构建后立即调用，不通过就中止升级与 Docker Hub 推送。
+
+### 运维
+- Grafana admin 口令已重置（旧 hash 曾随本地镜像落盘），匿名看板访问不受影响。
+
 ## v0.29.125
 
 ## 修好了什么
