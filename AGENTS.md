@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.111）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.112）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
