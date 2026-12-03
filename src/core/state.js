@@ -279,7 +279,9 @@ function recoverFromBackup(err) {
   if (!pickMe) return null;
 
   try {
-    const tmp = `${STATE_FILE}.tmp`;
+    // 临时文件名带 pid：两个进程（比如手滑起了第二个实例共用 data）同时 saveState 时
+    // 各写各的 tmp，最后一次 rename 生效，不会出现「交错的半份 JSON」被 rename 成正式文件。
+    const tmp = `${STATE_FILE}.tmp.${process.pid}`;
     fs.writeFileSync(tmp, pickMe.raw, { mode: 0o600 });
     fs.renameSync(tmp, STATE_FILE);
   } catch (e) {
@@ -450,7 +452,9 @@ function writeBackup(reason) {
 
 function saveState(reason = 'save') {
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = STATE_FILE + '.tmp';
+  // 临时文件名带 pid：两个进程（比如手滑起了第二个实例共用 data）同时 saveState 时
+    // 各写各的 tmp，最后一次 rename 生效，不会出现「交错的半份 JSON」被 rename 成正式文件。
+    const tmp = STATE_FILE + '.tmp.' + process.pid;
   fs.writeFileSync(tmp, JSON.stringify(state, null, 2), { mode: 0o600 });
   fs.renameSync(tmp, STATE_FILE);
   lastWriteAt = Date.now();
