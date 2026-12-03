@@ -2,6 +2,26 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.114
+
+perf(obs): 访问日志按时间窗自适应读取 + 指纹缓存，监控 tick 的 securityAttempts 106ms → 6ms
+
+之前 readAccess / securityAttempts 每次都同步读 access.log（当前 7.15MB）并逐行 JSON.parse，
+不管时间窗多小都读 4MB；且 opts.since 每次都是 Date.now()-…，同参数调用永远无法复用。
+实测：readAccess(600) 8.5ms、readAccess(4MB) 58~70ms、securityAttempts(10 分钟窗) 86~106ms，
+全部阻塞在主线程 —— 这就是 cf_eventloop_p99_ms 20ms 尖峰的来源。
+
+- 拆出 _accessFromRaw 解析层，readAccess / readAccessAsync 共用，避免两份逻辑走偏
+- 加 (size, mtime) 指纹缓存：readAccess 5 秒、securityAttempts 60 秒，日志一改立刻失效
+- opts.since 量化到分钟边界，同一次刷新周期内参数可比
+- 按实测速率（约 50B/s、突发 ~750B/s，取 500B/s）估算窗口真正需要的字节数，最少 256KB
+- 新增 readAccessAsync（fs.promises）：/api/access、/api/routes/stats、/api/tunnels/stats 与监控 tick 改走它
+- 监控 tick 的 audit.list 改用 listAsync（异步版 0.29.113 就有了，tick 里漏换）
+
+实测（同一份 7.15MB 日志副本）：securityAttempts(10 分钟窗) 106ms → 6ms，
+readAccess(600) 8.5ms → 21.6ms 首次 / 0.1ms 命中，5 分钟窗 18ms → 5.6ms，
+所有接口第二次调用约 0.1ms。
+
 ## v0.29.113
 
 **槽位端口自检**：一键体检新增第 16 项「槽位与端口」——读 `/proc/net/tcp{,6}` 找 LISTEN，若同机另一个面板槽位上有进程在听却不回 `/api/slot-health`，直接报 warn（这类僵尸实例会一直占着端口、还可能把一个 CPU 核跑满）。
