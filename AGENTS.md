@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.109）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.110）：生产 API 469/469、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 457/457 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -265,3 +265,17 @@ state 里的密钥字段（`panel.pass` / `users[].pass` / `tunnels[].token` / `
 1. 任何「把 state 交给前端」的接口都要过 `redactState`；要全量就显式 `{ full: true }`，且调用方必须已校验 `role === 'admin'`。
 2. 脱敏**只能在深拷贝上做**。早先一版写成 `copy.users = users.map(u => blank(u, 'pass'))`，而 `users` 是原数组引用 → 「看一眼导出」就把所有账号的 bcrypt 从 state 里抹掉，下一次 `saveState` 落盘即永久生效。
 3. 脱敏数据回流必须沿用旧值。`/api/import` 回灌时，同名用户 / 同 id 隧道 / 同 zone 的凭据要 `if (!新值) 新值 = 旧值`，否则「导出（脱敏）→ 导入」这条正常流程会让账号登不上、隧道掉线 —— 跑一次 API 回归就会踩到。
+
+---
+
+## ⏱️ 三个「看起来实时」的接口其实是缓存
+
+改这三个接口时要意识到返回值可能不是「此刻」的状态，别拿它当实时证据：
+
+| 接口 | 口径 | 怎么要真值 |
+|---|---|---|
+| `GET /api/selfcheck` | 每 5 分钟的定时自检算完直接回填（`routes/monitor.js` 的 `primeCache`），响应带 `cached:true` 与 `ageMs`；启动 12 秒后首跑 | 加 `?nocache=1` |
+| `GET /api/cf/certs` | 5 分钟 memo；过期后走 SWR —— 先返回旧值（带 `stale:true`）、后台补一次（`_certsRefreshing` 防并发重刷） | 等几秒再请求，或看 `stale` 字段 |
+| `GET /api/versions` | 30 秒缓存（查 docker socket 要 200~340ms） | 等 30 秒 |
+
+注意 cache key：`primeCache` 只回填「全部检查」那一档（key 为 `'|'`），带 `?scope=` 或 `?ids=` 的请求不会命中，会现场算 —— 这是有意的，别「顺手」把它也缓存掉。
