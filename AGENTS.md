@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.125）：生产 API 481/481、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 469/469 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.126）：生产 API 481/481、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 469/469 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。⚠️ 回环预热（不带 Host，回落到 `https://127.0.0.1:端口`）**只写一个 `loopbackAt` 时间戳，不碰 `code/ok/badCount/hit/paths`**（v0.29.122 起）—— 2026-12-03 踩过：这些字段被整体覆盖成「当前版本 + 18 个全失败」后，概览页红条常驻、自愈预热又因为 `code === 当前版本` 直接 return，红条永久不消。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -374,3 +374,24 @@ Caddy 2.x 的 HTTP server 超时是**扁平字段**，不是 Caddyfile 那个 `t
 - 真·首次启动（`state.json` 不存在）**不会**碰备份，行为不变。
 - 备份全坏时仍回落默认配置，日志会写「备份里也没有可用配置」——这时只能手工找 `state.json.corrupt-*` 抢救。
 - 体检的「状态文件」项现在会真 `JSON.parse` 一遍，并显示最近备份有多新（>7 天算提醒）。**以前它只查文件存在，内容坏了照样绿**。
+
+## 🧱 构建镜像时：`.dockerignore` 是第一道锁，`tools/check-image.sh` 是第二道
+
+`Dockerfile` 写的是 `COPY tools ./tools`，而 `tools/monitoring/{grafana-data,prometheus-data,alertmanager-data}` 是**监控运行数据**，不是源码 —— `grafana.db`（1.1MB）的 `user` 表里存着 admin 的口令 hash 与盐，`prometheus-data`（12MB）是全部指标历史。
+
+- `.gitignore` 早就排除了这三个目录，所以 **CI 构建是干净的**：GitHub Actions checkout 出来的工作区里根本没有它们，公开镜像 `/app/tools` 只有 256K。
+- 但**本地 `release.sh` 构建用的是工作目录**。2026-12-03 之前 `.dockerignore` 只排了 4 项，于是本地镜像 `/app/tools` 26M、`docker images` 里 499MB，那份 `grafana.db` 就躺在里面。
+- 危险路径在 `release.sh --push-hub`：它推的是**本地构建产物**。这条路走一次，口令 hash 就上公开 Docker Hub 了（Docker Hub 侧确认过是 public、103 个 tag、匿名可拉）。
+
+现在两道锁：
+1. `.dockerignore` 排掉 `tools/monitoring/*-data/` 与 `tools/monitoring/data/`；
+2. `tools/check-image.sh <镜像>` —— 镜像里不许出现这三个目录、不许出现 `*.db`/`*.sqlite*`、体积不得超 520MB。`release.sh` 在 `docker tag` 之后立刻调用，**不通过就 `die`**，升级与 Docker Hub 推送一起中止。
+
+手动验一次：
+
+```bash
+bash tools/check-image.sh cf-tunnel-panel:0.29.126
+#   ✓ 镜像干净：无运行数据、无数据库文件（108MB）
+```
+
+误判提醒：`docker images` 的 SIZE 列（499MB）把共享基础层也算进每个镜像，`docker image inspect --format '{{.Size}}'`（108MB）才是这个镜像自身的体积。**别拿前者判断“镜像变胖了”。**
