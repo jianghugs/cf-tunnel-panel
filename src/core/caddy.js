@@ -369,7 +369,10 @@ function buildCaddyConfig() {
         access: {
           level: 'INFO',
           encoder: { format: 'json' },
-          writer: { output: 'file', filename: accessLogPathForCaddy(), roll_size_mb: 50, roll_keep: 3 },
+          // 单个 100MB、留 3 个旧档 → 上限 400MB（当前只占 2%）。Caddy 的 file writer 只认 roll_size_mb / roll_keep，
+          // 不认 roll_keep_for（2.11.9 实测 unknown field，加了会 POST /load 400），所以只能靠这两个旋钮。
+          // 按现在 4~5 MB/天 的写入量，这个配置能回溯 60 天以上；高峰 15 MB/天 时也有 26 天。
+          writer: { output: 'file', filename: accessLogPathForCaddy(), roll_size_mb: 100, roll_keep: 3 },
           include: ['http.log.access'],
         },
       },
