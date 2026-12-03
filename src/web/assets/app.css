@@ -544,7 +544,7 @@ pre.log.collapsed{max-height:128px;min-height:0;overflow:hidden;
 .pwd .eye:hover{color:var(--fg);background:var(--panel)}
 .pwd .eye:focus-visible{outline:none;color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
 .pwd .eye[aria-pressed="true"]{color:var(--acc)}
-@media (pointer:coarse){.pwd .eye{width:44px;height:44px}}
+@media (pointer:coarse){.pwd .eye{width:44px;height:44px}button.sm,.btn.sm,a.sm{min-height:32px}}
 
 .login-submit{width:100%;margin-top:var(--sp-group);padding:11px 14px;font-size:var(--fs-md);
   font-weight:600;border-radius:var(--radius)}
@@ -680,6 +680,12 @@ details.tut[open]>summary{margin-bottom:8px}
   .side .nav a.active{background:var(--acc-soft);color:var(--acc);font-weight:600}
   .side-foot{flex-wrap:wrap;gap:8px}
   .topbar .tools > .sm,.topbar .tools > button,.topbar .tools > a{min-height:34px;padding:0 10px}
+  /* 窄屏手指点得到：小按钮统一抬到 32px（桌面仍 28px，保持紧凑） */
+  button.sm,.btn.sm,a.sm{min-height:32px}
+  /* 规则卡里那个「操作 ⋯」也是按钮，差 2px 就够手指了 */
+  [data-menu]{min-height:32px}
+  /* 原生勾选框放大到 20px（不做成 32px，那会很难看） */
+  input[type="checkbox"]{width:20px;height:20px}
   .side-tools > .sm{min-height:34px;min-width:38px}
   .mobile-sticky{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0}
   img,svg,iframe,pre.log{max-width:100%}

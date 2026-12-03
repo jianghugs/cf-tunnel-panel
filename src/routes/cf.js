@@ -544,11 +544,18 @@ async function warmCache({ host: hostIn, paths: pathsIn, fwdHost, rawHost } = {}
   const good = out.filter((x) => x.status >= 200 && x.status < 400);
   const bad = out.filter((x) => !(x.status >= 200 && x.status < 400));
   const hit = out.filter((x) => x.cache === 'HIT').length;
+  if (loopbackHost) {
+    // 回环预热（API 回归、本机 curl 直连实例）测的根本不是公网入口，结果必然全是 0/ERR。
+    // 2026-12-03 踩过：这些结果被写进 code/ok/badCount 之后，概览页冒红条「18 个全都没成功」，
+    // 而 leader 自愈预热看到 code === ASSET_V 又认为不必预热 → 红条永久挂着，只能人手工点一次。
+    // 所以回环预热只留一个时间戳痕迹，判据字段一个都不动。
+    state.warm = Object.assign({}, state.warm || {}, { loopbackAt: Date.now() });
+    saveState('cache-warm');
+    return { base, v, out, good, bad, hit, loopback: true };
+  }
   state.warm = {
     code: v, at: Date.now(),
-    // 回环预热保留上一次记下的公网域名（没有就留空），别把回环写进去
-    host: loopbackHost ? String((state.warm && state.warm.host) || '') : base,
-    loopback: loopbackHost || undefined,
+    host: base,
     paths: out.length, ok: good.length, hit,
     badCount: bad.length,
     bad: bad.slice(0, 6).map((x) => ({ path: x.path, status: x.status || 0 })),

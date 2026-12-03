@@ -1069,6 +1069,7 @@ ok('退出全部设备：返回踢掉数量并清 cookie', all.status === 200 &&
   ok('按规则流量 7 天也有未匹配计数', tp7.d.unmatched && typeof tp7.d.unmatched.total === 'number', JSON.stringify(tp7.d.unmatched || {}));
 
   // v0.13.3：缓存预热接口（无命名隧道时给人话 400，不能 500）
+  const warmBefore = ((await j('/api/state')).d.state.warm) || {};
   const warm = await j('/api/cf/cache/warm', { method: 'POST', body: {} });
   ok('预热接口可用', warm.status === 200 || warm.status === 400, `${warm.status} ${JSON.stringify(warm.d).slice(0, 80)}`);
   if (warm.status === 200) {
@@ -1077,6 +1078,12 @@ ok('退出全部设备：返回踢掉数量并清 cookie', all.status === 200 &&
     ok('预热不会把回环地址记成预热过的域名',
       !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String((st2.d.state.warm || {}).host || '')),
       JSON.stringify((st2.d.state.warm || {}).host || '(空)'));
+    // 2026-12-03：回环预热曾把 ok/badCount 整体覆盖成 0/18，概览页因此常驻红条、自愈预热又认为
+    // 「code 已经是当前版本」直接返回 → 红条永久不消。判据字段必须原样保留。
+    ok('回环预热不改写预热结果（否则概览页会常驻红条）',
+      Number((st2.d.state.warm || {}).ok || 0) === Number(warmBefore.ok || 0) &&
+      Number((st2.d.state.warm || {}).badCount || 0) === Number(warmBefore.badCount || 0),
+      `before ok=${warmBefore.ok}/${warmBefore.badCount} → after ${(st2.d.state.warm || {}).ok}/${(st2.d.state.warm || {}).badCount}`);
   }
 
   // 页面绝不能被 CDN 缓存（里面有版本号、登录态）
