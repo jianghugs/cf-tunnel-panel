@@ -70,7 +70,8 @@ start_slot() { # start_slot <color> <port> <peerPort>
     --log-opt max-size=20m \
     --log-opt max-file=3 \
     --network host --user "$UIDGID" --group-add "$DOCKER_GID" --restart unless-stopped \
-    -e PORT="$port" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 \
+    --memory 512m --pids-limit 512 \
+    -e PORT="$port" -e LOG_STDOUT=1 -e TZ=Asia/Shanghai -e NODE_OPTIONS=--dns-result-order=ipv4first -e CADDY_RATELIMIT=1 -e PANEL_BIND=127.0.0.1 \
     -e CADDY_ADMIN="$CADDY_ADMIN" -e CADDY_LISTEN="$CADDY_LISTEN" \
     -e PANEL_INSTANCE="$color-$port-$(date +%s)" \
     -e PANEL_SLOT_PEERS="$peer" \

@@ -905,8 +905,11 @@ _runtime.runSelfcheckQuiet = runSelfcheckQuiet;
 
 const server = tlsOpts ? https.createServer(tlsOpts, onReq) : http.createServer(onReq);
 
-server.listen(PORT, '0.0.0.0', async () => {
-  log(`面板已启动 v${VERSION}: ${tlsOpts ? 'https' : 'http'}://0.0.0.0:${PORT}（数据目录 ${DATA_DIR}）`
+// 绑哪个地址由 PANEL_BIND 决定：默认 0.0.0.0 兼容老部署；
+// 面板对外只走 Cloudflare 隧道时设 127.0.0.1，局域网就再也连不上登录页（也连不上 /metrics、/badge.svg）。
+const BIND = String(process.env.PANEL_BIND || '0.0.0.0').trim() || '0.0.0.0';
+server.listen(PORT, BIND, async () => {
+  log(`面板已启动 v${VERSION}: ${tlsOpts ? 'https' : 'http'}://${BIND}:${PORT}（数据目录 ${DATA_DIR}）`
     + `，模式 ${lease.isLeader() ? 'leader' : 'standby'}`, 'panel');
   if (lease.isLeader()) {
     // 统一走 startLeaderWork（内含「空白状态不推 Caddy」的保护）

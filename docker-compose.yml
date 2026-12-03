@@ -33,8 +33,13 @@ services:
     # 光挂上还不够：宿主 socket 是 root:docker 0660，容器里是 1000:1000，
     # 不补 docker 组就会 EACCES「Permission denied」。宿主组 gid 变了用 DOCKER_GID 覆盖。
     group_add: ["${DOCKER_GID:-989}"]
+    # 兜底：单容器不许吃满整机内存（没 cgroup 上限时，一个漏内存就能把全家拖 OOM）
+    mem_limit: 512m
+    pids_limit: 512
     environment:
       TZ: Asia/Shanghai
+      # 只监听回环：面板对外一律走 Cloudflare 隧道，局域网直连登录页没必要开着
+      PANEL_BIND: "127.0.0.1"
       PORT: "8090"           # 面板 UI
       CADDY_ADMIN: http://127.0.0.1:20190
       CADDY_LISTEN: "127.0.0.1:8080"  # 代理入口（隧道应指向这里）
@@ -73,6 +78,8 @@ services:
     cap_drop: ["ALL"]
     cap_add: ["NET_BIND_SERVICE"]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 256
     # 注意：JSON 配置是 Caddy 的原生格式，不能加 --adapter json（那只有 caddyfile 等适配器才有）
     command: ["caddy", "run", "--config", "/etc/caddy/caddy.json"]
     volumes:
@@ -101,6 +108,10 @@ services:
     container_name: cf-tunnel-demo
     network_mode: host
     restart: unless-stopped
+    # whoami 只是个只读的演示回显服务，没有任何理由用 root 跑
+    user: "65534:65534"
+    mem_limit: 64m
+    pids_limit: 64
     command: ["--port=8091"]
 
 volumes:

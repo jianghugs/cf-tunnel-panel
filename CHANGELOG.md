@@ -2,6 +2,19 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.118
+
+## 收敛暴露面 + 给容器加资源上限
+
+**安全**
+- **cloudflared 指标端口永远绑回环**：隧道没配 metricsPort 时，cloudflared 会用自己默认的 `0.0.0.0:20241`，等于把隧道状态、连接数、出口信息摊给整个局域网（实测内网可直接 `curl http://192.168.0.59:20241/metrics`）。现在无论配没配都传 `--metrics 127.0.0.1:…`，没配就让内核挑一个随机回环端口。
+- **面板 listen 支持 `PANEL_BIND`**：部署脚本（`ha-up.sh` / `rolling-upgrade.sh`）与 compose 都设成 `127.0.0.1`。面板对外一律走 Cloudflare 隧道，局域网再也连不上登录页、`/metrics`、`/badge.svg` ——少了整个内网的爆破面。
+
+**稳定性**
+- 面板容器加 `--memory 512m --pids-limit 512`；compose 里 caddy 256m、demo 64m。这台机器 16G 内存、之前所有容器都没有 cgroup 上限，任何一个漏内存都能把全家拖进 OOM。
+- 监控栈：prometheus / grafana / alertmanager 补 healthcheck 与内存上限；alertmanager 关掉 gossip 集群端口（单实例不需要，原来它绑在 `0.0.0.0:9094` 对局域网开着）。
+- 演示用的 whoami 不再以 root 运行（`65534:65534`）。
+
 ## v0.29.117
 
 ## 界面可达性 + 英文覆盖

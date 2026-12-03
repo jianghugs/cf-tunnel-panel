@@ -18,7 +18,10 @@ const QUICK_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.trycloudflare\.com/gi;
 function tunnelArgs(t) {
   const args = ['tunnel', '--no-autoupdate', '--loglevel', t.loglevel || 'info'];
   if (t.protocol && t.protocol !== 'auto') args.push('--protocol', t.protocol);
-  if (t.metricsPort) args.push('--metrics', `127.0.0.1:${t.metricsPort}`);
+  // 指标端口永远绑回环。留空时 cloudflared 会用自己默认的 0.0.0.0:20241，
+  // 那是整个局域网都能读的（2026-12-03 审计：内网可直接 curl 到 /metrics）。
+  // 没配端口就交给内核随机挑一个回环端口（:0）——面板自己不抓它，端口号无所谓。
+  args.push('--metrics', t.metricsPort ? `127.0.0.1:${t.metricsPort}` : '127.0.0.1:0');
   if (t.extraArgs && t.extraArgs.trim()) args.push(...t.extraArgs.trim().split(/\s+/));
   if (t.mode === 'named') args.push('run');
   else args.push('--url', t.origin);
