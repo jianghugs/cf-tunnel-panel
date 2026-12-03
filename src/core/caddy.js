@@ -380,6 +380,13 @@ function buildCaddyConfig() {
           main: {
             listen: [state.settings.caddyListen || ':8080'],
             automatic_https: { disable: true },
+            // v0.29.120：不设超时 = 慢客户端/半开连接能一直占着（Caddy 默认无限制）。
+            // ⚠️ 字段是**扁平的** read_timeout / idle_timeout，不是 Caddyfile 里那个 timeouts 子块
+            //    （照抄 Caddyfile 的 `timeouts: {...}` 会得到 "unknown field timeouts" 起不来，
+            //      而 `caddy validate` 竟然会放过它 —— 必须用 caddy run 验）。
+            // 不设 write_timeout：写超时会掐断 /api/logs/stream 这类 SSE 长连接。
+            read_timeout: 30000000000,
+            idle_timeout: 120000000000,
             logs: {}, // 打开 access log（写进上面 include http.log.access 的 access logger）
             // 流量经 Cloudflare 隧道进来时，TCP 对端是 cloudflared/边缘节点，
             // 真实访客 IP 在 CF-Connecting-IP 里。不配这两项，IP 白名单/黑名单

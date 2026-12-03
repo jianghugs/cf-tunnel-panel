@@ -29,6 +29,10 @@ function isSkipPath(pathname) {
   return SKIP_PREFIX.some((pre) => pathname.startsWith(pre));
 }
 
+// v0.29.120：接口耗时直方图。metrics 是纯计数模块、不依赖任何东西，直接 require 即可，
+// 不用走 deps（那会让每个调用方都得传一遍）。
+const metrics = require('../core/metrics');
+
 function isProbePath(pathname) {
   if (PROBE_EXACT.indexOf(pathname) >= 0) return true;
   return PROBE_PREFIX.some((pre) => pathname.startsWith(pre));
@@ -58,6 +62,7 @@ function create(deps) {
         const skip = isSkipPath(path0);
         if (!isProbePath(path0)) {
           try { deps.countPanelReq(res.statusCode, path0); } catch { /* 计数失败不影响请求 */ }
+          try { metrics.observeMs(req.method, path0, Date.now() - t0); } catch { /* 耗时统计失败不影响请求 */ }
         }
         if (skip) return;
         if (String(req.headers[TEST_HEADER] || '') === '1') return;   // 测试流量不写审计

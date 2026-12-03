@@ -1537,8 +1537,9 @@ try {
   ok('Grafana：局域网地址回显到 /api/state', st.lanUrl === 'http://192.168.1.55:3000', String(st.lanUrl));
   const pg = await rawFetch(B + '/', { headers: { Authorization: 'Basic ' + Buffer.from('admin:' + PASS, 'utf8').toString('base64') } });
   const csp3 = pg.headers.get('content-security-policy') || '';
-  ok('Grafana：CSP 同时放行正式地址与局域网地址',
-    /frame-src[^;]*https:\/\/grafana\.jianghugs\.shop/.test(csp3) && /frame-src[^;]*http:\/\/192\.168\.1\.55:3000/.test(csp3), csp3.slice(0, 200));
+  // v0.29.120：Grafana 已只绑 127.0.0.1，局域网地址不再进 CSP 白名单（内网 IP 不该出现在响应头里）
+  ok('Grafana：CSP 只放行正式地址（局域网地址不再进白名单）',
+    /frame-src[^;]*https:\/\/grafana\.jianghugs\.shop/.test(csp3) && !/192\.168\.1\.55:3000/.test(csp3), csp3.slice(-160));
   // 还原成测试前的值（生产上现在真的配了局域网地址，别把它抹掉）
   await j('/api/settings', { method: 'POST', body: { grafana: Object.assign({}, st, { lanUrl: cur.lanUrl }) } });
 }
@@ -1859,6 +1860,17 @@ try {
   const badTxt = await bad.text();
   ok('规则数组里有坏元素时给人话错误（不泄漏内部异常）', bad.status === 400 && !/Cannot read propert/.test(badTxt), `${bad.status} ${badTxt.slice(0, 70)}`);
 }
+
+  // ---- v0.29.120：/metrics 要有延迟直方图与三条看门狗 ----
+  {
+    const mr = await rawFetch(B + '/metrics');
+    const mt = await mr.text();
+    ok('/metrics 有 API 延迟直方图', mr.status === 200 && /# TYPE cf_api_ms histogram/.test(mt) && /cf_api_ms_count\{/.test(mt),
+      mr.status + ' 直方图行数=' + (mt.match(/cf_api_ms_count\{/g) || []).length);
+    ok('/metrics 有聚合/证书/备份看门狗',
+      /cf_hitstats_last_tick_seconds \d+/.test(mt) && /cf_cert_days_left -?\d+/.test(mt) && /cf_remote_backup_enabled [01]/.test(mt),
+      'tick=' + (mt.match(/cf_hitstats_last_tick_seconds (\d+)/) || [])[1] + ' cert=' + (mt.match(/cf_cert_days_left (-?\d+)/) || [])[1]);
+  }
 
 await restoreRoutes();
 

@@ -207,6 +207,50 @@ groups:
             规则改了但没进 Caddy，或者 Caddy 本身不对。先看 `cf_caddy_ok` 是否为 0，再看面板日志里的 "HTTP 400"。
             注意：/load 失败会把 Caddy 的 server 停掉 → 全站 502（v0.29.46 踩过一次）。
 
+      - alert: HitstatsStalled
+        expr: (time() - cf_hitstats_last_tick_seconds) > 1800 and cf_hitstats_last_tick_seconds > 0 and on(instance) cf_role{role="leader"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "小时聚合停了 {{ $value | humanizeDuration }}"
+          description: |
+            「规则命中 Top」的 3 天以上口径靠 leader 每分钟把访问日志压成小时桶。
+            停超过 30 分钟，那些图会静默变空（看着像没流量，其实是聚合没跑）。
+            先看 leader 面板日志里 hitstats 的 tick 有没有报错，再看 data/stats/cursor.json 是否还指向存在的 inode。
+
+      - alert: CertExpiringSoon
+        expr: cf_cert_days_left >= 0 and cf_cert_days_left < 7 and on(instance) cf_role{role="leader"} == 1
+        for: 1h
+        labels:
+          severity: critical
+        annotations:
+          summary: "边缘证书 {{ $value }} 天后到期"
+          description: |
+            Cloudflare 托管的边缘证书 7 天内到期且没续上。到期瞬间 https 会全线失败。
+            先看 Cloudflare 面板的 SSL/TLS → Edge Certificates，再查面板监控页「证书与域名到期」卡。
+
+      - alert: DomainExpiringSoon
+        expr: cf_domain_days_left >= 0 and cf_domain_days_left < 14 and on(instance) cf_role{role="leader"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "域名 {{ $value }} 天后到期"
+          description: |
+            设置页「域名到期」里填的最早到期日不足 14 天。去注册商续费，续完把日期改掉。
+
+      - alert: RemoteBackupStale
+        expr: cf_remote_backup_enabled == 1 and (time() - cf_remote_backup_last_seconds) > 172800 and on(instance) cf_role{role="leader"} == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "异地备份 {{ $value | humanizeDuration }} 没跑了"
+          description: |
+            异地备份已启用，但超过 48 小时没有运行记录。查设置页「异地备份」的 lastMsg，
+            以及目标机 SSH 是否可达（密钥在 data/remote-backup/ 下）。
+
       - alert: EventLoopLagHigh
         expr: cf_eventloop_p99_ms > 200
         for: 5m

@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-03，v0.29.119）：生产 API 472/472、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 460/460 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
+基线（2026-12-03，v0.29.120）：生产 API 472/472、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`：guard/hitstats/certwatch/auth，几秒跑完）。在临时实例上跑（其 CADDY_ADMIN 指向死端口）时 API 会是 460/460 + 跳过 12 条（经真实 Caddy 的用例 + 依赖面板槽位端口的护栏用例），注意临时 data 目录要先 `cp -a data` 并删掉 `.leader.json`，否则会读到生产的租约变成 standby。⚠️ 预热接口 `POST /api/cf/cache/warm` 没有 Host 头可用时会回落到 `https://127.0.0.1:端口`，那是**回环**、不是公网入口：回环预热只记代码指纹、不覆盖 `state.warm.host`（v0.29.97 起），否则下次发版 leader 自愈预热就会去抓那个回环地址、18 条全失败、概览页冒红条。手动修的时候要显式带 `{"host":"panel.jianghugs.shop"}`，并且只打**当前 leader** 的端口（standby 一律 409）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
@@ -333,3 +333,30 @@ state 里的密钥字段（`panel.pass` / `users[].pass` / `tunnels[].token` / `
 2026-12-03 曾把 20.3ms 当成性能问题追了一整轮，靠对照实验才翻案（同批查出的真问题见 v0.29.114：
 `readAccess` / `securityAttempts` 每次同步读整份 access.log，securityAttempts 10 分钟窗要 106ms）。
 
+## 🔍 改 Caddy 配置字段必须用 `caddy run` 验，`caddy validate` 会放过 unknown field
+
+2026-12-03 给 Caddy 加超时时踩到的：照 Caddyfile 的写法写成
+
+```json
+"servers": { "main": { "timeouts": { "read_body": "30s", "idle": "120s" } } }
+```
+
+`caddy validate --config` **返回 0、一声不吭**，但 `caddy run` 立刻退出：
+
+```
+loading http app module: decoding module config: http: json: unknown field "timeouts"
+```
+
+Caddy 2.x 的 HTTP server 超时是**扁平字段**，不是 Caddyfile 那个 `timeouts` 子块：
+
+| Caddyfile | JSON |
+| --- | --- |
+| `timeouts { read_body 30s }` | `read_timeout: 30000000000`（纳秒） |
+| `timeouts { idle 5m }` | `idle_timeout: 120000000000` |
+| `timeouts { write 30s }` | `write_timeout` ← **别设**，会掐断 SSE |
+
+判断标准：
+
+1. `caddy validate` 只验证 config adapter，**不深度解码 http app**，未知字段它不管；
+2. 真正的验证是起一个一次性 Caddy（换个 8089/20299 端口）`caddy run` 一次，看 `/config/` 能不能读回来；
+3. 设置超时时不要设 `write_timeout` —— `/api/logs/stream` 是长连接，写超时会把 SSE 掐断（实测 12 秒 83 行无中断才算过）。

@@ -177,7 +177,9 @@ function serveText(req, res, body, type, cache = 'no-cache', extra = {}) {
     try {
       const g = (state.settings || {}).grafana || {};
       if (g.enabled) {
-        for (const raw of [g.url, g.lanUrl]) {
+        // v0.29.120：Grafana 自 v0.29.118 起只绑 127.0.0.1，lanUrl 那种局域网地址
+        // 既嵌不进来、也不该再把内网 IP 写进 CSP 白名单 —— 只放行正式地址。
+        for (const raw of [g.url]) {
           if (!raw) continue;
           try {
             const u = new URL(raw);

@@ -17,6 +17,7 @@ const { caddy, tunnelHostOf } = require('./caddy');
 const history = require('./history');
 const ident = require('./ident');
 const lease = require('./lease');
+const metrics = require('./metrics');
 // 小时粒度的图不需要秒级新鲜度：日志里 99% 是健康检查噪音，解析一次 600ms 左右，
 // 前端 5 秒轮询一次会把 Jetson 的核占住，所以结果缓存 30 秒。
 const TRAFFIC_TTL = 30 * 1000;
@@ -655,6 +656,70 @@ function metricsText() {
     lines.push('# TYPE cf_tunnel_requests_total counter');
     for (const [k, v] of Object.entries((acc.summary && acc.summary.byStatus) || {})) lines.push(`cf_tunnel_requests_total{status="${k}"} ${v}`);
   }
+  // ---- API 延迟直方图（v0.29.120）----
+  try {
+    const _hs = metrics.histSnapshot();
+    if (Object.keys(_hs.data).length) {
+      lines.push('# HELP cf_api_ms API 响应耗时（毫秒，进程内累计，重启归零）');
+      lines.push('# TYPE cf_api_ms histogram');
+      for (const _k of Object.keys(_hs.data)) {
+        const _h = _hs.data[_k];
+        const _sp = _k.indexOf(' ');
+        const _m = _k.slice(0, _sp);
+        const _p = _k.slice(_sp + 1);
+        const _lbl = `method="${_m}",path="${_p}"`;
+        for (let _i = 0; _i < _hs.le.length; _i++) {
+          lines.push(`cf_api_ms_bucket{${_lbl},le="${_hs.le[_i]}"} ${_h.buckets[_i]}`);
+        }
+        lines.push(`cf_api_ms_bucket{${_lbl},le="+Inf"} ${_h.count}`);
+        lines.push(`cf_api_ms_sum{${_lbl}} ${Math.round(_h.sum)}`);
+        lines.push(`cf_api_ms_count{${_lbl}} ${_h.count}`);
+      }
+    }
+  } catch { /* 指标坏了不能影响 /metrics 本身 */ }
+
+  // ---- 三条「坏了没人知道」的看门狗（v0.29.120）----
+  // 都是延迟 require：certwatch / hitstats 会反过来用 state，顶层 require 容易绕成环。
+  try {
+    const _hst = require('./hitstats').stats();
+    const _tickAt = (_hst.lastTick && _hst.lastTick.at) || 0;
+    lines.push('# HELP cf_hitstats_last_tick_seconds 小时聚合最后一次成功写入的 Unix 时间戳（0=没跑过）');
+    lines.push('# TYPE cf_hitstats_last_tick_seconds gauge');
+    lines.push(`cf_hitstats_last_tick_seconds ${_tickAt ? Math.floor(_tickAt / 1000) : 0}`);
+    lines.push('# HELP cf_hitstats_days 已落盘的小时聚合文件数');
+    lines.push('# TYPE cf_hitstats_days gauge');
+    lines.push(`cf_hitstats_days ${_hst.files || 0}`);
+  } catch { /* 聚合模块没加载就算了 */ }
+  try {
+    const _cw = require('./certwatch').snapshot();
+    let _mc = null;
+    for (const _c of (_cw.certs || [])) {
+      const _d = Number(_c.daysLeft);
+      if (Number.isFinite(_d) && (_mc === null || _d < _mc)) _mc = _d;
+    }
+    lines.push('# HELP cf_cert_days_left 边缘证书剩余天数（取最小那张，-1=拿不到）');
+    lines.push('# TYPE cf_cert_days_left gauge');
+    lines.push(`cf_cert_days_left ${_mc === null ? -1 : _mc}`);
+    let _md = null;
+    for (const _x of (_cw.domains || [])) {
+      const _d = Number(_x.daysLeft);
+      if (Number.isFinite(_d) && (_md === null || _d < _md)) _md = _d;
+    }
+    lines.push('# HELP cf_domain_days_left 域名注册剩余天数（取最小，-1=没填）');
+    lines.push('# TYPE cf_domain_days_left gauge');
+    lines.push(`cf_domain_days_left ${_md === null ? -1 : _md}`);
+  } catch { /* 证书模块没加载就算了 */ }
+  try {
+    const _rb = (state.settings || {}).remoteBackup || {};
+    const _at = Number(_rb.lastRunAt) || 0;
+    lines.push('# HELP cf_remote_backup_last_seconds 异地备份上次运行的 Unix 时间戳（0=没跑过）');
+    lines.push('# TYPE cf_remote_backup_last_seconds gauge');
+    lines.push(`cf_remote_backup_last_seconds ${_at ? Math.floor(_at / 1000) : 0}`);
+    lines.push('# HELP cf_remote_backup_enabled 异地备份是否启用');
+    lines.push('# TYPE cf_remote_backup_enabled gauge');
+    lines.push(`cf_remote_backup_enabled ${_rb.enabled ? 1 : 0}`);
+  } catch { /* 备份配置读不到就算了 */ }
+
   return lines.join('\n') + '\n';
 }
 
