@@ -4,7 +4,6 @@
 
 let ST = null;
 let rules = [];
-let selectedExit = localStorage.getItem('cfp-scope') || '';
 let filterText = '';
 let dirty = false;
 const openRules = new Set(); // 展开中的规则（默认全部收起）
@@ -28,13 +27,13 @@ const TEMPLATES = [
 ];
 
 const NEW_RULE = () => ({
-  id: '', name: '', enabled: true, tunnelId: selectedExit || '', host: '', path: '/', matchMethod: '',
+  id: '', name: '', enabled: true, tunnelId: '', host: '', path: '/', matchMethod: '',
   ipAllow: '', strip: true, upstream: '', backupUpstream: '', lbTryDuration: 0, lbPolicy: 'round_robin',
   headersReq: '', headersRes: '', timeoutSec: 0, basicAuth: { user: '', hash: '' },
   rateLimit: { enabled: false, rps: 10, burst: 20 }, rewrite: { from: '', to: '' }, note: '',
 });
 
-const scopeList = () => rules.filter((r) => (r.tunnelId || '') === selectedExit);
+const scopeList = () => rules;   // 不再按作用域过滤：一条域名就是一行，全部平铺
 
 /** 上游 TCP 健康（服务端每 60s 探一次） */
 function upHealth(url) {
@@ -50,8 +49,23 @@ function upDot(url) {
   return `<span class="dot ${h.ok ? 'ok' : 'err'}" title="${h.ok ? 'TCP 通 · ' + h.ms + 'ms' : '不通：' + esc(h.error || '')}" style="margin-left:6px"></span>`;
 }
 
+// 出口：优先用规则自己绑定的隧道；没绑就按公网域名反查是哪条隧道的入口（真实流量路径）
+function exitInfoOf(r) {
+  const list = (ST && ST.state && ST.state.tunnels) || [];
+  if (r.tunnelId) {
+    const t = list.find((x) => x.id === r.tunnelId);
+    if (t) return { name: t.name, bound: true };
+  }
+  const host = String(r.host || '').trim().toLowerCase();
+  if (host) {
+    const t2 = list.find((x) => String(x.publicHostname || '').trim().toLowerCase() === host);
+    if (t2) return { name: t2.name, bound: false };
+  }
+  return null;
+}
+
 function ruleHtml(r, i) {
-  const scoped = !!r.tunnelId;
+  const exitInfo = exitInfoOf(r);
   const auth = r.basicAuth || {};
   const off = r.enabled === false;
   const openKey = r.id || ('i' + i);
@@ -64,7 +78,7 @@ function ruleHtml(r, i) {
       <span class="idx">${i + 1}</span>
       <button class="sm ghost rule-tg" data-act="tg" aria-expanded="${open ? 'true' : 'false'}" title="展开 / 收起这条规则的详细设置">${open ? '▾' : '▸'}</button>
       <input data-k="name" value="${esc(r.name || '')}" placeholder="规则名字（可留空）" title="${esc(r.name || '')}" style="max-width:200px" />
-      <span class="tag ${scoped ? 'acc' : ''}">${scoped ? '专属' : '全局'}</span>
+      ${exitInfo ? `<span class="tag${exitInfo.bound ? ' acc' : ''}" title="${exitInfo.bound ? '这条规则绑定了该出口' : '按域名反查到的入口出口'}" style="max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(exitInfo.name)}</span>` : ''}
       ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
       ${r.host ? '' : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
       ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : ''}
@@ -175,7 +189,6 @@ function render() {
   const shown = [];
   let total = 0;
   rules.forEach((r, i) => {
-    if ((r.tunnelId || '') !== selectedExit) return;
     total += 1;
     if (matchFilter(r)) shown.push(ruleHtml(r, i));
   });
@@ -183,15 +196,14 @@ function render() {
     ? shown.join('')
     : (total
       ? `<div class="empty"><span class="big">🔍</span>没有匹配「${esc(filterText)}」的规则（共 ${total} 条）</div>`
-      : `<div class="empty"><span class="big">⌘</span>这个作用域还没有规则${selectedExit ? '，新加的规则会绑定到这个出口' : ''}</div>`);
+      : `<div class="empty"><span class="big">⌘</span>还没有映射，点右上角「＋ 添加域名」加一个</div>`);
   if (stickyFocus) {
     const at = rules.findIndex((r) => r.id === stickyFocus);
     const el = at >= 0 ? document.querySelector(`#ruleList .rule[data-i="${at}"]`) : null;
     if (el) el.setAttribute('data-focused', '1');
     else stickyFocus = '';   // 规则被删了或换了作用域
   }
-  const exit = (ST.state.tunnels || []).find((t) => t.id === selectedExit);
-  $('#scopeTag').textContent = selectedExit ? `只看「${exit ? exit.name : selectedExit}」的专属规则` : '全局规则：对所有出口生效';
+  $('#scopeTag').textContent = `共 ${rules.length} 条映射`;
   renderWarns();
   loadHits();
   syncBatchBar();
@@ -206,13 +218,7 @@ function focusRule() {
   if (!focusId) return;
   const idx = rules.findIndex((r) => r.id === focusId);
   if (idx < 0) { toast('这条规则已经不在了（可能刚被删掉）', 'warn'); focusId = ''; return; }
-  const want = rules[idx].tunnelId || '';
-  if (want !== selectedExit) {
-    selectedExit = want;
-    const sel = $('#scopeSel');
-    if (sel) sel.value = want;
-    render();
-  }
+  // 不再有作用域切换：这条规则一定在列表里
   const el = document.querySelector(`#ruleList .rule[data-i="${idx}"]`);
   if (el) {
     if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -242,15 +248,12 @@ function renderWarns() {
     out.push(`<div class="hint warn">有一条 <span class="mono">/</span> 规则不在最后 —— 它会把后面所有规则拦掉。
       <button class="sm ghost" data-warn="moveend">把这条移到最后</button></div>`);
   }
-  const shadowed = ((ST.runtime.caddy || {}).shadowed || []).filter((s) => {
-    const r = rules[s.index];
-    return r && (r.tunnelId || '') === selectedExit;
-  });
+  const shadowed = ((ST.runtime.caddy || {}).shadowed || []).filter((s) => !!rules[s.index]);
   if (shadowed.length) {
     out.push(`<div class="hint err">${shadowed.length} 条规则被前面的规则挡住、永远不会生效：` +
       shadowed.map((s) => `<span class="mono">${esc(s.path)}</span>（${esc(s.reason)}）`).join('；') + '</div>');
   }
-  const skipped = ((ST.runtime.caddy || {}).skipped || []).filter((s) => (s.tunnelId || '') === selectedExit);
+  const skipped = ((ST.runtime.caddy || {}).skipped || []);
   if (skipped.length) {
     out.push(`<div class="hint err">${skipped.length} 条规则没生效：` +
       skipped.map((s) => `${esc(s.name || s.path)}（${esc(s.reason)}）`).join('；') + '</div>');
@@ -267,7 +270,7 @@ function syncBatchBar() {
   if (!bar) return;
   const n = selectedIndexes().length;
   const all = $('#batchAll');
-  if (all) all.checked = n > 0 && n === scopeList().length;
+  if (all) all.checked = n > 0 && n === rules.length;
   const num = $('#batchN');
   if (num) num.textContent = n;
   bar.classList.toggle('hidden', n === 0);
@@ -338,14 +341,6 @@ async function save(force) {
   }
 }
 
-function fillScopes() {
-  const sel = $('#scopeSel');
-  sel.innerHTML = ['<option value="">全局规则</option>'].concat((ST.state.tunnels || []).map((t) =>
-    `<option value="${esc(t.id)}">出口：${esc(t.name)}（${(ST.state.routes || []).filter((r) => r.tunnelId === t.id).length}）</option>`)).join('');
-  if (![...sel.options].some((o) => o.value === selectedExit)) selectedExit = '';
-  sel.value = selectedExit;
-}
-
 function isEditingRules() {
   const a = document.activeElement;
   return !!(a && a.closest && a.closest('#ruleList'));
@@ -361,7 +356,6 @@ async function refresh(force) {
       return;
     }
     rules = (ST.state.routes || []).map((r) => ({ ...r }));
-    fillScopes();
     render();
   } catch (e) {
     toast('读取失败：' + e.message, 'err');
@@ -389,11 +383,6 @@ function addRule(tpl) {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  $('#scopeSel').addEventListener('change', (e) => {
-    syncFromDom(); selectedExit = e.target.value;
-    try { localStorage.setItem('cfp-scope', selectedExit); } catch {}
-    render();
-  });
   $('#ruleFilter').addEventListener('input', (e) => { filterText = e.target.value; render(); });
 
   // 模板下拉已随「＋ 添加规则」一起撤掉（模板都是路径类的，现在的模型是一条域名对一条）
@@ -406,7 +395,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const allBox = $('#batchAll');
     if (allBox) allBox.addEventListener('change', () => {
       selectedRules.clear();
-      if (allBox.checked) scopeList().forEach((r) => selectedRules.add(rules.indexOf(r)));
+      if (allBox.checked) rules.forEach((r) => selectedRules.add(rules.indexOf(r)));
       syncBatchBar();
       render();
     });
@@ -591,8 +580,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (b.dataset.warn === 'addroot') {
       rules.push({ ...NEW_RULE(), id: 'r' + Math.random().toString(36).slice(2, 8), name: '默认站', path: '/', upstream: 'http://127.0.0.1:8091' });
     } else if (b.dataset.warn === 'moveend') {
-      const idx = rules.findIndex((r) => (r.tunnelId || '') === selectedExit
-        && !String(r.host || '').trim() && (r.path || '').replace(/\/+$/, '') === '');
+      const idx = rules.findIndex((r) => !String(r.host || '').trim() && (r.path || '').replace(/\/+$/, '') === '');
       if (idx < 0) return;
       rules.push(rules.splice(idx, 1)[0]);
     }
@@ -626,7 +614,7 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const o = JSON.parse(t);
       syncFromDom();
-      rules.push({ ...NEW_RULE(), ...o, id: 'r' + Math.random().toString(36).slice(2, 8), tunnelId: o.tunnelId === undefined ? (selectedExit || '') : o.tunnelId });
+      rules.push({ ...NEW_RULE(), ...o, id: 'r' + Math.random().toString(36).slice(2, 8), tunnelId: o.tunnelId || '' });
       markDirty(); render();
       $('#importText').value = '';
       $('#importBox').classList.add('hidden');
@@ -638,7 +626,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btnSimRun').addEventListener('click', async () => {
     syncFromDom();
     try {
-      const d = await api('/api/match', { method: 'POST', body: { path: $('#simPath').value || '/', host: $('#simHost').value.trim(), method: $('#simMethod').value.trim() || 'GET' } });
+      const d = await api('/api/match', { method: 'POST', body: { path: '/', host: $('#simHost').value.trim(), method: $('#simMethod').value.trim() || 'GET' } });
       $('#simOut').innerHTML = d.matched
         ? `<div class="hint ok">命中第 ${d.index + 1} 条「${esc(d.matched.name || d.matched.path)}」 → <span class="mono">${esc(d.matched.upstream)}</span>${d.matched.strip ? '（会去掉前缀）' : ''}</div>`
         : `<div class="hint warn">${esc(d.note || '没有命中任何规则，会返回 404')}</div>`;

@@ -273,6 +273,9 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     chk('规则: 出现「未保存」提示', !!banner && !banner.classList.contains('hidden'), banner ? banner.className : 'missing');
     chk('规则: 有「添加域名」按钮和弹窗', !!doc.querySelector('#btnQuickDomain') && !!doc.querySelector('#qdModal'), '');
     chk('规则: 编辑区不再有路径输入框（规则固定 path=/）', !doc.querySelector('.rule input[data-k="path"]'), '');
+    chk('规则: 不再有作用域切换下拉（全部平铺）', !doc.querySelector('#scopeSel'), '');
+    chk('规则: 模拟匹配只留域名 + 方法（没有路径框）',
+      !doc.querySelector('#simPath') && !!doc.querySelector('#simHost') && !!doc.querySelector('#simMethod'), '');
   }
 
   // 4) 观测页

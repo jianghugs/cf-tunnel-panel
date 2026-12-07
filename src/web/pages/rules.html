@@ -2,7 +2,6 @@
   <div class="t"><h1>域名映射</h1><div class="sub">一行 = 一个域名指向一个服务；没登记过域名的访问一律 404</div></div>
   <div class="tools">
     <button class="sm primary" id="btnQuickDomain" title="自动建 DNS、加隧道、建规则，一步到位">＋ 添加域名</button>
-    <select id="scopeSel" style="width:auto" aria-label="作用范围"></select>
     <button class="sm ghost" id="btnSim">模拟匹配</button>
     <button class="sm primary" id="btnSave">保存规则</button>
   </div>
@@ -34,7 +33,7 @@
       <div id="importBox" class="hidden" style="margin-bottom:10px">
         <textarea id="importText" rows="5" placeholder='粘贴一条映射的 JSON，例如 {"name":"相册","host":"photo.jianghugs.shop","upstream":"http://127.0.0.1:2283"}' aria-label="规则 JSON"></textarea>
         <div class="row" style="margin-top:8px">
-          <button class="sm primary" id="btnDoImport">导入到当前作用域</button>
+          <button class="sm primary" id="btnDoImport">导入</button>
           <button class="sm ghost" id="btnCancelImport">取消</button>
         </div>
       </div>
@@ -75,10 +74,9 @@
   </div>
 
   <div class="card" id="simCard">
-    <div class="hd"><h2>模拟匹配</h2><div class="sub">不改配置，先看一条请求会被哪条规则接住</div></div>
+    <div class="hd"><h2>模拟匹配</h2><div class="sub">不改配置，先看这个域名会被哪条规则接住</div></div>
     <div class="bd stack">
       <div class="form-grid">
-        <div class="field"><label>路径</label><input id="simPath" value="/demo" aria-label="要模拟的路径" /></div>
         <div class="field"><label>域名（可留空）</label><input id="simHost" placeholder="dsh.example.com" /></div>
         <div class="field"><label>方法</label><input id="simMethod" value="GET" aria-label="请求方法" /></div>
       </div>
