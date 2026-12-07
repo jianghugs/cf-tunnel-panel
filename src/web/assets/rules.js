@@ -56,10 +56,11 @@ function ruleHtml(r, i) {
   const off = r.enabled === false;
   const openKey = r.id || ('i' + i);
   const open = openRules.has(openKey);
-  return `<div class="rule${off ? ' off' : ''}${open ? ' open' : ''}" data-i="${i}" draggable="true">
+  const isInner = /^(127\.0\.0\.1|localhost|::1)$/i.test(String(r.host || '').trim());
+  const openUrl = r.host && !isInner ? `https://${r.host}` : '';
+  return `<div class="rule${off ? ' off' : ''}${open ? ' open' : ''}${isInner ? ' rule-inner' : ''}" data-i="${i}">
     <div class="rule-h">
       <label class="sel" title="勾选这条规则，配合上方批量操作"><input class="chk ruleSel" type="checkbox" data-sel="${i}" ${selectedRules.has(i) ? 'checked' : ''} /></label>
-      <span class="drag" title="按住拖动可以调整顺序（顺序就是优先级：上面的先命中）" aria-label="拖动排序">⠿</span>
       <span class="idx">${i + 1}</span>
       <button class="sm ghost rule-tg" data-act="tg" aria-expanded="${open ? 'true' : 'false'}" title="展开 / 收起这条规则的详细设置">${open ? '▾' : '▸'}</button>
       <input data-k="name" value="${esc(r.name || '')}" placeholder="规则名字（可留空）" title="${esc(r.name || '')}" style="max-width:200px" />
@@ -67,11 +68,11 @@ function ruleHtml(r, i) {
       ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
       ${r.host ? '' : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
       ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : ''}
+      ${isInner ? '<span class="tag mono" title="内部用途，删了 Prometheus 会抓不到指标">内部</span>' : ''}
       <span class="mono muted" style="font-size:11.5px">→ ${esc(r.upstream || '未填上游')}${upDot(r.upstream)}</span>
       <span class="tag mono hits hidden" data-hits="${esc(r.id || '')}" title="最近访问日志里命中这条规则的次数（含 p95 耗时）"></span>
       <div class="right row">
-        <button class="sm ghost" data-act="up" title="上移">↑</button>
-        <button class="sm ghost" data-act="down" title="下移">↓</button>
+        ${openUrl ? `<a class="sm ghost" href="${esc(openUrl)}" target="_blank" rel="noopener" title="在新标签打开 ${esc(r.host)}">打开 ↗</a>` : ''}
         <div class="menu">
           <button class="sm ghost" data-menu="1" aria-haspopup="true" aria-expanded="false" title="测上游 / 复制 / 导出">操作 ⋯</button>
           <div class="menu-pop hidden">
@@ -395,14 +396,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   $('#ruleFilter').addEventListener('input', (e) => { filterText = e.target.value; render(); });
 
-  $('#tplSel').innerHTML = '<option value="">从模板添加…</option>' +
-    TEMPLATES.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('');
-  $('#tplSel').addEventListener('change', (e) => {
-    if (e.target.value === '') return;
-    addRule(TEMPLATES[Number(e.target.value)]);
-    e.target.value = '';
-  });
-  $('#btnAddRule').addEventListener('click', () => addRule(null));
+  // 模板下拉已随「＋ 添加规则」一起撤掉（模板都是路径类的，现在的模型是一条域名对一条）
+  // 入口统一收在「＋ 添加域名」里：手动加一条没有 DNS 的域名只会得到打不开的配置
   $('#btnSave').addEventListener('click', save);
 
   // 批量操作：只改内存里的 rules，标脏后由「保存规则」统一落盘
@@ -469,54 +464,7 @@ document.addEventListener('DOMContentLoaded', () => {
     markDirty();
   });
 
-  // 拖动排序：只允许在同作用域内移动（拖动时其他作用域的卡片本来就不显示）
-  let dragFrom = -1;
-  const list = $('#ruleList');
-  list.addEventListener('dragstart', (e) => {
-    const card = e.target.closest('.rule');
-    if (!card) return;
-    // 从输入框里拖是选文字，不要触发排序
-    if (e.target.closest('input,select,textarea,button,a')) { e.preventDefault(); return; }
-    dragFrom = parseInt(card.dataset.i, 10);
-    card.classList.add('dragging');
-    e.dataTransfer.effectAllowed = 'move';
-    try { e.dataTransfer.setData('text/plain', String(dragFrom)); } catch { /* 某些浏览器只读 */ }
-  });
-  list.addEventListener('dragend', () => {
-    dragFrom = -1;
-    list.querySelectorAll('.rule').forEach((el) => el.classList.remove('dragging', 'dropbefore', 'dropafter'));
-  });
-  list.addEventListener('dragover', (e) => {
-    if (dragFrom < 0) return;
-    const card = e.target.closest('.rule');
-    if (!card) return;
-    e.preventDefault();
-    const rect = card.getBoundingClientRect();
-    const after = e.clientY > rect.top + rect.height / 2;
-    list.querySelectorAll('.rule').forEach((el) => el.classList.remove('dropbefore', 'dropafter'));
-    card.classList.add(after ? 'dropafter' : 'dropbefore');
-  });
-  list.addEventListener('drop', (e) => {
-    if (dragFrom < 0) return;
-    const card = e.target.closest('.rule');
-    if (!card) return;
-    e.preventDefault();
-    const to = parseInt(card.dataset.i, 10);
-    const rect = card.getBoundingClientRect();
-    const after = e.clientY > rect.top + rect.height / 2;
-    syncFromDom();
-    list.querySelectorAll('.rule').forEach((el) => el.classList.remove('dropbefore', 'dropafter', 'dragging'));
-    const from = dragFrom;
-    dragFrom = -1;
-    if (from === to) return;
-    const moved = rules.splice(from, 1)[0];
-    let target = to + (after ? 1 : 0);
-    if (from < target) target -= 1;
-    rules.splice(target, 0, moved);
-    markDirty();
-    render();
-    toast('顺序已调整（记得点保存生效）', 'ok');
-  });
+  // 顺序不再影响路由（一条域名只对应一个服务，不会互相遮挡），所以拖动排序与上下移都撤掉了
 
   function toggleRule(card, force) {
     if (!card) return;
@@ -566,16 +514,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rules[i] && rules[i].id) openRules.delete(rules[i].id);
       if (!confirm('删除这条规则？')) return;
       syncFromDom(); rules.splice(i, 1); markDirty(); render();
-      return;
-    }
-    if (action === 'up' || action === 'down') {
-      syncFromDom();
-      const scoped = rules.map((r, idx) => ({ r, idx })).filter((x) => (x.r.tunnelId || '') === selectedExit);
-      const pos = scoped.findIndex((x) => x.idx === i);
-      const swap = action === 'up' ? scoped[pos - 1] : scoped[pos + 1];
-      if (!swap) return;
-      const tmp = rules[i]; rules[i] = rules[swap.idx]; rules[swap.idx] = tmp;
-      markDirty(); render();
       return;
     }
     if (action === 'dup') {

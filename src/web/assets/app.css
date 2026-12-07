@@ -339,6 +339,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .rule.flash{animation:ruleFlash 1.6s ease-out}
 @keyframes ruleFlash{0%{box-shadow:0 0 0 3px var(--acc) inset}100%{box-shadow:0 0 0 0 transparent inset}}
 /* 拖动排序 */
+.rule-inner{background:var(--panel2)}
+.rule-inner .rule-h{padding:6px 10px;font-size:var(--fs-xs)}
+.rule-inner .rule-h .idx,
+.rule-inner .rule-h .sel{display:none}
+.rule-inner .rule-h > input[data-k="name"]{max-width:150px}
 .rule .drag{cursor:grab;color:var(--dim);font-size:15px;line-height:1;user-select:none;padding:0 2px}
 .rule .drag:active{cursor:grabbing}
 .rule.dragging{opacity:.55}

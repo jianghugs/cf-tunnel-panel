@@ -258,13 +258,10 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
   {
     const { doc, win } = await open('/rules');
     const before = doc.querySelectorAll('.rule').length;
-    doc.querySelector('#btnAddRule').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-    await waitFor(() => doc.querySelectorAll('.rule').length === before + 1, 4000);
-    const added = doc.querySelectorAll('.rule').length;
-    chk('规则: 添加后 +1', added === before + 1, before + '→' + added);
+    chk('域名映射: 列表渲染出映射卡片', before > 0, String(before));
     await pollTick(win, 2);   // 跨过两次 5s 轮询
     const afterWait = doc.querySelectorAll('.rule').length;
-    chk('规则: 6.5 秒轮询后仍在（脏标记生效）', afterWait === added, added + '→' + afterWait);
+    chk('域名映射: 6.5 秒轮询后卡片数不变', afterWait === before, before + '→' + afterWait);
     // 回归：在规则输入框里打字，5 秒轮询不能把内容顶回服务器旧值
     // v0.29.132：路径输入框已删除（规则固定 path=/），改用「名字」输入框验证同一件事
     const firstInput = doc.querySelector('.rule input[data-k="name"]');
@@ -538,9 +535,11 @@ chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.queryS
   {
     const { dom, doc } = await open('/rules', 1500);
     const card = doc.querySelector('#ruleList .rule');
-    chk('规则排序: 卡片可拖拽', !!card && card.getAttribute('draggable') === 'true', card ? String(card.getAttribute('draggable')) : 'no card');
-    chk('规则排序: 有拖动抓手', !!doc.querySelector('#ruleList .rule .drag'), '');
-    chk('规则排序: 保留上下移按钮', !!doc.querySelector('#ruleList [data-act="up"]'), '');
+    chk('域名映射: 卡片不再可拖拽（顺序已不影响路由）', !!card && card.getAttribute('draggable') === null, card ? String(card.getAttribute('draggable')) : 'no card');
+    chk('域名映射: 没有拖动抓手', !doc.querySelector('#ruleList .rule .drag'), '');
+    chk('域名映射: 没有上下移按钮', !doc.querySelector('#ruleList [data-act="up"]'), '');
+    chk('域名映射: 没有「添加规则」按钮', !doc.querySelector('#btnAddRule'), '');
+    chk('域名映射: 卡片带「打开」入口', !!doc.querySelector('#ruleList a[target="_blank"]'), '');
     dom.window.close();
   }
   {

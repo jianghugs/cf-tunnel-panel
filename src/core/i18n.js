@@ -1779,4 +1779,15 @@ const EN_V1310 = {
 };
 Object.assign(EN, EN_V1310);
 
+const EN_V1330 = {
+  '域名映射': 'Domains',
+  '一行 = 一个域名指向一个服务；没登记过域名的访问一律 404': 'One row = one domain pointing at one service. Anything without a registered domain gets a 404.',
+  '域名列表': 'Domains',
+  '搜域名 / 上游 / 名字': 'Search domain / upstream / name',
+  '内部': 'internal',
+  '内部用途，删了 Prometheus 会抓不到指标': 'Internal use — deleting this breaks Prometheus scraping',
+  '打开': 'Open',
+};
+Object.assign(EN, EN_V1330);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };
