@@ -2,6 +2,32 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.138
+
+## 0.29.138
+
+### 安全：访问日志里的凭据脱敏
+- Caddy 的 access 日志改用 filter encoder，在**写盘那一刻**把 `request>uri` 里的
+  `token=` / `key=` / `secret=` / `password=` / `sig=` / `api_key=` 抹成 `***`。
+- 起因：alertmanager 的 webhook 地址是 `/api/alerts/hook?token=…`，按 5 分钟一轮的告警评估，
+  一天能写几百条明文 token（审计实测 549 条）；而 access.log 可以从面板直接下载走，
+  等于凭据跟着日志外泄。
+- 语法以 `caddy adapt` 的输出为准（`filter: 'regexp'` + `regexp` + `value`），
+  并已在一次性 2.11.9 容器里验证 `POST /load` 通过后再上线。
+
+### 测试：API 回归不再默认打生产
+- `test/api.test.mjs` 的 `CADDY_EDGE` 默认值从 `http://127.0.0.1:8080` 改为**空**。
+  本机 8080 通常就是生产 Caddy，默认指过去等于让回归直接写线上规则
+  （2026-12-05 就被「新增路径规则」那条用例覆盖过生产规则表）。
+- 现在不显式给 `CADDY_EDGE` 就整段 SKIP 并打印提示，想测边缘得自己指过去。
+
+### 运维：两条隧道改用 http2
+- `dem---隧道` 与 `panel---隧道` 的 `protocol` 由 `auto` 改成 `http2`。
+- 起因：Cloudflare 的 precheck 明确报 `Allow outbound QUIC traffic on port 7844 or use HTTP2`
+  且 region2 的 QUIC 连通性 FAIL，cloudflared 却仍在 quic 上反复重连
+  （日志连续 `Failed to dial a quic connection`），期间公网出现 530/超时。
+- 改后两条隧道各 4 条连接全部 `Registered tunnel connection`，公网恢复正常。
+
 ## v0.29.137
 
 ## 0.29.137
