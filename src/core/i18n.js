@@ -1723,6 +1723,26 @@ const EN_V1170 = {
 Object.assign(EN, EN_V1170);
 
 // ===== v0.29.117 英文覆盖补齐（第二批）=====
+const EN_V1320 = {
+  '＋ 添加域名': '+ Add domain',
+  '添加域名': 'Add domain',
+  '子域名': 'Subdomain',
+  '自动建 DNS、加隧道、建规则，一步到位': 'Sets up DNS, tunnel ingress and the route in one go',
+  '上游是自签证书（跳过证书校验）': 'Upstream uses a self-signed certificate (skip verification)',
+  '隧道出口': 'Tunnel',
+  '没有命名隧道': 'No named tunnel',
+  '子域名不能为空': 'Subdomain is required',
+  '上游地址不能为空': 'Upstream is required',
+  '创建中…': 'Creating…',
+  '创建': 'Create',
+  '取消': 'Cancel',
+  '填子域名和上游，点创建会自动建 DNS、加入隧道、建好代理规则。': 'Fill in a subdomain and an upstream; creating will set up DNS, add it to the tunnel and create the route.',
+  '将创建 ': 'Will create ',
+  '已创建 ': 'Created ',
+  '上游地址': 'Upstream',
+  '规则列表还有未保存的改动，重新加载会丢掉它们。继续？': 'The rule list has unsaved changes; reloading discards them. Continue?',
+};
+Object.assign(EN, EN_V1320);
 const EN_V1171 = {
   '重试': 'retry',
   '计划': 'plan',

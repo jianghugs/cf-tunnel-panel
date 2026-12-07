@@ -1,6 +1,7 @@
 <div class="topbar">
   <div class="t"><h1>代理规则</h1><div class="sub">决定「谁能看、去哪个服务」；顺序即优先级，第一条命中即停，没命中一律 404</div></div>
   <div class="tools">
+    <button class="sm primary" id="btnQuickDomain" title="自动建 DNS、加隧道、建规则，一步到位">＋ 添加域名</button>
     <select id="scopeSel" style="width:auto" aria-label="作用范围"></select>
     <button class="sm ghost" id="btnSim">模拟匹配</button>
     <button class="sm primary" id="btnSave">保存规则</button>
@@ -50,6 +51,28 @@
         <button class="sm ghost" data-batch="clear">取消选择</button>
       </div>
       <div id="ruleList"></div>
+    </div>
+  </div>
+
+  <div id="qdModal" class="modal-wrap hidden" role="dialog" aria-modal="true" aria-labelledby="qdTitle">
+    <div class="modal">
+      <div class="hd"><h2 id="qdTitle">添加域名</h2><button class="sm ghost" id="qdClose" aria-label="关闭">✕</button></div>
+      <div class="bd stack">
+        <div class="form-grid">
+          <div class="field"><label>子域名</label>
+            <div class="row" style="gap:4px;align-items:center;flex-wrap:nowrap">
+              <input id="qdSub" placeholder="dsm" style="flex:1 1 auto;width:auto" aria-label="子域名前缀" />
+              <span class="mono muted" id="qdSuffix" style="flex:0 0 auto"></span>
+            </div>
+          </div>
+          <div class="field"><label>上游地址</label><input id="qdUp" placeholder="https://192.168.0.164:5001" aria-label="上游地址" /></div>
+          <div class="field"><label>隧道出口</label><select id="qdTun" aria-label="隧道出口"></select></div>
+          <div class="field"><label class="inline"><input class="chk" type="checkbox" id="qdInsecure" /> 上游是自签证书（跳过证书校验）</label></div>
+        </div>
+        <div class="hint" id="qdPreview"></div>
+        <div class="hint err hidden" id="qdErr" role="alert"></div>
+        <div class="row"><button class="primary" id="qdGo">创建</button><button class="ghost" id="qdCancel">取消</button></div>
+      </div>
     </div>
   </div>
 

@@ -101,6 +101,7 @@ try {
   EDGE_OK = false;
 }
 let skipped = 0;
+function skipIt(n, why) { skipped++; console.log(`SKIP  ${n}  [${why}]`); }
 const okE = (n, c, x = '') => {
   if (!EDGE_OK) { skipped++; console.log(`SKIP  ${n}  [没有 Caddy 边缘：${EDGE}]`); return; }
   ok(n, c, x);
@@ -539,10 +540,27 @@ const rl = await j('/api/match', { method: 'POST', body: { path: '/demo', method
 ok('模拟匹配缺域名时提示 needHost', rl.d.needHost === true || (rl.d.ok === true), rl.d.needHost ? 'needHost' : 'ok');
 
 // ---- v0.7.2 新接口：WS 自测 / 备份对比 / 通知冷却与静默 ----
-const wsOk = await j('/api/ws-test', { method: 'POST', body: { path: '/term/ws' } });
-ok('WS 自测：网页终端可升级 101', wsOk.d.ok === true && wsOk.d.status === 101, `${wsOk.d.status || ''} ${wsOk.d.ms || ''}ms`);
-const wsBad = await j('/api/ws-test', { method: 'POST', body: { path: '/qa' } });
-okE('WS 自测：普通 HTTP 上游识别为不可升级', wsBad.d.ok === false && wsBad.d.status === 200, String(wsBad.d.status));
+// WS 自测要有一条指向网页终端的路径规则；v0.29.132 起面板只按域名配，没这条就跳过
+const _wsHasTerm = ((await j('/api/state')).d.state.routes || []).some((r) => String(r.path || '').startsWith('/term'));
+if (!_wsHasTerm) {
+  skipIt('WS 自测：网页终端可升级 101', '本机没有 /term 路径规则');
+  skipIt('WS 自测：普通 HTTP 上游识别为不可升级', '同上');
+} else {
+  const wsOk = await j('/api/ws-test', { method: 'POST', body: { path: '/term/ws' } });
+  ok('WS 自测：网页终端可升级 101', wsOk.d.ok === true && wsOk.d.status === 101, `${wsOk.d.status || ''} ${wsOk.d.ms || ''}ms`);
+  const wsBad = await j('/api/ws-test', { method: 'POST', body: { path: '/qa' } });
+  okE('WS 自测：普通 HTTP 上游识别为不可升级', wsBad.d.ok === false && wsBad.d.status === 200, String(wsBad.d.status));
+}
+
+// ---- v0.29.132 一键加域名：只测参数校验，不真的建 DNS ----
+const zq = await j('/api/domains/zone');
+ok('/api/domains/zone 返回当前 zone', zq.status === 200 && (zq.d.zone === '' || /\./.test(String(zq.d.zone))), String(zq.d.zone || ''));
+const badSub = await j('/api/domains/quick', { method: 'POST', body: { sub: 'bad_name', upstream: 'http://1.2.3.4', tunnelId: 'x' } });
+ok('一键加域名：非法子域名被拒', badSub.status === 400 && !badSub.d.ok, String(badSub.d.error || '').slice(0, 36));
+const badUp = await j('/api/domains/quick', { method: 'POST', body: { sub: 'okname', upstream: 'nope', tunnelId: 'x' } });
+ok('一键加域名：上游没写协议被拒', badUp.status === 400 && !badUp.d.ok, String(badUp.d.error || '').slice(0, 36));
+const badTun = await j('/api/domains/quick', { method: 'POST', body: { sub: 'okname', upstream: 'http://1.2.3.4', tunnelId: 'not-exist' } });
+ok('一键加域名：隧道不存在被拒', badTun.status === 400 && !badTun.d.ok, String(badTun.d.error || '').slice(0, 36));
 
 const bfiles = (await j('/api/backups')).d.files || [];
 if (bfiles.length) {

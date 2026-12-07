@@ -266,13 +266,16 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     const afterWait = doc.querySelectorAll('.rule').length;
     chk('规则: 6.5 秒轮询后仍在（脏标记生效）', afterWait === added, added + '→' + afterWait);
     // 回归：在规则输入框里打字，5 秒轮询不能把内容顶回服务器旧值
-    const firstPath = doc.querySelector('.rule input[data-k="path"]');
-    firstPath.value = '/typed-by-test';
-    firstPath.dispatchEvent(new win.Event('input', { bubbles: true }));
+    // v0.29.132：路径输入框已删除（规则固定 path=/），改用「名字」输入框验证同一件事
+    const firstInput = doc.querySelector('.rule input[data-k="name"]');
+    firstInput.value = 'typed-by-test';
+    firstInput.dispatchEvent(new win.Event('input', { bubbles: true }));
     await pollTick(win, 2);
-    chk('规则: 输入后 6.5 秒不被轮询清掉', firstPath.value === '/typed-by-test', firstPath.value);
+    chk('规则: 输入后 6.5 秒不被轮询清掉', firstInput.value === 'typed-by-test', firstInput.value);
     const banner = doc.querySelector('#rulesDirty');
     chk('规则: 出现「未保存」提示', !!banner && !banner.classList.contains('hidden'), banner ? banner.className : 'missing');
+    chk('规则: 有「添加域名」按钮和弹窗', !!doc.querySelector('#btnQuickDomain') && !!doc.querySelector('#qdModal'), '');
+    chk('规则: 编辑区不再有路径输入框（规则固定 path=/）', !doc.querySelector('.rule input[data-k="path"]'), '');
   }
 
   // 4) 观测页

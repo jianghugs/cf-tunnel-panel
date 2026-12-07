@@ -868,3 +868,13 @@ table { font-variant-numeric: tabular-nums; }
 
 .chk-line{display:flex;gap:8px;align-items:center;font-size:var(--fs-sm);color:var(--fg)}
 .chk-line input{margin:0}
+
+/* 一键加域名弹窗（2026-12-07） */
+.modal-wrap{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:90;padding:20px}
+.modal-wrap.hidden{display:none}
+.modal{background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);width:min(560px,100%);max-height:86vh;overflow:auto;box-shadow:var(--shadow-pop,0 12px 40px rgba(0,0,0,.35))}
+.modal > .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.modal > .hd h2{margin:0}
+.modal > .bd{padding:16px 18px}
+/* 域名卡：列表里一眼看成「哪个域名去哪」 */
+.rule-h .badge-host{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -28,7 +28,7 @@ const TEMPLATES = [
 ];
 
 const NEW_RULE = () => ({
-  id: '', name: '', enabled: true, tunnelId: selectedExit || '', host: '', path: '', matchMethod: '',
+  id: '', name: '', enabled: true, tunnelId: selectedExit || '', host: '', path: '/', matchMethod: '',
   ipAllow: '', strip: true, upstream: '', backupUpstream: '', lbTryDuration: 0, lbPolicy: 'round_robin',
   headersReq: '', headersRes: '', timeoutSec: 0, basicAuth: { user: '', hash: '' },
   rateLimit: { enabled: false, rps: 10, burst: 20 }, rewrite: { from: '', to: '' }, note: '',
@@ -65,7 +65,7 @@ function ruleHtml(r, i) {
       <input data-k="name" value="${esc(r.name || '')}" placeholder="规则名字（可留空）" title="${esc(r.name || '')}" style="max-width:200px" />
       <span class="tag ${scoped ? 'acc' : ''}">${scoped ? '专属' : '全局'}</span>
       ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
-      <span class="tag mono">${esc(r.path || '/')}</span>
+      ${r.host ? '' : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
       ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : ''}
       <span class="mono muted" style="font-size:11.5px">→ ${esc(r.upstream || '未填上游')}${upDot(r.upstream)}</span>
       <span class="tag mono hits hidden" data-hits="${esc(r.id || '')}" title="最近访问日志里命中这条规则的次数（含 p95 耗时）"></span>
@@ -86,9 +86,8 @@ function ruleHtml(r, i) {
     </div>
     <div class="rule-b">
       <div class="form-grid">
-        <div class="field"><label>路径前缀</label><input data-k="path" value="${esc(r.path || '')}" placeholder="/foo 或 /files/*" /></div>
+        <div class="field"><label>域名</label><input data-k="host" value="${esc(r.host || '')}" placeholder="app.example.com（必填；留空只给 Prometheus 那类内部抓取用）" /></div>
         <div class="field"><label>上游</label><input data-k="upstream" value="${esc(r.upstream || '')}" placeholder="http://127.0.0.1:8080" /></div>
-        <div class="field"><label>域名（可留空）</label><input data-k="host" value="${esc(r.host || '')}" placeholder="留空 = 任意域名" /></div>
         <div class="field"><label>作用域</label>
           <select data-k="tunnelId">
             <option value="" ${!r.tunnelId ? 'selected' : ''}>全局（所有出口）</option>
@@ -286,7 +285,7 @@ function collectRule(el, i) {
   const pass = g('authPass');
   return {
     ...r,
-    name: g('name').trim(), path: g('path').trim(), upstream: g('upstream').trim(), host: g('host').trim(),
+    name: g('name').trim(), path: '/', upstream: g('upstream').trim(), host: g('host').trim(),
     tunnelId: g('tunnelId'), matchMethod: g('matchMethod').trim(), ipAllow: g('ipAllow').trim(),
     timeoutSec: Number(g('timeoutSec')) || 0, backupUpstream: g('backupUpstream').trim(),
     insecureSkipVerify: chk('insecureTls'),
@@ -723,3 +722,95 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 })();
+
+
+// ── 一键加域名（2026-12-07）──────────────────────────────────────
+// 一次做完：建 DNS CNAME → 加隧道 ingress → 建代理规则 → 推 Caddy（后端原子完成）
+const QD = { wrap: null, sub: null, up: null, tun: null, ins: null, err: null, prev: null, suffix: null, zone: '', busy: false };
+
+function qdSuffixShow() {
+  if (QD.suffix) QD.suffix.textContent = QD.zone ? ('.' + QD.zone) : '';
+}
+function qdPreview() {
+  if (!QD.prev) return;
+  const sub = (QD.sub.value || '').trim().toLowerCase();
+  const up = (QD.up.value || '').trim();
+  if (!sub && !up) { QD.prev.innerHTML = '填子域名和上游，点创建会自动建 DNS、加入隧道、建好代理规则。'; return; }
+  const host = QD.zone ? (sub + '.' + QD.zone) : sub;
+  QD.prev.innerHTML = '将创建 <b class="mono">' + esc(host || '—') + '</b> → <span class="mono">' + esc(up || '—') + '</span>';
+}
+async function qdOpen() {
+  if (!QD.wrap || QD.busy) return;
+  QD.err.classList.add('hidden');
+  QD.sub.value = ''; QD.up.value = ''; QD.ins.checked = false;
+  const all = ((ST && ST.state && ST.state.tunnels) || []);
+  const named = all.filter((t) => t.mode === 'named' && t.tokenTunnelId);
+  QD.tun.innerHTML = named.length
+    ? named.map((t) => '<option value="' + esc(t.id) + '">' + esc(t.name) + (t.publicHostname ? ' · ' + esc(t.publicHostname) : '') + '</option>').join('')
+    : '<option value="">没有命名隧道</option>';
+  QD.wrap.classList.remove('hidden');
+  qdPreview();
+  setTimeout(() => { try { QD.sub.focus(); } catch (e) {} }, 30);
+  if (!QD.zone) {
+    try {
+      const d = await api('/api/domains/zone');
+      QD.zone = (d && d.zone) || '';
+      qdSuffixShow(); qdPreview();
+    } catch (e) { /* 拿不到就让用户填完整域名 */ }
+  }
+}
+function qdClose() { if (QD.wrap) QD.wrap.classList.add('hidden'); }
+async function qdGo() {
+  if (QD.busy) return;
+  const btn = $('#qdGo');
+  QD.err.classList.add('hidden');
+  let sub = (QD.sub.value || '').trim().toLowerCase();
+  // 允许直接粘贴完整域名：dsm.jianghugs.shop → dsm
+  if (sub.indexOf('.') >= 0) {
+    if (QD.zone && sub.endsWith('.' + QD.zone)) sub = sub.slice(0, -(QD.zone.length + 1));
+    else {
+      QD.err.textContent = QD.zone ? ('只能填 ' + QD.zone + ' 下面的子域名，比如 dsm 或 dsm.' + QD.zone) : '请填子域名前缀，比如 dsm';
+      QD.err.classList.remove('hidden');
+      return;
+    }
+  }
+  const body = {
+    sub,
+    upstream: (QD.up.value || '').trim(),
+    tunnelId: QD.tun.value,
+    insecureSkipVerify: QD.ins.checked,
+  };
+  if (!body.sub) { QD.err.textContent = '子域名不能为空'; QD.err.classList.remove('hidden'); return; }
+  if (!body.upstream) { QD.err.textContent = '上游地址不能为空'; QD.err.classList.remove('hidden'); return; }
+  QD.busy = true; btn.disabled = true; btn.textContent = '创建中…';
+  try {
+    const d = await api('/api/domains/quick', { method: 'POST', body });
+    toast('已创建 ' + d.hostname);
+    qdClose();
+    if (dirty && !confirm('规则列表还有未保存的改动，重新加载会丢掉它们。继续？')) return;
+    location.reload();
+  } catch (e) {
+    QD.err.textContent = e.message;
+    QD.err.classList.remove('hidden');
+  } finally {
+    QD.busy = false; btn.disabled = false; btn.textContent = '创建';
+  }
+}
+function qdInit() {
+  QD.wrap = $('#qdModal'); QD.sub = $('#qdSub'); QD.up = $('#qdUp');
+  QD.tun = $('#qdTun'); QD.ins = $('#qdInsecure'); QD.err = $('#qdErr');
+  QD.prev = $('#qdPreview'); QD.suffix = $('#qdSuffix');
+  if (!QD.wrap) return;
+  const bind = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('click', fn); };
+  bind('#btnQuickDomain', qdOpen);
+  bind('#qdClose', qdClose);
+  bind('#qdCancel', qdClose);
+  bind('#qdGo', qdGo);
+  if (QD.sub) QD.sub.addEventListener('input', qdPreview);
+  if (QD.up) QD.up.addEventListener('input', qdPreview);
+  QD.wrap.addEventListener('click', (e) => { if (e.target === QD.wrap) qdClose(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !QD.wrap.classList.contains('hidden')) qdClose();
+  });
+}
+document.addEventListener('DOMContentLoaded', qdInit);

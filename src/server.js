@@ -121,6 +121,7 @@ const _routesVersions = require('./routes/versions');
 const _routesOnboard = require('./routes/onboard');
 const _routesTokens = require('./routes/tokens');
 const _routesCertwatch = require('./routes/certwatch');
+const _routesDomains = require('./routes/domains');
 const _onboard = require('./core/onboard');
 
 async function handler(req, res) {
@@ -561,6 +562,8 @@ async function handler(req, res) {
     await _routesShares.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesCf.handle(p, req, res, url);
+    if (res.writableEnded || res.headersSent) return;
+    await _routesDomains.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesAuthroutes.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
