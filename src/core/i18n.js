@@ -1754,4 +1754,9 @@ const EN_V1171 = {
 };
 Object.assign(EN, EN_V1171);
 
+const EN_V1310 = {
+  '上游是自签证书（跳过证书校验）': 'Upstream uses a self-signed certificate (skip verification)',
+};
+Object.assign(EN, EN_V1310);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

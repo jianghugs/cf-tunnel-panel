@@ -157,7 +157,9 @@ function buildRouteHandlers(r) {
 
   const proxy = { handler: 'reverse_proxy', upstreams };
   const transport = { protocol: 'http' };
-  if (main.scheme === 'https') transport.tls = {};
+  // 上游是 https 时的 TLS 行为：默认走系统根证书校验；规则勾了「跳过上游证书校验」才写
+  // insecure_skip_verify（自签上游如群晖 DSM 才需要，不能当默认，否则等于对所有上游关校验）
+  if (main.scheme === 'https') transport.tls = r.insecureSkipVerify ? { insecure_skip_verify: true } : {};
   if (r.timeoutSec > 0) transport.response_header_timeout = r.timeoutSec * 1e9;
   proxy.transport = transport;
   if (r.timeoutSec > 0) proxy.flush_interval = 0;

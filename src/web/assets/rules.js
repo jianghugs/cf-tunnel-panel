@@ -108,6 +108,7 @@ function ruleHtml(r, i) {
           <div class="field"><label>每秒请求上限 rps</label><input data-k="rlRps" value="${esc((r.rateLimit && r.rateLimit.rps) || 10)}" /></div>
           <div class="field"><label>突发 burst（暂存，Caddy 插件不生效）</label><input data-k="rlBurst" value="${esc((r.rateLimit && r.rateLimit.burst) || 20)}" /></div>
           <div class="field"><label>备用上游</label><input data-k="backupUpstream" value="${esc(r.backupUpstream || '')}" placeholder="主上游挂了自动切这里" /></div>
+          <div class="field"><label class="inline"><input class="chk" type="checkbox" data-k="insecureTls" ${r.insecureSkipVerify ? 'checked' : ''} /> 上游是自签证书（跳过证书校验）</label></div>
           <div class="field"><label>负载均衡策略</label>
             <select data-k="lbPolicy">
               ${['round_robin', 'random', 'first', 'least_conn', 'ip_hash', 'uri_hash', 'header', 'cookie'].map((x) => `<option value="${x}" ${r.lbPolicy === x ? 'selected' : ''}>${x}</option>`).join('')}
@@ -288,6 +289,7 @@ function collectRule(el, i) {
     name: g('name').trim(), path: g('path').trim(), upstream: g('upstream').trim(), host: g('host').trim(),
     tunnelId: g('tunnelId'), matchMethod: g('matchMethod').trim(), ipAllow: g('ipAllow').trim(),
     timeoutSec: Number(g('timeoutSec')) || 0, backupUpstream: g('backupUpstream').trim(),
+    insecureSkipVerify: chk('insecureTls'),
     lbPolicy: g('lbPolicy'), lbTryDuration: Number(g('lbTryDuration')) || 0,
     headersReq: g('headersReq'), headersRes: g('headersRes'), note: g('note').trim(),
     strip: chk('strip'), enabled: chk('enabled'),

@@ -101,6 +101,7 @@ function defaultState() {
         headersReq: '',
         headersRes: '',
         timeoutSec: 0,
+        insecureSkipVerify: false,
         basicAuth: { user: '', hash: '' },
         note: '这是自带的演示上游，返回你的请求头信息。用来确认整条链路是通的。',
       },
@@ -562,6 +563,7 @@ function validateRoutes(list, prevRoutes = []) {
       headersReq: String(r.headersReq || '').slice(0, 2000),
       headersRes: String(r.headersRes || '').slice(0, 2000),
       timeoutSec: Math.max(0, Math.min(3600, Number(r.timeoutSec) || 0)),
+      insecureSkipVerify: !!r.insecureSkipVerify,
       basicAuth: auth,
       rateLimit: {
         enabled: !!(r.rateLimit && r.rateLimit.enabled),

@@ -21,7 +21,7 @@ function snapDir(dataDir) {
 
 const ROUTE_FIELDS = ['id', 'name', 'path', 'host', 'upstream', 'backupUpstream', 'strip', 'timeoutSec',
   'matchMethod', 'ipAllow', 'headersReq', 'headersRes', 'ipDeny', 'tunnelId', 'note', 'enabled',
-  'lbTryDuration', 'lbPolicy'];
+  'lbTryDuration', 'lbPolicy', 'insecureSkipVerify'];
 const TUNNEL_FIELDS = ['id', 'name', 'enabled', 'mode', 'origin', 'publicHostname', 'protocol',
   'loglevel', 'metricsPort', 'extraArgs'];
 
