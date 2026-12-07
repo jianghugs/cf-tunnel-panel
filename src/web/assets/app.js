@@ -715,6 +715,8 @@ function openLogStream(onLine) {
     if (document.hidden) close();
     else { open(); }
   });
+  // 离开页面主动关：不关的话浏览器会把还在飞的 SSE 请求记成 ERR_ABORTED
+  window.addEventListener('pagehide', close);
   open();
   return { close, reopen: open };
 }

@@ -766,7 +766,7 @@ pre.log:empty::before { content: attr(data-ph); display: block; color: var(--dim
 .sc-legend .s-warn::before { background: var(--warn); }
 .sc-legend .s-fail::before { background: var(--err); }
 .subnav .sngrp { display: inline-flex; align-items: center; font-size: 11px; color: var(--dim); letter-spacing: .04em; padding: 0 4px; }
-.subnav a.snh { width: 22px; justify-content: center; padding: 4px 0; border-radius: 999px; }
+.subnav a.snh { flex: 0 0 auto; width: 22px; min-width: 22px; min-height: 22px; justify-content: center; padding: 4px 0; border-radius: 999px; }
 .savebar { position: sticky; bottom: 12px; z-index: 5; display: flex; gap: 12px; align-items: center; padding: 10px 14px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: var(--shadow-pop); }
 .savebar .hint { flex: 1 1 auto; min-width: 0; background: transparent; border: 0; padding: 0; box-shadow: none; }
 details.longtail summary { cursor: pointer; color: var(--dim); font-size: 12px; }
@@ -894,3 +894,16 @@ table { font-variant-numeric: tabular-nums; }
 .modal > .bd{padding:16px 18px}
 /* 域名卡：列表里一眼看成「哪个域名去哪」 */
 .rule-h .badge-host{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);font-weight:600;color:var(--fg)}
+
+/* ===== 触屏命中区（CFP-TOUCH-TARGET）=====
+   视觉尺寸一律不动，只把点击热区用伪元素扩到 44×44（WCAG 2.5.8 / Apple HIG 44pt）。
+   不直接抬 min-height 的原因：桌面端要紧凑，抬高度会让规则行和表格变松。
+   窄屏一并生效：720px 以下基本都是触屏，也方便回归里直接量。 */
+@media (pointer: coarse), (max-width: 720px){
+  .rule .sel, .rule-tg, [data-menu]{ position: relative; }
+  .rule .sel::after, .rule-tg::after, [data-menu]::after{
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 44px; height: 44px; transform: translate(-50%, -50%);
+    border-radius: 10px;
+  }
+}

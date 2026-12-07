@@ -22,6 +22,8 @@ const metrics = require('./metrics');
 // 前端 5 秒轮询一次会把 Jetson 的核占住，所以结果缓存 30 秒。
 const TRAFFIC_TTL = 30 * 1000;
 const _trafficMemo = new Map();
+// 兜底上限：key 被 /api/traffic 的 hours clamp 限制在个位数，这里防未来改动让它无界增长
+const _TRAFFIC_MEMO_MAX = 64;
 function trafficByHour(hours = 12) { return memoTraffic(`hour:${hours}`, () => _trafficByHour(hours)); }
 function trafficByPath(hours = 12, top = 4) { return memoTraffic(`path:${hours}:${top}`, () => _trafficByPath(hours, top)); }
 
@@ -31,6 +33,9 @@ function memoTraffic(key, fn) {
   if (hit && Date.now() - hit.at < TRAFFIC_TTL) return hit.val;
   const val = fn();
   _trafficMemo.set(key, { at: Date.now(), val });
+  if (_trafficMemo.size > _TRAFFIC_MEMO_MAX) {
+    _trafficMemo.delete(_trafficMemo.keys().next().value);
+  }
   return val;
 }
 
