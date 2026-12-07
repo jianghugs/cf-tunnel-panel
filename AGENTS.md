@@ -115,7 +115,7 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
   node:22-alpine node test/dom.test.cjs
 ```
 
-基线（2026-12-07，v0.29.131）：生产 API 480/481（唯一失败是 WS 自测打 /term 拿到 401 —— 线上规则表里已没有 /term 这条路径，属测试与线上配置不一致，与代码无关）、体检 16 项、DOM 258/258、e2e 39/39、纯函数单测（`bash tools/unit.sh`）。
+基线（2026-12-07，v0.29.132）：生产 API 483/483（WS 自测在「本机没有 /term 路径规则」时会跳过，v0.29.132 起不再默认建路径规则）、体检 16 项、DOM 260/260、e2e 39/39、纯函数单测（`bash tools/unit.sh`）。
 
 #### 📨 通知通道的血缘（v0.29.100）
 - **`/api/settings` 的通道必须写在 `body.notify.channels` 里**：放到顶层会被静默忽略、依然回 `{"ok":true}`（排查时白试了两次）；响应里的 `channel.secret` 恒为空串（`publicSettings()` 脱敏），要验真值只能读 `data/state.json`。
