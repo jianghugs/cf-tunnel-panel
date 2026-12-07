@@ -7,10 +7,12 @@ import http from 'node:http';
 
 const B = process.env.PANEL_URL || 'http://127.0.0.1:8090';
 
-// 经 Caddy 取证用的前端地址：默认本机 8080。
-// 换机器、或让 Caddy 监听在别处时，用 CADDY_EDGE 指过去，别改测试文件。
-const EDGE = process.env.CADDY_EDGE || 'http://127.0.0.1:8080';
-const EDGE_URL = new URL(EDGE);
+// 经 Caddy 取证用的前端地址。**默认故意留空**：本机 8080 通常就是生产面板的 Caddy，
+// 默认指过去等于让回归直接写线上规则 —— 2026-12-05 实测过，「新增路径规则」那条用例
+// 把生产规则表覆盖成了测试中间态。想测边缘就显式给 CADDY_EDGE，没给就整段 SKIP。
+const EDGE = process.env.CADDY_EDGE || '';
+// EDGE 为空时 EDGE_URL 只用来占位（下面那段用例整个跳过，不会真连）
+const EDGE_URL = new URL(EDGE || 'http://127.0.0.1:9');
 const USER = process.env.PANEL_USER || 'admin';
 const PASS = process.env.PANEL_PASS || '';
 // 全新实例还没设口令时（CI 用 PANEL_NO_AUTH=1），面板放行一切请求，
@@ -106,7 +108,8 @@ const okE = (n, c, x = '') => {
   if (!EDGE_OK) { skipped++; console.log(`SKIP  ${n}  [没有 Caddy 边缘：${EDGE}]`); return; }
   ok(n, c, x);
 };
-if (!EDGE_OK) console.log(`\n注意：${EDGE} 不可达 —— 经 Caddy 取证的用例会 SKIP，不算失败\n`);
+if (!EDGE) console.log('\n注意：没给 CADDY_EDGE —— 经 Caddy 取证的用例会 SKIP（要测就写 CADDY_EDGE=http://127.0.0.1:8080）\n');
+else if (!EDGE_OK) console.log(`\n注意：${EDGE} 不可达 —— 经 Caddy 取证的用例会 SKIP，不算失败\n`);
 
 // 经 Caddy 的请求统一走这里：边缘不通时给一个「空响应」而不是抛异常，
 // 免得测试在第一个边缘用例上直接崩掉、后面的用例全不跑。

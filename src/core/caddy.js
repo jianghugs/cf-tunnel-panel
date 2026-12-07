@@ -370,7 +370,24 @@ function buildCaddyConfig() {
         },
         access: {
           level: 'INFO',
-          encoder: { format: 'json' },
+          // 查询串里的凭据要在写盘那一刻就抹掉。alertmanager 的 webhook 走
+          // /api/alerts/hook?token=…，一天能写几百条明文 token（2026-12-07 审计实测 549 条），
+          // 而 access.log 是可以从面板下载走的 —— 等于凭据跟着日志外泄。
+          // filter encoder 只改 JSON 里的 request>uri 一个字段，其余结构不变；
+          // 语法在一次性 2.11.9 容器里实测通过（token/key/sig/password 都变成 ***）。
+          encoder: {
+            format: 'filter',
+            wrap: { format: 'json' },
+            fields: {
+              // 语法以 caddy adapt 的输出为准：需要显式写 filter 模块名，参数是 regexp + value，
+              // 不是 pattern/replacement（写成后者会 POST /load 400：module name not specified）。
+              'request>uri': {
+                filter: 'regexp',
+                regexp: '(token|key|secret|password|passwd|sig|sign|api_key|access_token)=[^&]*',
+                value: '${1}=***',
+              },
+            },
+          },
           // 单个 100MB、留 3 个旧档 → 上限 400MB（当前只占 2%）。Caddy 的 file writer 只认 roll_size_mb / roll_keep，
           // 不认 roll_keep_for（2.11.9 实测 unknown field，加了会 POST /load 400），所以只能靠这两个旋钮。
           // 按现在 4~5 MB/天 的写入量，这个配置能回溯 60 天以上；高峰 15 MB/天 时也有 26 天。
