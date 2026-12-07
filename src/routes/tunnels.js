@@ -22,6 +22,29 @@ const {
   stopTunnel,
 } = require('./_deps');
 
+// 这条隧道是不是承载「当前这次请求」进来的那条？
+// 是的话，重启/停止它会把正在等响应的这个连接一起掐断 —— 浏览器只会看到 502，
+// 而实际操作是成功的（2026-12-07 用户在 panel隧道 上点「保存并重启」遇到的形态）。
+// 处理办法：先把响应发出去，再延迟动手，并告诉前端「这是你自己那条」，让页面等着重连。
+function hostOf(req) {
+  const raw = String(req.headers['x-forwarded-host'] || req.headers.host || '').trim().toLowerCase();
+  return raw.replace(/:\d+$/, '');
+}
+function isSelfEntry(req, t) {
+  if (!t) return false;
+  const host = hostOf(req);
+  if (!host) return false;
+  // 本机 / 局域网直连不走隧道，重启它不会断这个连接
+  if (/^(127\.0\.0\.1|localhost|::1|\[::1\])$/.test(host)) return false;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false;
+  const norm = (x) => String(x || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/:\d+$/, '');
+  const rt = tunnelRt(t.id) || {};
+  const urls = [rt.publicUrl, rt.url].map((u) => { try { return new URL(u).hostname.toLowerCase(); } catch { return ''; } });
+  const list = [t.publicHostname, ...(Array.isArray(t.extraHostnames) ? t.extraHostnames : []), ...urls]
+    .map(norm).filter(Boolean);
+  return list.includes(host);
+}
+
 async function handle(p, req, res, url) {
   // ---- 多隧道出口 CRUD
   if (p === '/api/tunnels' && req.method === 'GET') {
@@ -57,15 +80,38 @@ async function handle(p, req, res, url) {
       saveState('tunnel-del');
       return sendJson(res, 200, { ok: true, tunnels: publicTunnels() });
     }
-    if (action === 'start') { startTunnel(t.id); return sendJson(res, 200, { ok: true, status: tunnelRt(t.id).status }); }
-    if (action === 'stop') { stopTunnel(t.id); return sendJson(res, 200, { ok: true, status: tunnelRt(t.id).status }); }
-    if (action === 'restart') { startTunnel(t.id); return sendJson(res, 200, { ok: true, status: tunnelRt(t.id).status }); }
+    const selfEntry = isSelfEntry(req, t);
+    if (action === 'start' || action === 'restart') {
+      if (selfEntry) {
+        sendJson(res, 200, { ok: true, status: 'starting', restarting: true, selfRestart: true });
+        setTimeout(() => startTunnel(t.id), 400);
+        return;
+      }
+      startTunnel(t.id);
+      return sendJson(res, 200, { ok: true, status: tunnelRt(t.id).status, restarting: true });
+    }
+    if (action === 'stop') {
+      if (selfEntry) {
+        // 停掉自己的入口 = 这个地址从此打不开，必须让前端明确警告，别让用户一脸问号
+        sendJson(res, 200, { ok: true, status: 'stopping', selfRestart: true, selfStop: true });
+        setTimeout(() => stopTunnel(t.id), 400);
+        return;
+      }
+      stopTunnel(t.id);
+      return sendJson(res, 200, { ok: true, status: tunnelRt(t.id).status });
+    }
     try {
       const body = await readBody(req);
       applyTunnelFields(t, body);
       saveState('tunnel');
+      if (isSelfEntry(req, t)) {
+        // 先回包再重启：这个连接就是本隧道带进来的，同步重启会让响应发不出去
+        sendJson(res, 200, { ok: true, id: t.id, status: 'starting', restarting: true, selfRestart: true, tunnels: publicTunnels() });
+        setTimeout(() => startTunnel(t.id), 400);
+        return;
+      }
       startTunnel(t.id);
-      return sendJson(res, 200, { ok: true, id: t.id, status: tunnelRt(t.id).status, tunnels: publicTunnels() });
+      return sendJson(res, 200, { ok: true, id: t.id, status: tunnelRt(t.id).status, restarting: true, tunnels: publicTunnels() });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
     }
@@ -77,6 +123,11 @@ async function handle(p, req, res, url) {
     const body = await readBody(req);
     applyTunnelFields(t0, body);
     saveState('tunnel');
+    if (isSelfEntry(req, t0)) {
+      sendJson(res, 200, { ok: true, selfRestart: true, tunnel: { status: 'starting', mode: t0.mode } });
+      setTimeout(() => startTunnel(t0.id), 400);
+      return;
+    }
     startTunnel(t0.id);
     return sendJson(res, 200, { ok: true, tunnel: { status: tunnelRt(t0.id).status, mode: t0.mode } });
   }

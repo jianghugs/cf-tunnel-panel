@@ -170,9 +170,16 @@ async function act(card, action) {
   try {
     if (action === 'save') {
       if (msg) msg.textContent = '保存中…';
-      await api('/api/tunnels/' + id, { method: 'POST', body: collect(card) });
-      toast('已保存并重启该出口', 'ok');
+      const r = await api('/api/tunnels/' + id, { method: 'POST', body: collect(card) });
       if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('tunnels', false);
+      if (r && r.selfRestart) {
+        // 这条隧道就是当前页面进来的那条，重启会把本页连接掐断 —— 别报错，等着重连
+        toast('已保存。正在重启这条隧道（它就是当前入口），约 3 秒后自动重连', 'ok');
+        if (msg) msg.textContent = '正在重启入口隧道，稍后自动重连…';
+        setTimeout(() => location.reload(), 3200);
+        return;
+      }
+      toast('已保存并重启该出口', 'ok');
       await refresh(true);
       return;
     }
@@ -203,7 +210,17 @@ async function act(card, action) {
       const r0 = rtOf(id, ST) || {};
       return copyText(r0.publicUrl || r0.url || '');
     }
-    await api(`/api/tunnels/${id}/${action}`, { method: 'POST' });
+    const r = await api(`/api/tunnels/${id}/${action}`, { method: 'POST' });
+    if (r && r.selfStop) {
+      toast('已停止这条隧道 —— 它就是当前入口，这个地址很快就打不开了。要用局域网地址（http://本机IP:8090）把它启动回来', 'err');
+      setTimeout(() => refresh(true), 1500);
+      return;
+    }
+    if (r && r.selfRestart) {
+      toast('正在重启这条隧道（它就是当前入口），约 3 秒后自动重连', 'ok');
+      setTimeout(() => location.reload(), 3200);
+      return;
+    }
     toast(action === 'start' ? '正在启动…' : action === 'stop' ? '正在停止…' : '正在重启…', 'ok');
     setTimeout(() => refresh(true), 1200);
   } catch (e) {
