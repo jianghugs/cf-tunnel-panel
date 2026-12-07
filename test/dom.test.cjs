@@ -543,6 +543,10 @@ chk('设置: 有异地备份卡', !!doc.querySelector('#rbHost') && !!doc.queryS
     chk('域名映射: 没有上下移按钮', !doc.querySelector('#ruleList [data-act="up"]'), '');
     chk('域名映射: 没有「添加规则」按钮', !doc.querySelector('#btnAddRule'), '');
     chk('域名映射: 卡片带「打开」入口', !!doc.querySelector('#ruleList a[target="_blank"]'), '');
+    chk('域名映射: 列表按出口分组（每组一行组头）',
+      doc.querySelectorAll('#ruleList .grp').length > 0 && doc.querySelectorAll('#ruleList .grp-h').length > 0,
+      String(doc.querySelectorAll('#ruleList .grp-h').length) + ' 组');
+    chk('域名映射: 卡片上不再重复画出出口标签', !/代理规则出口/.test(doc.querySelector('#ruleList').textContent), '');
     dom.window.close();
   }
   {

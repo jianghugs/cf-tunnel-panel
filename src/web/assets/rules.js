@@ -54,18 +54,23 @@ function exitInfoOf(r) {
   const list = (ST && ST.state && ST.state.tunnels) || [];
   if (r.tunnelId) {
     const t = list.find((x) => x.id === r.tunnelId);
-    if (t) return { name: t.name, bound: true };
+    if (t) return { id: t.id, name: t.name, bound: true };
   }
   const host = String(r.host || '').trim().toLowerCase();
   if (host) {
-    const t2 = list.find((x) => String(x.publicHostname || '').trim().toLowerCase() === host);
-    if (t2) return { name: t2.name, bound: false };
+    // 主域名之外，还要认 ingress 里的额外入口（面板隧道同时管着 grafana.jianghugs.shop）
+    const t2 = list.find((x) => {
+      const main = String(x.publicHostname || '').trim().toLowerCase();
+      if (main && main === host) return true;
+      return (Array.isArray(x.extraHostnames) ? x.extraHostnames : []).some((h) => String(h || '').trim().toLowerCase() === host);
+    });
+    if (t2) return { id: t2.id, name: t2.name, bound: false };
   }
   return null;
 }
 
 function ruleHtml(r, i) {
-  const exitInfo = exitInfoOf(r);
+  // 出口不再画在卡片里 —— 列表已经按出口分组，组头写着呢，卡片上重复一遍只是挤宽度
   const auth = r.basicAuth || {};
   const off = r.enabled === false;
   const openKey = r.id || ('i' + i);
@@ -78,7 +83,6 @@ function ruleHtml(r, i) {
       <span class="idx">${i + 1}</span>
       <button class="sm ghost rule-tg" data-act="tg" aria-expanded="${open ? 'true' : 'false'}" title="展开 / 收起这条规则的详细设置">${open ? '▾' : '▸'}</button>
       <input data-k="name" value="${esc(r.name || '')}" placeholder="规则名字（可留空）" title="${esc(r.name || '')}" style="max-width:200px" />
-      ${exitInfo ? `<span class="tag${exitInfo.bound ? ' acc' : ''}" title="${exitInfo.bound ? '这条规则绑定了该出口' : '按域名反查到的入口出口'}" style="max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(exitInfo.name)}</span>` : ''}
       ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
       ${r.host ? '' : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
       ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : ''}
@@ -185,15 +189,44 @@ function matchFilter(r) {
   return hay.includes(q);
 }
 
+// 按出口把映射分组：组头写隧道名 + 条数 + 运行状态，组内是它管的域名。
+// 顺序跟「隧道出口」页一致；认不出出口的统一进最后一组「未绑定隧道」。
+function groupOf(list) {
+  const tl = (ST && ST.state && ST.state.tunnels) || [];
+  const rt = (ST && ST.runtime && ST.runtime.tunnels) || [];
+  const groups = tl.map((t) => {
+    const r0 = rt.find((x) => x.id === t.id) || {};
+    return { key: t.id, name: t.name, status: r0.status || '', items: [] };
+  });
+  const unb = { key: '__unbound__', name: '未绑定隧道', status: '', unbound: true, items: [] };
+  list.forEach((it) => {
+    const ei = exitInfoOf(it.r);
+    const g = (ei && groups.find((x) => x.key === ei.id)) || unb;
+    g.items.push(it);
+  });
+  const out = groups.filter((g) => g.items.length);
+  if (unb.items.length) out.push(unb);
+  return out;
+}
+
 function render() {
   const shown = [];
   let total = 0;
   rules.forEach((r, i) => {
     total += 1;
-    if (matchFilter(r)) shown.push(ruleHtml(r, i));
+    if (matchFilter(r)) shown.push({ r, i });
   });
+  const groups = shown.length ? groupOf(shown) : [];
   $('#ruleList').innerHTML = shown.length
-    ? shown.join('')
+    ? groups.map((g) => {
+      const stTag = g.unbound
+        ? '<span class="muted grp-note">按域名直接匹配，从任一出口进来的请求都生效</span>'
+        : (g.status === 'running'
+          ? '<span class="tag ok">运行中</span>'
+          : `<span class="tag warn">${g.status === 'stopped' ? '未启动' : esc(g.status || '未知')}</span>`);
+      return `<div class="grp"><div class="grp-h"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${stTag}</div>`
+        + g.items.map((it) => ruleHtml(it.r, it.i)).join('') + '</div>';
+    }).join('')
     : (total
       ? `<div class="empty"><span class="big">🔍</span>没有匹配「${esc(filterText)}」的规则（共 ${total} 条）</div>`
       : `<div class="empty"><span class="big">⌘</span>还没有映射，点右上角「＋ 添加域名」加一个</div>`);

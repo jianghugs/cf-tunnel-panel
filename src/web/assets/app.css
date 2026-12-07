@@ -316,7 +316,15 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .exit .meta{font-size:var(--fs-xs);color:var(--dim);margin-top:2px}
 .exit .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 
-/* ============ 10. 规则卡 ============ */
+/* ============ 10. 域名映射卡（按出口分组） ============ */
+/* 组容器：一组 = 一条隧道管的域名 */
+.grp{display:flex;flex-direction:column}
+.grp + .grp{margin-top:20px}
+/* 组头：隧道名 + 条数 + 运行状态（未绑定组换成一行动态说明） */
+.grp-h{display:flex;align-items:center;gap:8px;padding:0 2px 7px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
+.grp-h b{font-size:var(--fs-lg);font-weight:600;letter-spacing:.2px}
+.grp-h .muted{font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.grp-note{font-size:var(--fs-xs);line-height:1.4}
 .rule{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:10px;background:var(--panel);
   transition:border-color .12s,box-shadow .12s}
 .rule:hover{border-color:var(--line2)}

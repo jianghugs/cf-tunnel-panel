@@ -14,6 +14,7 @@ const _state = require('./state');
 const state = _state.stateProxy;
 const { publicUrlOf, runtimes, tunnelById, tunnelRt } = require('./registry');
 const { schedulePush } = require('./pusher');
+const { cfApi } = require('./integrations');
 const QUICK_RE = /https:\/\/[a-z0-9][a-z0-9-]*\.trycloudflare\.com/gi;
 function tunnelArgs(t) {
   const args = ['tunnel', '--no-autoupdate', '--loglevel', t.loglevel || 'info'];
@@ -222,6 +223,64 @@ function tokenTunnelOf(t) {
   return '';
 }
 
+// 拉一次每条命名隧道的 ingress，把全部 hostname 缓进 state.tunnels[].extraHostnames。
+// 为什么要它：面板只存一个 publicHostname，而一条隧道可以有多个入口
+// （面板隧道就同时挂着 panel.jianghugs.shop 和 grafana.jianghugs.shop），
+// 少了这份缓存，规则列表就认不出「grafana 这条其实是面板隧道管的」。
+// hostname → 真正指向它的隧道 UUID（1 小时缓存：DNS 很少改，别每轮都问一遍）
+// 为什么要它：同一个 hostname 可能同时躺在两条隧道的 ingress 里（历史遗留的冗余条目），
+// 光看 ingress 分不清归属，只有 DNS 的 CNAME 指向才是权威答案。
+const _dnsTunnel = new Map();
+async function dnsTunnelOf(host) {
+  const hit = _dnsTunnel.get(host);
+  if (hit && Date.now() - hit.at < 3600e3) return hit.uuid;
+  const cf = state.settings.cf || {};
+  try {
+    const list = await cfApi(`/zones/${cf.zoneId}/dns_records?name=${encodeURIComponent(host)}`);
+    const rec = (Array.isArray(list) ? list : []).find(
+      (x) => x && x.type === 'CNAME' && String(x.content || '').toLowerCase().indexOf('.cfargotunnel.com') > 0
+    );
+    const uuid = rec ? String(rec.content || '').split('.')[0].toLowerCase() : '';
+    _dnsTunnel.set(host, { at: Date.now(), uuid });
+    return uuid;
+  } catch (e) {
+    return '';   // 查不到就返回空，下面按「归属不明」保守处理
+  }
+}
+
+async function refreshIngressHosts() {
+  const cf = state.settings.cf || {};
+  if (!cf.token || !cf.accountId) return { ok: false, reason: 'no-cf' };
+  let changed = false;
+  for (const t of state.tunnels) {
+    if (t.mode !== 'named') continue;
+    const tid = tokenTunnelOf(t);
+    if (!tid) continue;
+    try {
+      const cur = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tid}/configurations`);
+      const ing = (((cur && cur.config) || {}).ingress) || [];
+      const main = String(t.publicHostname || '').trim().toLowerCase();
+      const hosts = ing.filter((x) => x && x.hostname).map((x) => String(x.hostname).trim().toLowerCase());
+      const extra = [];
+      for (const h of hosts) {
+        if (!h || h === main) continue;
+        const uuid = await dnsTunnelOf(h);
+        // DNS 指向的是别的隧道 → 这条 ingress 属于冗余配置，不能拿来认归属
+        if (uuid && uuid !== String(tid).toLowerCase()) continue;
+        extra.push(h);
+      }
+      if (JSON.stringify(t.extraHostnames || []) !== JSON.stringify(extra)) {
+        t.extraHostnames = extra;
+        changed = true;
+      }
+    } catch (e) {
+      // 单条隧道读失败不影响其它条（Token 权限、网络抖动都可能）
+    }
+  }
+  if (changed) _state.saveState('ingress-hosts');
+  return { ok: true, changed };
+}
+
 function publicTunnels() {
   return state.tunnels.map((t) => ({
     id: t.id,
@@ -236,6 +295,8 @@ function publicTunnels() {
     extraArgs: t.extraArgs,
     tokenTunnelId: tokenTunnelOf(t),
     hasToken: !!t.token,
+    // 这条隧道 ingress 里除主域名之外的其它入口（面板只存 publicHostname，grafana 那种额外 hostname 没地方放）
+    extraHostnames: Array.isArray(t.extraHostnames) ? t.extraHostnames.slice() : [],
   }));
 }
 function applyTunnelFields(t, body, { allowToken = true } = {}) {
@@ -314,4 +375,4 @@ function syncTunnels(prevTunnels = []) {
 // ---------------------------------------------------------------- 路由
 // ---------------------------------------------------------------- 维护页 / 通知
 
-module.exports = { QUICK_RE, applyTunnelFields, normalizeTunnelToken, publicTunnels, runtimeOf, startAll, startTunnel, stopAll, stopTunnel, syncTunnels, tokenTunnelOf, tunnelArgs };
+module.exports = { QUICK_RE, applyTunnelFields, normalizeTunnelToken, publicTunnels, refreshIngressHosts, runtimeOf, startAll, startTunnel, stopAll, stopTunnel, syncTunnels, tokenTunnelOf, tunnelArgs };

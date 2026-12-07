@@ -682,6 +682,9 @@ function startLeaderWork() {
   // 保证「standby 接管成 leader」的路径（onPromote -> startLeaderWork）也会挂 tick；
   // leaderMode 防重入，tick 只挂一次。
   setInterval(() => { refreshUpstreamHealth().catch(() => {}); }, 60000).unref();
+  // 隧道 ingress 里的额外入口（grafana 那种）5 分钟同步一次就够，别跟健康探测抢 CF 配额
+  setTimeout(() => { _tunnels.refreshIngressHosts().catch(() => {}); }, 20000).unref();
+  setInterval(() => { _tunnels.refreshIngressHosts().catch(() => {}); }, 5 * 60 * 1000).unref();
   // 边缘缓存自愈：发版之后 URL 里的 ?v= 变了，边缘那边还是上一版的 app.css / app.js。
   // tools/release.sh 发版时会先抓一遍让边缘立刻暖，但它**不写 state**，
   // 而概览页那条「面板刚更新到 vX」的提示判据恰恰是 state.warm.code —— 所以这里补一次。

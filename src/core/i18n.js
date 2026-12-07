@@ -1790,4 +1790,12 @@ const EN_V1330 = {
 };
 Object.assign(EN, EN_V1330);
 
+const EN_V1350 = {
+  '未绑定隧道': 'No tunnel',
+  '按域名直接匹配，从任一出口进来的请求都生效': 'Matched by hostname alone — works no matter which tunnel the request arrived through',
+  '未启动': 'stopped',
+  '未知': 'unknown',
+};
+Object.assign(EN, EN_V1350);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };
