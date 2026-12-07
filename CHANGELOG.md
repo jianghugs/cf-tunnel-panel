@@ -2,6 +2,18 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.131
+
+## 规则新增「跳过上游证书校验」
+
+**问题**：指向群晖 DSM 这类自签 HTTPS 上游的规则一律 502 —— Caddy 侧 `transport.tls = {}` 走系统根证书校验，而上游证书是自签的（`CN=synology` / `issuer=Synology Inc. CA`），握手直接失败。
+
+**改动**：规则高级区新增勾选项「上游是自签证书（跳过证书校验）」，勾上后该条规则的 `reverse_proxy.transport.tls` 写成 `{"insecure_skip_verify": true}`；不勾仍是 `{}`（继续强制校验）。字段名 `insecureSkipVerify`，已进 `validateRoutes` 白名单与「配置即代码」字段表。
+
+**边界**：只对单条规则生效，不做全局开关；非 https 上游无影响。
+
+**验证**：临时实例 + 一次性 Caddy 实测 —— 勾了的规则下发为 `tls={"insecure_skip_verify": true}`，没勾的（`/mm`）仍为 `tls={}`；DOM 258/258、API 468/469（唯一失败是经生产 Caddy 的 WS 用例，与本次无关）。
+
 ## v0.29.130
 
 - fix(state)：`saveState` 与首次创建路径的临时文件名都带上 pid，两个进程共用 data 目录同时保存时不会再往同一个 `.tmp` 交错写、被 rename 成半份 JSON
