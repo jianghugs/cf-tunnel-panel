@@ -2,6 +2,17 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.139
+
+- 修复：/api/import 回灌脱敏导出时会把 `settings.alerts.hookToken` 抹成空并重新生成，
+  导致 alertmanager.yml 里写死的 ?token= 立刻失效，Prometheus 告警静默 403 推不进面板。
+  保护段补上该字段，并加一条回归护栏断言（导入前后令牌必须一致）。
+- 修复：告警回调令牌的提示文案原来写的是 `headers: {'x-cfp-token': 令牌}`，
+  而 Alertmanager 的 http_config 不支持自定义 headers —— 改成 `?token=` 查询参数写法（文档 + 接口 hint）。
+- 安全：Caddy access 日志的查询串凭据脱敏（filter + regexp encoder），
+  并清掉历史日志里的明文令牌（access.log 549 条 + 两个归档 459 条）。
+- 隧道 `protocol` 改为 http2，修掉 QUIC 拨号失败导致的连接器反复重连。
+
 ## v0.29.138
 
 ## 0.29.138
