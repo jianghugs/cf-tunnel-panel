@@ -321,6 +321,8 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .grp{display:flex;flex-direction:column}
 .grp + .grp{margin-top:20px}
 /* 组头：隧道名 + 条数 + 运行状态（未绑定组换成一行动态说明） */
+.ph-invis{visibility:hidden}
+.hint.tiny{font-size:var(--fs-2xs)}
 .grp-h{display:flex;align-items:center;gap:8px;padding:0 2px 7px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
 .grp-h b{font-size:var(--fs-lg);font-weight:600;letter-spacing:.2px}
 .grp-h .muted{font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
@@ -348,9 +350,10 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 @keyframes ruleFlash{0%{box-shadow:0 0 0 3px var(--acc) inset}100%{box-shadow:0 0 0 0 transparent inset}}
 /* 拖动排序 */
 .rule-inner{background:var(--panel2)}
-.rule-inner .rule-h{padding:6px 10px;font-size:var(--fs-xs)}
+.rule-inner .rule-h{padding:6px 10px}
+/* 不再隐藏勾选框与序号：隐藏会让整行左移、和上面几组对不齐，看起来像禁用态 */
 .rule-inner .rule-h .idx,
-.rule-inner .rule-h .sel{display:none}
+.rule-inner .rule-h .sel{visibility:hidden}
 .rule-inner .rule-h > input[data-k="name"]{max-width:150px}
 .rule .drag{cursor:grab;color:var(--dim);font-size:15px;line-height:1;user-select:none;padding:0 2px}
 .rule .drag:active{cursor:grabbing}
@@ -890,4 +893,4 @@ table { font-variant-numeric: tabular-nums; }
 .modal > .hd h2{margin:0}
 .modal > .bd{padding:16px 18px}
 /* 域名卡：列表里一眼看成「哪个域名去哪」 */
-.rule-h .badge-host{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rule-h .badge-host{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);font-weight:600;color:var(--fg)}

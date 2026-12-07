@@ -80,23 +80,22 @@ function ruleHtml(r, i) {
   return `<div class="rule${off ? ' off' : ''}${open ? ' open' : ''}${isInner ? ' rule-inner' : ''}" data-i="${i}">
     <div class="rule-h">
       <label class="sel" title="勾选这条规则，配合上方批量操作"><input class="chk ruleSel" type="checkbox" data-sel="${i}" ${selectedRules.has(i) ? 'checked' : ''} /></label>
-      <span class="idx">${i + 1}</span>
       <button class="sm ghost rule-tg" data-act="tg" aria-expanded="${open ? 'true' : 'false'}" title="展开 / 收起这条规则的详细设置">${open ? '▾' : '▸'}</button>
-      <input data-k="name" value="${esc(r.name || '')}" placeholder="规则名字（可留空）" title="${esc(r.name || '')}" style="max-width:200px" />
       ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
-      ${r.host ? '' : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
-      ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : ''}
+      ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
+      <input data-k="name" value="${esc(r.name || '')}" placeholder="备注名（可留空）" title="${esc(r.name || '')}" style="max-width:150px" />
       ${isInner ? '<span class="tag mono" title="内部用途，删了 Prometheus 会抓不到指标">内部</span>' : ''}
       <span class="mono muted" style="font-size:11.5px">→ ${esc(r.upstream || '未填上游')}${upDot(r.upstream)}</span>
       <span class="tag mono hits hidden" data-hits="${esc(r.id || '')}" title="最近访问日志里命中这条规则的次数（含 p95 耗时）"></span>
       <div class="right row">
-        ${openUrl ? `<a class="sm ghost" href="${esc(openUrl)}" target="_blank" rel="noopener" title="在新标签打开 ${esc(r.host)}">打开 ↗</a>` : ''}
+        ${openUrl ? `<a class="sm ghost" href="${esc(openUrl)}" target="_blank" rel="noopener" title="在新标签打开 ${esc(r.host)}">打开 ↗</a>` : '<span class="sm ghost ph-invis" aria-hidden="true">打开 ↗</span>'}
         <div class="menu">
           <button class="sm ghost" data-menu="1" aria-haspopup="true" aria-expanded="false" title="测上游 / 复制 / 导出">操作 ⋯</button>
           <div class="menu-pop hidden">
             <button type="button" data-act="test">测上游连通性</button>
             <button type="button" data-act="dup">复制这条规则</button>
             <button type="button" data-act="exp">导出这条规则</button>
+            <button type="button" data-act="scope1">换出口 ⋯</button>
             <button type="button" data-act="toggle">${r.enabled !== false ? '禁用这条规则' : '启用这条规则'}</button>
           </div>
         </div>
@@ -107,12 +106,7 @@ function ruleHtml(r, i) {
       <div class="form-grid">
         <div class="field"><label>域名</label><input data-k="host" value="${esc(r.host || '')}" placeholder="app.example.com（必填；留空只给 Prometheus 那类内部抓取用）" /></div>
         <div class="field"><label>上游</label><input data-k="upstream" value="${esc(r.upstream || '')}" placeholder="http://127.0.0.1:8080" /></div>
-        <div class="field"><label>作用域</label>
-          <select data-k="tunnelId">
-            <option value="" ${!r.tunnelId ? 'selected' : ''}>全局（所有出口）</option>
-            ${(ST.state.tunnels || []).map((t) => `<option value="${esc(t.id)}" ${r.tunnelId === t.id ? 'selected' : ''}>出口：${esc(t.name)}</option>`).join('')}
-          </select>
-        </div>
+        <div class="field"><label>所属出口</label><div class="mono" style="padding:8px 0;font-size:var(--fs-sm)">${r.tunnelId ? esc(((ST.state.tunnels || []).find((x) => x.id === r.tunnelId) || {}).name || '（出口已删除）') : '全局（所有出口都生效）'}</div><div class="muted" style="font-size:var(--fs-2xs)">换出口用行尾「操作 ⋯ → 换出口」</div></div>
       </div>
       <details>
         <summary>高级：认证 / IP 白名单 / 方法 / 超时 / 头 / 负载均衡</summary>
@@ -536,6 +530,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (rules[i] && rules[i].id) openRules.delete(rules[i].id);
       if (!confirm('删除这条规则？')) return;
       syncFromDom(); rules.splice(i, 1); markDirty(); render();
+      return;
+    }
+    if (action === 'scope1') {
+      const tun = (ST && ST.state.tunnels) || [];
+      const opts = tun.map((x) => x.name).join('、');
+      const cur = ((tun.find((x) => x.id === rules[i].tunnelId) || {}).name) || '';
+      const v = prompt('换到哪个出口？留空 = 全局（所有出口都生效）。可选：' + (opts || '（没有命名隧道）'), cur);
+      if (v === null) return;
+      const tid = tun.find((x) => x.name === v.trim() || x.id === v.trim());
+      if (v.trim() && !tid) { toast('没找到这个出口，可填：' + (opts || '无') + '，或留空转全局', 'warn'); return; }
+      rules[i].tunnelId = tid ? tid.id : '';
+      if (rules[i] && rules[i].id) openRules.delete(rules[i].id);
+      markDirty(); render();
+      toast('已换出口，记得点保存生效', 'ok');
       return;
     }
     if (action === 'dup') {

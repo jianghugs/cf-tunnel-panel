@@ -10,12 +10,14 @@ function paintExits(d) {
   if (!box) return;
   const list = (d.state.tunnels || []);
   if (!list.length) { box.innerHTML = '<div class="empty">还没有隧道出口</div>'; return; }
+  // 全是命名隧道（或全是快速隧道）时这个标签每行重复一遍，纯噪音 —— 只有混着才画
+  const mixedMode = new Set(list.map((x) => (x.mode === 'named' ? 'n' : 'q'))).size > 1;
   box.innerHTML = list.map((t) => {
     const rt = rtOf(t.id, d);
     const url = rt.publicUrl || rt.url || '';
     return `<div class="exit">
       <div class="grow">
-        <div class="nm">${esc(t.name)} <span class="tag">${t.mode === 'named' ? '命名' : '快速'}</span>${statusPill(rt.status)}</div>
+        <div class="nm">${esc(t.name)} ${mixedMode ? `<span class="tag">${t.mode === 'named' ? '命名' : '快速'}</span>` : ''}${statusPill(rt.status)}</div>
         ${url ? `<div class="url mono">${esc(url)}</div>` : '<div class="meta">还没有公网地址</div>'}
       </div>
     </div>`;
@@ -79,16 +81,15 @@ async function paintStats(d) {
     : (ok ? `监听 ${c.listen || ''}` : (c.error || (c.lastPush ? '下发失败' : '还没推过')));
 
   try {
-    const a = await api('/api/access?limit=200&minimal=1');
-    if (a.available) {
-      const s = a.summary || {};
-      $('#statReq').textContent = s.total || 0;
-      const bs = s.byStatus || {};
-      $('#statReqX').textContent = `2xx ${bs['2xx'] || 0} · 4xx ${bs['4xx'] || 0} · 5xx ${bs['5xx'] || 0}`;
-    } else {
-      $('#statReq').textContent = '0';
-      $('#statReqX').textContent = '还没有访问日志';
-    }
+    // 和下面「流量趋势」图用同一个接口、同一个窗口（12 小时），两个数字才对得上；
+    // 以前这里取的是 /api/access 的 tail 条数（最近 200 行），和图上「合计 1378 次」打架。
+    const tw = await api('/api/traffic?hours=12');
+    const tk = (tw.buckets || []).reduce((a, b) => a + (Number(b.total) || 0), 0);
+    const te = (tw.buckets || []).reduce((a, b) => a + (Number(b.err) || 0), 0);
+    $('#statReq').textContent = tk;
+    $('#statReqX').textContent = tk
+      ? `近 12 小时 · 错误 ${te} 次${te ? `（${Math.round((te / tk) * 100)}%）` : ''}`
+      : '近 12 小时还没有访问';
   } catch {
     $('#statReq').textContent = '–';
     $('#statReqX').textContent = '读取失败';
@@ -219,6 +220,15 @@ function drawHist(points) {
   const area = `0,${CH} ${pts} ${((points.length - 1) * step).toFixed(2)},${CH}`;
   const minUp = Math.min(...points.map((p) => Number(p.running) || 0));
   const last = points[points.length - 1];
+  // 全程满员时折线贴顶、面积涂满，画出来就是一整块纯色，占一整格却没信息量 —— 换成一行结论
+  if (last.total && points.every((p) => Number(p.running) === Number(p.total))) {
+    const hrs = Math.max(0, (new Date(last.t) - new Date(points[0].t)) / 3600000).toFixed(1);
+    box.innerHTML = `<div class="row" style="gap:8px;flex-wrap:wrap">
+        <span class="tag ok">全程在线 <b>${last.running} / ${last.total}</b></span>
+        <span class="tag">近 ${hrs} 小时零掉线（${points.length} 个采样点）</span>
+      </div>`;
+    return;
+  }
   const keys = points.map((p) => p.t);
   const histLabel = `出口在线数历史折线图：当前 ${last.running} / ${last.total} 在线，区间最低 ${minUp}，共 ${points.length} 个采样点`;
   box.innerHTML = `<svg class="chart" viewBox="0 0 100 ${CH}" preserveAspectRatio="none" role="img" aria-label="${histLabel}">
@@ -434,6 +444,9 @@ async function paintCharts() {
 
 function logLevel(line) {
   const t = String(line || '');
+  // 「stream lid closed by remote with error code 0」是 WebSocket/SSE 正常断开（code 0），
+  // 不是错误。以前它每条都标红，把真正的错误淹掉了。
+  if (/error code 0\b|stream lid closed|\bno error\b/iu.test(t)) return ['dbg', '···'];
   if (/\bERR\b|error|fail|panic|refused|timeout/iu.test(t)) return ['err', 'ERR'];
   if (/\bWRN\b|warn/iu.test(t)) return ['warn', 'WRN'];
   if (/\bINF\b|info/iu.test(t)) return ['inf', 'INF'];
@@ -545,7 +558,7 @@ function paintGrafana(d) {
   box.innerHTML = (g.panels || []).map((p, i) => `
     <div class="gpanel">
       ${p.title ? `<div class="gtitle">${esc(p.title)}</div>` : ''}
-      <div class="gframe" data-i="${i}" style="height:${Number(p.h) || 220}px">
+      <div class="gframe" data-i="${i}" style="height:${Math.min(Number(p.h) || 220, 150)}px">
         <div class="gskel pending"><span>滚动到这里自动加载 Grafana</span></div>
       </div>
     </div>`).join('');
@@ -566,6 +579,7 @@ document.addEventListener('securitypolicyviolation', (e) => {
 
 function loadGFrame(el, g, getPanel) {
   const p = getPanel(Number(el.dataset.i)) || {};
+  el.style.height = (Number(p.h) || 220) + 'px';   // 骨架是压矮的，真加载了恢复设置里的高度
   el.dataset.state = 'loading';
   el.innerHTML = '<div class="gskel"><span>正在连接 Grafana…</span></div>';
   const url = grafanaUrl(g, p) + '&_=' + Date.now();
