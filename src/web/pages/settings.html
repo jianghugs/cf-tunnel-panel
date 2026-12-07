@@ -317,7 +317,7 @@
           <button class="sm ghost" id="btnHookCopy" type="button">复制</button>
         </div>
         <div class="sub">把 Prometheus 的告警路由到 Alertmanager 后，在 alertmanager.yml 里加
-          <span class="mono">webhook_configs: [{url: 'http://127.0.0.1:8090/api/alerts/hook', headers: {'x-cfp-token': 令牌}}]</span>
+          <span class="mono">webhook_configs: [{url: 'http://127.0.0.1:8080/api/alerts/hook?token=令牌'}]</span>
           —— 面板收到后会按你配的通知通道转发（事件名 <span class="mono">promAlert</span>）。</div>
         <div class="sub" id="hookMsg"></div></div>
       <div class="field"><label>Prometheus 地址（监控页用）</label><input id="monProm" placeholder="http://127.0.0.1:9090" />

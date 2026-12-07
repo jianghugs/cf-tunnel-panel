@@ -440,6 +440,13 @@ async function handle(p, req, res, url) {
       if (merged.settings && merged.settings.notify && !merged.settings.notify.url && state.settings.notify.url) {
         merged.settings.notify.url = state.settings.notify.url;
       }
+      // 告警回调令牌同理：redact.js 会把 alerts.hookToken 抹成空再导出，导回来不能把它作废。
+      // 2026-12-07 这里漏过一次 —— 跑一遍全量 API 回归就重新生成了新令牌，
+      // 而 alertmanager.yml 里写死的是旧值，Prometheus 告警从此静默 403、一条都推不进面板。
+      if (merged.settings && merged.settings.alerts && !String(merged.settings.alerts.hookToken || '').trim()
+        && state.settings.alerts && state.settings.alerts.hookToken) {
+        merged.settings.alerts.hookToken = state.settings.alerts.hookToken;
+      }
       // 多通道同理：脱敏导出里 channels[] 只有 hasUrl/hasSecret，没有 url/secret/chatId。
       // 2026-12-02 这里漏过一次 —— 跑一遍全量 API 回归就把生产 Telegram 的 Bot Token 抹成了空，
       // 表现是通道还挂在表里、点「测试」却报「没有启用任何通知通道」。

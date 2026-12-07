@@ -22,7 +22,7 @@ receivers:
       # 令牌在面板「设置 → 监控嵌入 → 告警回调令牌」里生成，已拼在下面的 ?token= 里
       # （Alertmanager 0.28 的 http_config 不支持 headers 字段，所以走查询参数）
       # 走 127.0.0.1:8080（Caddy）而不是某个槽位端口，这样切主后仍然可用
-      - url: 'http://127.0.0.1:8080/api/alerts/hook?token=1ce4da5d5d5093d229ca5038e9501f02'
+      - url: 'http://127.0.0.1:8080/api/alerts/hook?token=c0195bc6aaa8fe33cf5aed14fc30f946'
         send_resolved: true
         http_config:
           follow_redirects: true

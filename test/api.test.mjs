@@ -388,8 +388,14 @@ ok('本机 Caddy 延迟可测', bl.d.ok === true && bl.d.ttfbMs && typeof bl.d.t
 // 导出导入往返
 const exp = await j('/api/export');
 ok('导出不含 token', !JSON.stringify(exp.d.tunnels || []).includes('eyJ'), '');
+const _hookT1 = (((await j('/api/alerts/hook-token')).d) || {}).token || '';
 const imp = await j('/api/import', { method: 'POST', body: exp.d });
 ok('导入后规则数不变', imp.d.ok && imp.d.routeCount === (exp.d.routes || []).length, `${(exp.d.routes || []).length}→${imp.d.routeCount}`);
+// 护栏：脱敏导出里 alerts.hookToken 是空的，回灌后不能重新生成新令牌，
+// 否则 alertmanager.yml 里写死的 ?token= 立刻失效（Prometheus 告警会静默 403）。
+const _hookT2 = (((await j('/api/alerts/hook-token')).d) || {}).token || '';
+ok('导入脱敏导出后告警回调令牌不变', !!_hookT1 && _hookT1 === _hookT2,
+  `${String(_hookT1).slice(0, 8)}… → ${String(_hookT2).slice(0, 8)}…`);
 const expFull = await j('/api/export?full=1');
 ok('full 导出结构完整', expFull.d.ok !== false && Array.isArray(expFull.d.tunnels) && expFull.d.tunnels.length === (exp.d.tunnels || []).length, '');
 const stFresh = await j('/api/state');

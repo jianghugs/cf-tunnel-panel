@@ -280,7 +280,7 @@ async function handle(p, req, res, url) {
       ok: true,
       token: cur.hookToken,
       localUrl: `http://127.0.0.1:${PORT}/api/alerts/hook`,
-      hint: 'Alertmanager 跑在同一台机器上就用 localUrl；写在 alertmanager.yml 的 webhook_configs.url，并加 headers: {x-cfp-token: 令牌}',
+      hint: 'Alertmanager 跑在同一台机器上就用 localUrl，直接写进 alertmanager.yml 的 webhook_configs.url，形如「localUrl?token=令牌」（Alertmanager 的 http_config 不支持自定义 headers，只能用查询参数）',
       publicHost: host,
     });
   }
