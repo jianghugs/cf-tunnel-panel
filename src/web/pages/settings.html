@@ -315,6 +315,7 @@
           <input id="alertHook" class="mono" readonly placeholder="点右侧按钮生成/查看" style="flex:1" />
           <button class="sm ghost" id="btnHookToken" type="button">生成 / 查看</button>
           <button class="sm ghost" id="btnHookCopy" type="button">复制</button>
+          <button class="sm ghost" id="btnHookSync" type="button" title="把上面这个令牌写进 alertmanager.yml 并让它热加载">同步到 Alertmanager</button>
         </div>
         <div class="sub">把 Prometheus 的告警路由到 Alertmanager 后，在 alertmanager.yml 里加
           <span class="mono">webhook_configs: [{url: 'http://127.0.0.1:8080/api/alerts/hook?token=令牌'}]</span>

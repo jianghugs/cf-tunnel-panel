@@ -222,7 +222,10 @@ const router0 = await j('/api/routes', { method: 'POST', body: { routes: [QA, ..
 okE('临时探针规则下发成功', router0.d.caddy && router0.d.caddy.ok === true, JSON.stringify(router0.d.caddy || {}));
 
 // 规则自检
-const t1 = await j('/api/rules/test', { method: 'POST', body: { upstream: 'http://127.0.0.1:8091' } });
+// 探「通」的那条要用**面板自己在听**的端口：以前写死 8091（demo whoami），
+// 那台容器一删，这条断言就变成「端口没人监听」，跟被测代码毫无关系。
+const selfPort = new URL(B).port || '80';
+const t1 = await j('/api/rules/test', { method: 'POST', body: { upstream: `http://127.0.0.1:${selfPort}` } });
 ok('测上游（通）ok', t1.d.ok === true, JSON.stringify(t1.d).slice(0, 90));
 const t2 = await j('/api/rules/test', { method: 'POST', body: { upstream: 'http://127.0.0.1:9' } });
 ok('测上游（不通）失败', t2.d.ok === false, JSON.stringify(t2.d).slice(0, 90));

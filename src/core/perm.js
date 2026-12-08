@@ -13,7 +13,7 @@ const users = require('./users');
 
 const POINT_PATHS = {
   rules: [/^\/api\/routes(\/|$)/, /^\/api\/rules(\/|$)/, /^\/api\/match$/, /^\/api\/caddy\/push$/, /^\/api\/security\/(deny|allow)$/],
-  tunnels: [/^\/api\/tunnels?(\/|$)/, /^\/api\/cf\/tunnels\/[^/]+\/(hostnames|ingress)(\/|$)/],
+  tunnels: [/^\/api\/tunnels?(\/|$)/, /^\/api\/cf\/tunnels\/[^/]+\/(hostnames|ingress)(\/|$)/, /^\/api\/cf\/ingress$/],
   shares: [/^\/api\/shares(\/|$)/],
   maintenance: [/^\/api\/maintenance$/, /^\/api\/monitor\/(mute|unmute)$/],
   settings: [/^\/api\/settings$/, /^\/api\/peers(\/|$)/, /^\/api\/onboard(\/|$)/, /^\/api\/domains(\/|$)/],

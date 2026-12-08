@@ -28,6 +28,15 @@ const {
 } = require('./_deps');
 const certwatch = require('../core/certwatch');
 
+/**
+ * CF 侧 ingress 的短缓存。
+ * 为什么需要：面板以前只能「加/删公共主机名」，改不了已有那条的 Service ——
+ * 于是出现「域名指到 8091(whoami)、面板里怎么调都不生效」这种只能去 Cloudflare 后台改的死角。
+ * 这个缓存供 /api/cf/ingress 一次列全所有命名隧道的 hostname → service。
+ */
+const INGRESS_TTL = 20 * 1000;
+let _ingressMemo = { at: 0, data: null };
+
 /** /api/cf/certs 的短缓存：证书到期是按「天」变的，5 分钟足够；zoneId 换了立刻失效 */
 const CERTS_TTL = 5 * 60 * 1000;
 let _certsMemo = { at: 0, zoneId: '', data: null };
@@ -44,6 +53,69 @@ async function handle(p, req, res, url) {
       const cfg = (r && r.config) || {};
       const ingress = (cfg.ingress || []).filter((x) => x && x.hostname);
       return sendJson(res, 200, { ok: true, ingress, raw: cfg });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+
+  // CF 侧全量 ingress：每条命名隧道各自指向哪些 hostname、指向哪个端口
+  if (p === '/api/cf/ingress' && req.method === 'GET') {
+    try {
+      const cf = state.settings.cf || {};
+      if (!cf.accountId) throw new Error('还没填 Account ID（设置 → Cloudflare API）');
+      const nocache = url && url.searchParams && url.searchParams.get('nocache');
+      if (!nocache && _ingressMemo.data && Date.now() - _ingressMemo.at < INGRESS_TTL) {
+        return sendJson(res, 200, Object.assign({ ok: true, cached: true }, _ingressMemo.data));
+      }
+      const list = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel?is_deleted=false`);
+      const out = [];
+      for (const t of (list || [])) {
+        if (!t || !t.id) continue;
+        let ingress = [];
+        try {
+          const r = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${t.id}/configurations`);
+          const cfg = (r && r.config) || {};
+          ingress = (cfg.ingress || [])
+            .filter((x) => x && x.hostname)
+            .map((x) => ({ hostname: String(x.hostname).toLowerCase(), service: String(x.service || ''), path: String(x.path || '') }));
+        } catch (e) { ingress = []; }
+        out.push({ id: t.id, name: t.name, status: t.status, ingress });
+      }
+      const data = { tunnels: out };
+      _ingressMemo = { at: Date.now(), data };
+      return sendJson(res, 200, Object.assign({ ok: true }, data));
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message });
+    }
+  }
+
+  // 改某条公共主机名的 Service —— 这就是以前只能去 Cloudflare 后台改的那一步
+  if (/^\/api\/cf\/tunnels\/[0-9a-fA-F-]{36}\/ingress\/service$/.test(p) && req.method === 'POST') {
+    try {
+      const tid = p.split('/')[4];
+      const body = await readBody(req);
+      const cf = state.settings.cf || {};
+      if (!cf.accountId) throw new Error('还没填 Account ID（设置 → Cloudflare API）');
+      const hostname = String(body.hostname || '').trim().toLowerCase();
+      const service = String(body.service || '').trim();
+      if (!hostname) throw new Error('要改哪个域名？');
+      if (!/^(https?:\/\/[^\s]+|http_status:\d{3}|tcp:\/\/[^\s]+|unix:[^\s]+)$/.test(service)) {
+        throw new Error('Service 要写成 http://127.0.0.1:8080 这种形式（或 http_status:404）');
+      }
+      const cur = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tid}/configurations`);
+      const cfg = Object.assign({}, (cur && cur.config) || {});
+      const ingress = Array.isArray(cfg.ingress) ? cfg.ingress.slice() : [];
+      const hit = ingress.find((x) => x && String(x.hostname || '').toLowerCase() === hostname);
+      if (!hit) throw new Error(`这条隧道的 ingress 里没有 ${hostname}`);
+      const before = String(hit.service || '');
+      if (before === service) return sendJson(res, 200, { ok: true, hostname, before, service, changed: false });
+      hit.service = service;
+      cfg.ingress = ingress;
+      await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tid}/configurations`, { method: 'PUT', body: { config: cfg } });
+      _ingressMemo = { at: 0, data: null };
+      log(`隧道 ${tid.slice(0, 8)} 的公共主机名 ${hostname} 指向改为 ${service}（原 ${before}）`, 'panel');
+      auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '修改隧道公共主机名指向', target: `${hostname} → ${service}` });
+      return sendJson(res, 200, { ok: true, hostname, before, service, changed: true });
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });
     }

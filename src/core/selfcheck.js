@@ -72,7 +72,7 @@ async function step(id, name, fn) {
  */
 /** 可以点名的检查项（出口那几项是动态的 exit-<id>，不在这里列） */
 const CHECK_IDS = ['version', 'role', 'caddy', 'routes', 'shadow', 'flaps',
-  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert', 'slots'];
+  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert', 'slots', 'hooktoken'];
 
 async function runChecks(state, ctx = {}, opts = {}) {
   const s = state || {};
@@ -425,6 +425,38 @@ async function runChecks(state, ctx = {}, opts = {}) {
       detail: `最近 10 分钟：访问行 ${access} 条、健康检查 ${health} 条（噪音 ${noise}%）；访问行可回溯 ${spanH.toFixed(1)} 小时`,
       hint: status === 'ok' ? ''
         : '健康检查正在刷日志（两台面板同时在线时才会这样），趋势图能覆盖的窗口会缩水；滚动结束后自动恢复。',
+    };
+  });
+
+  // 15) 告警回调令牌：面板生成的 token 与 alertmanager.yml 里那份是否一致
+  // 不一致时 Alertmanager 发的每一个告警都会被面板 403 掉，而且面板只记一行日志、
+  // Alertmanager 侧只当「对方收下了」——整条告警链会静默失效。
+  push('hooktoken', '告警回调令牌一致', async () => {
+    const yml = process.env.ALERTMANAGER_YML || '/monitoring/alertmanager.yml';
+    if (!fs.existsSync(yml)) {
+      return {
+        status: 'skip',
+        detail: '没挂载 alertmanager.yml，跳过比对',
+        hint: '想让它自动比对：给面板容器加一行 -v "$PWD/tools/monitoring/alertmanager/alertmanager.yml:/monitoring/alertmanager.yml"（compose 与 tools/rolling-upgrade.sh 都要加）',
+      };
+    }
+    let txt = '';
+    try { txt = fs.readFileSync(yml, 'utf8'); } catch (e) {
+      return { status: 'warn', detail: `读不到 ${yml}：${e.message}`, hint: '宿主机把这个文件 chown 1000:1000 就能读了' };
+    }
+    const m = txt.match(/\/api\/alerts\/hook\?token=([0-9a-f]{8,})/i);
+    const mine = String(((settings.alerts || {}).hookToken) || '');
+    if (!m) {
+      return { status: 'warn', detail: 'yml 里没有回调 URL（webhook_configs.url）', hint: '设置 →「告警回调令牌」→「同步到 Alertmanager」会一并写进去' };
+    }
+    if (!mine) {
+      return { status: 'warn', detail: '面板还没生成令牌', hint: '设置 →「告警回调令牌」点「生成 / 查看」，再点「同步到 Alertmanager」' };
+    }
+    if (m[1] === mine) return { status: 'ok', detail: `两边一致（${mine.slice(0, 8)}…）` };
+    return {
+      status: 'warn',
+      detail: `不一致：yml ${m[1].slice(0, 8)}… / 面板 ${mine.slice(0, 8)}…`,
+      hint: '现在 Alertmanager 发的告警会被面板 403 丢掉且不报错。设置 →「告警回调令牌」→「同步到 Alertmanager」一键对齐',
     };
   });
 

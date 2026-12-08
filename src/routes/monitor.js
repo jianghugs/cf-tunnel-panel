@@ -28,6 +28,7 @@ const { probePeers } = require('../core/peers');
 const _insight = require('../core/insight');
 const fs = require('fs');
 const { log } = require('../core/util');
+const { BACKUP_DIR } = require('../core/paths');
 
 // 一键体检缓存：连点、或者概览/监控两个页面同时打开时，20 秒内复用上一次结果
 // （出口探测要打公网、Caddy/Prometheus/Grafana 各一次，是最贵的一组检查）
@@ -283,6 +284,49 @@ async function handle(p, req, res, url) {
       hint: 'Alertmanager 跑在同一台机器上就用 localUrl，直接写进 alertmanager.yml 的 webhook_configs.url，形如「localUrl?token=令牌」（Alertmanager 的 http_config 不支持自定义 headers，只能用查询参数）',
       publicHost: host,
     });
+  }
+
+  // 把面板侧的令牌写进 alertmanager.yml，再让 Alertmanager 自己重读配置。
+  // 令牌是面板随机生成的、yml 里那份是手抄的，两边不一致时告警会被 403 静默丢掉；
+  // 这个接口就是那条「一键对齐」，写前留 .bak、写后热加载（Alertmanager 没开 reload 也不算失败）。
+  if (p === '/api/alerts/hook/sync' && req.method === 'POST') {
+    if ((authOf(req).role || 'admin') !== 'admin') return sendJson(res, 403, { ok: false, error: '只有管理员能改 Alertmanager 配置' });
+    const yml = process.env.ALERTMANAGER_YML || '/monitoring/alertmanager.yml';
+    const cur = state.settings.alerts || (state.settings.alerts = { mutes: [], hookToken: '' });
+    if (!cur.hookToken) { cur.hookToken = crypto.randomBytes(16).toString('hex'); saveState('alert-hook-token'); }
+    const token = cur.hookToken;
+    if (!fs.existsSync(yml)) {
+      return sendJson(res, 400, { ok: false, error: `没找到 ${yml}：面板容器得先把 alertmanager.yml 挂进来（compose 与 tools/rolling-upgrade.sh 各加一行 -v）` });
+    }
+    let txt = '';
+    try { txt = fs.readFileSync(yml, 'utf8'); } catch (e) { return sendJson(res, 400, { ok: false, error: `读不到 ${yml}：${e.message}` }); }
+    const RE = /(\/api\/alerts\/hook\?token=)([0-9a-f]{8,})/i;
+    const hit = txt.match(RE);
+    if (!hit) return sendJson(res, 400, { ok: false, error: 'yml 里没找到 /api/alerts/hook?token=…：先在 webhook_configs.url 里写一条（token 随便填，再点同步）' });
+    const before = hit[2];
+    if (before === token) return sendJson(res, 200, { ok: true, changed: false, token, note: '两边本来就一致' });
+    // 备份写到 data/backups：yml 是以单文件 bind mount 进来的，它同级目录在容器里不可写
+    // （/monitoring 属 root 755），往那儿写 .bak 会 EACCES；data 卷才是能写的。
+    const bak = `${BACKUP_DIR}/alertmanager-${Date.now()}.yml`;
+    let n = 0;
+    try {
+      fs.mkdirSync(BACKUP_DIR, { recursive: true });
+      fs.copyFileSync(yml, bak);
+      const out = txt.replace(new RegExp(RE.source, 'gi'), (_all, p1) => { n += 1; return p1 + token; });
+      if (n === 0) return sendJson(res, 400, { ok: false, error: 'yml 里没有可替换的回调令牌' });
+      fs.writeFileSync(yml, out, 'utf8');
+    } catch (e) { return sendJson(res, 400, { ok: false, error: `写不进去：${e.message}（宿主机 chown 1000:1000 ${yml} 再试）` }); }
+    let reload = 'skipped';
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 3000);
+      const r = await fetch('http://127.0.0.1:9093/-/reload', { method: 'POST', signal: ctl.signal });
+      clearTimeout(t);
+      reload = `HTTP ${r.status}`;
+    } catch (e) { reload = `failed: ${e.message}`; }
+    log(`告警回调令牌已同步到 alertmanager.yml（${before.slice(0, 8)}… → ${token.slice(0, 8)}…，重载 ${reload}）`, 'panel');
+    auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '同步告警回调令牌', target: 'alertmanager.yml' });
+    return sendJson(res, 200, { ok: true, changed: true, token, backup: bak, replaced: n, reload });
   }
 
   if (p === '/api/monitor/mute' && req.method === 'POST') {

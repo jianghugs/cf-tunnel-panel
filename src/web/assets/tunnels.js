@@ -15,6 +15,38 @@ function fmtDur(sec) {
 }
 let ST = null;
 let openedOnce = {};
+// CF 侧的 hostname → Service：面板改不了的那一半，只读展示 + 一键对齐到本机 Caddy
+let CI = null;
+
+async function loadCfIngress(force) {
+  try {
+    CI = await api('/api/cf/ingress' + (force ? '?nocache=1' : ''));
+  } catch (e) {
+    CI = { error: e.message };
+  }
+  return CI;
+}
+
+/**
+ * 这条出口在 Cloudflare 侧指向哪（只在配置了 CF API 时显示）。
+ * 只有「面板里确实有这条域名的规则」才给「改成 :8080」按钮 ——
+ * 没有规则时把 ingress 改到 8080 会让 Caddy 404，等于把这个站点弄挂。
+ */
+function cfIngressRow(t, d) {
+  if (!CI || CI.error) return '';
+  const row = (CI.tunnels || []).find((x) => x.id === t.id);
+  if (!row || !(row.ingress || []).length) return '';
+  const items = row.ingress.map((x) => {
+    const toCaddy = /:(8080)$/.test(x.service);
+    const hasRule = (d.state.routes || []).some((r) => String(r.host || '').toLowerCase() === x.hostname);
+    const tip = 'Cloudflare 侧这条公共主机名指向哪里（面板的代理规则只有在指向本机 Caddy :8080 之后才生效）';
+    const body = `<span class="tag ${toCaddy ? '' : (hasRule ? 'warn' : '')}" title="${esc(tip)}">${esc(x.hostname)} → ${esc(x.service || '—')}</span>`;
+    if (toCaddy) return body;
+    if (!hasRule) return body + '<span class="tag" title="这条域名没有对应的面板规则，Cloudflare 直接打到该端口、不经过面板 Caddy">直连端口</span>';
+    return body + `<button class="sm ghost" data-cfset="${esc(t.id)}|${esc(x.hostname)}" title="把 Cloudflare 侧这条改成指向本机 Caddy :8080，交给面板规则处理">改成 :8080</button>`;
+  }).join(' ');
+  return `<div class="row" data-live="cf"><span class="muted">CF 侧：</span>${items}</div>`;
+}
 
 function exitCard(t, d) {
   const rt = rtOf(t.id, d);
@@ -51,6 +83,7 @@ function exitCard(t, d) {
     </div>
     <div class="bd stack">
       <div class="row" data-live="url">${liveRow(t, d)}</div>
+      ${cfIngressRow(t, d)}
       <details ${openedOnce[t.id] ? 'open' : ''} data-edit>
         <summary>出口设置</summary>
         <div class="stack" style="margin-top:10px">
@@ -344,7 +377,7 @@ document.addEventListener('DOMContentLoaded', () => {
       toast('创建失败：' + e.message, 'err');
     }
   });
-  $('#tunnelList').addEventListener('click', (e) => {
+  $('#tunnelList').addEventListener('click', async (e) => {
     const mb = e.target.closest('[data-menu]');
     if (mb) {
       const wrap = mb.closest('.menu');
@@ -354,6 +387,21 @@ document.addEventListener('DOMContentLoaded', () => {
       document.querySelectorAll('#tunnelList [data-menu]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
       if (pop && !open) { pop.classList.remove('hidden'); mb.setAttribute('aria-expanded', 'true'); }
       e.stopPropagation();
+      return;
+    }
+    const cs = e.target.closest('[data-cfset]');
+    if (cs) {
+      const [tid, host] = String(cs.dataset.cfset).split('|');
+      cs.disabled = true;
+      try {
+        const r = await api(`/api/cf/tunnels/${tid}/ingress/service`, { method: 'POST', body: { hostname: host, service: 'http://127.0.0.1:8080' } });
+        toast(`${host} 已改为 ${r.service}${r.before ? '（原 ' + r.before + '）' : ''}`, 'ok');
+        await loadCfIngress(true);
+        render();
+      } catch (err) {
+        cs.disabled = false;
+        toast('改失败：' + err.message, 'err');
+      }
       return;
     }
     const b = e.target.closest('[data-act]');
@@ -370,6 +418,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   refresh();
+  loadCfIngress().then(() => render()).catch(() => {});
   focusExit();
   cfpEvery(5000, () => refresh(false));
   loadExitStats();

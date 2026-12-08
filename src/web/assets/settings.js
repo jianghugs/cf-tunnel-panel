@@ -179,6 +179,17 @@ function bindHook() {
       $('#hookMsg').textContent = '本机回调地址：' + d.localUrl;
     } catch (e) { toast(e.message, 'err'); }
   });
+  const sy = $('#btnHookSync');
+  if (sy) sy.addEventListener('click', async () => {
+    try {
+      const d = await api('/api/alerts/hook/sync', { method: 'POST' });
+      if (d.token) $('#alertHook').value = d.token;
+      $('#hookMsg').textContent = d.changed
+        ? ('已写入 alertmanager.yml（备份 ' + d.backup + '，重载 ' + d.reload + '）')
+        : '两边本来就一致，没动文件';
+      toast(d.changed ? '已同步到 Alertmanager' : '本来就一致', 'ok');
+    } catch (e) { toast(e.message, 'err'); }
+  });
   const cp = $('#btnHookCopy');
   if (cp) cp.addEventListener('click', () => {
     const v = $('#alertHook').value;

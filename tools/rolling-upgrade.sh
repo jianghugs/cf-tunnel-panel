@@ -163,6 +163,7 @@ if [ -z "$CUR_NAME" ]; then
     --label com.docker.compose.service=panel \
     --label com.docker.compose.oneoff=False \
     -v "$DATA:/data" -v /var/run/docker.sock:/var/run/docker.sock:ro \
+    -v "$SRC/tools/monitoring/alertmanager/alertmanager.yml:/monitoring/alertmanager.yml" \
     $([ "$MOUNT_SRC" = "1" ] && echo "-v $SRC/src:/app/src:ro -v $SRC/tools:/app/tools:ro -v $SRC/package.json:/app/package.json:ro") \
     "$IMAGE" >/dev/null
   if ! wait_mode "$CUR" leader "$READY_TIMEOUT"; then
@@ -194,6 +195,7 @@ docker run -d --name "$NEXT_NAME" \
   --label com.docker.compose.project.working_dir="$SRC" \
   --label com.docker.compose.project.config_files="$SRC/docker-compose.yml" \
   -v "$DATA:/data" -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v "$SRC/tools/monitoring/alertmanager/alertmanager.yml:/monitoring/alertmanager.yml" \
   $([ "$MOUNT_SRC" = "1" ] && echo "-v $SRC/src:/app/src:ro -v $SRC/tools:/app/tools:ro -v $SRC/package.json:/app/package.json:ro") \
   "$IMAGE" >/dev/null
 say "已启动 $NEXT_NAME"

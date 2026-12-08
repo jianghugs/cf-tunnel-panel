@@ -52,6 +52,13 @@ if [ -n "$(git status --porcelain)" ] && [ "$FORCE" -ne 1 ]; then
   git status --short
   die "工作区有未提交改动。先提交，或加 --force"
 fi
+# 属主检查：面板容器以 1000:1000 跑，源文件被 root 改写过（宿主机直接跑脚本/补丁）时，
+# 容器里再写就是 EACCES，而且静态资源是直接读盘不构建，问题会一路带到线上。
+BADOWN="$(find src test tools docs -type f ! -user 1000 2>/dev/null | head -5)"
+if [ -n "$BADOWN" ] && [ "$FORCE" -ne 1 ]; then
+  echo "$BADOWN"
+  die "上面这些源文件属主不是 1000:1000 → 先跑：chown -R 1000:1000 src test tools docs"
+fi
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && die "tag v$VERSION 已存在"
 CUR="$(node -p "require('./package.json').version")"
 echo "当前版本：$CUR → 目标版本：$VERSION"
