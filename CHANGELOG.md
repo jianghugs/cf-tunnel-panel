@@ -2,6 +2,10 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.142
+
+- `tools/ha-up.sh` 也补上 `alertmanager.yml` 挂载：0.29.141 只改了 `tools/rolling-upgrade.sh`，可实际发版走的是 `ha-up.sh --upgrade`，结果容器里没有 `/monitoring/alertmanager.yml`，体检那项一直是 `skip`。补上后两色重排一次，体检「告警回调令牌一致」正式变成 ok（两边一致 c0195bc6…），17 项全绿。
+
 ## v0.29.141
 
 - 覆盖率第一次有真实基线：新增 `tools/cov-v8.js`，直接读面板进程自己吐的 `NODE_V8_COVERAGE`（不靠 c8 猜），算服务端行/函数覆盖。首次量出来：行 78.6% / 函数 76.9%，最低的是 `src/routes/cf.js` 40.6%、`src/routes/domains.js` 42.4%、`src/core/remotebackup.js` 45.7% —— 这三块正是"只在特定操作下才会跑到"的部分，以后要清就从这儿下手。
