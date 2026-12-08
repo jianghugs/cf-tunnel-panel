@@ -130,7 +130,7 @@ The sign-in screen is now a proper two-column page instead of a lonely card.
 
 Alerts finally close the loop: **Prometheus detects → Alertmanager routes → the panel turns it into your DingTalk / Feishu / Bark message** — and every alert row is clickable.
 
-- **Clickable monitor page** — alert rows with `labels.id` link to `/tunnels?focus=<id>` (the exit card scrolls into view and flashes); panel scrape targets get a "panel" tag. `/api/monitor/status` now ships `labels` per alert.
+- **Clickable monitor page** — alert rows with `labels.id` link to `/?focus=<id>` (the exit card scrolls into view and flashes; the old `/tunnels` now 302s to `/`); panel scrape targets get a "panel" tag. `/api/monitor/status` now ships `labels` per alert.
 - **Per-exit error-rate rule** `ExitErrorRateHigh`: `(cf_exit_errors_5m / cf_exit_requests_5m > 0.1) and cf_exit_requests_5m >= 20`, `for: 10m`, inhibited by `TunnelDown` for the same exit.
 - **Alertmanager** in `tools/monitoring` (`prom/alertmanager:v0.28.0`, `127.0.0.1:9093`); Prometheus points at it, and it forwards everything to the panel.
 - **Panel webhook** `POST /api/alerts/hook`: turns Alertmanager payloads into human text and pushes them through your notification channels (both firing and resolved). Token via `?token=` or `x-cfp-token`; generated on first use and visible to admins under *Settings → Monitoring*.
@@ -169,7 +169,7 @@ Gotcha worth knowing: Alertmanager 0.28 rejects `http_config.headers` (`field he
 ## What's new in v0.23.0
 
 - **Block an IP straight from the security panel.** Every row in "Suspicious access (401/403)" now has a Block / Unblock button that writes to `security.ipDeny` and pushes Caddy immediately (`POST /api/security/deny|allow`). Loopback/private ranges get an extra warning ("this may lock you out"), CIDR is accepted (`/32`, `/128`, `/24`), capped at 200 entries.
-- **Traffic per exit.** The tunnels page gains a table that attributes access-log hosts to individual exits — requests, 5xx, 4xx, p95 and bytes, over a 1/6/24/72 hour window (`GET /api/tunnels/stats?hours=`). Hostnames that belong to no exit are summarised underneath.
+- **Traffic per exit.** The Overview page gains a table that attributes access-log hosts to individual exits — requests, 5xx, 4xx, p95 and bytes, over a 1/6/24/72 hour window (`GET /api/tunnels/stats?hours=`). Hostnames that belong to no exit are summarised underneath.
 
 ## What's new in v0.22.0
 
@@ -298,8 +298,8 @@ rules), `./caddy.bootstrap.json` (initial Caddy config, replaced at runtime).
 | Page | What's there |
 | --- | --- |
 | **Overview** | online exits / route count / traffic trend chart / exit online history / live log |
-| **Tunnels** | one card per exit: status, public URL, uptime, reconnect count, start/stop/restart/QR/copy/delete |
-| **Rules** | routing rules — filter, template, test upstream, reorder, export/import, simulate match |
+| **Exits** *(on Overview)* | the standalone page is gone — `/tunnels` now returns 302 to `/`. One card per exit on the Overview page: status, public URL, uptime, reconnect count, start/stop/restart/QR/copy/delete |
+| **Rules** | domain mapping — one card per host: path / upstream / auth (collapsed), test upstream, duplicate, export this rule, switch exit, enable-disable, delete. Toolbar: **Add domain** (creates DNS + tunnel ingress + rule in one step), simulate match, save mapping, and **More ▾** (hit-stats window, paste import, copy all) |
 | **Tools** | Docker containers (one-click rule), share links, self-test, Cloudflare API, speed test |
 | **Observe** | access log with filters + live log (pause, errors only, download) |
 | **Settings** | site / maintenance / security / notifications / panel login / read-only account / backups / about |
@@ -362,8 +362,9 @@ Browse to `http://<lan-ip>:8090`, e.g. `http://192.168.1.55:8090`.
 `https://something-random.trycloudflare.com`. (Quick tunnels have a random hostname per start and are
 rate-limited by Cloudflare — fine for a test, not for daily use.)
 
-**② Add a rule.** Rules page → **+ Add rule** → template `Whoami` → path `/demo`, upstream
-`http://127.0.0.1:8091` → **Save**.
+**② Add a rule.** Rules page → **More ▾ → paste import** → paste (an empty `host` matches any host, which is what a random quick-tunnel hostname needs):
+`[{ "host": "", "path": "/demo", "upstream": "http://127.0.0.1:8091" }]`
+→ **Import** → then **Save mapping**. Use **Simulate match** to check which rule a host + path will hit.
 
 **③ Visit it.** Open `<your-tunnel-url>/demo` — you should see the `whoami` output, with an `X-Panel-Route`
 header added by Caddy.
@@ -467,8 +468,8 @@ Gitea, code-server), media & home (Jellyfin, Plex, qBittorrent, Transmission, Sy
 Immich, Navidrome, Nextcloud), database UIs (Adminer, phpMyAdmin, pgAdmin, mongo-express, RedisInsight,
 InfluxDB, MinIO), web terminals (ttyd, Wetty, Shellinabox).
 
-Picking a "sensitive" template (database UI, terminal) auto-expands the advanced section and warns you to add
-basic auth or an IP allow-list first.
+A rule that exposes a database UI or a web terminal should carry basic auth or an IP allow-list: expand the
+rule card and set one before you publish the hostname.
 
 ### 6.5 What you cannot tunnel
 
@@ -656,7 +657,7 @@ Bottom of the Observe page: who changed what, when, from which IP. Only state-ch
 | Tunnel URL opens, then `502` | upstream isn't listening, or you pointed at a non-HTTP port |
 | Cloudflare shows `1033` | public hostname not created; a CNAME alone is not enough |
 | `530` | cloudflared is not connected (invalid token, or the tunnel is paused) |
-| Everything after a path returns 404 | a `/` catch-all rule sits above it — reorder |
+| Everything after a path returns 404 | a catch-all rule (`host` empty, path `/`) sits above it — narrow that rule's path, or give the host its own rule via **Add domain** |
 | New exit serves the panel's 404 | no rule matches `/`; that is the default (add a rule or a `/` catch-all) |
 | IP allow-list has no effect | real client IP missing — see §9 (`trusted_proxies`) |
 | Quick tunnel keeps failing | Cloudflare `429`: too many quick tunnels, wait or switch to a named tunnel |
@@ -980,7 +981,7 @@ Also in this release: `tools/git-snapshot.sh` now commits the **declarative snap
 
 | Change | Detail |
 | --- | --- |
-| Clickable traffic legend | Each legend chip in *Traffic by rule* links to `/rules?focus=<rule id>`; the rules page switches to that rule's scope, scrolls to the card and flashes it. |
+| Clickable traffic legend | Each legend chip in *Traffic by rule* links to `/rules?focus=<rule id>`; the rules page scrolls to the card and flashes it. |
 
 ### v0.13.4 highlights
 

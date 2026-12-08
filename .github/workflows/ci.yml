@@ -90,7 +90,7 @@ jobs:
         run: tail -50 /tmp/panel.log
 
   dom:
-    name: 前端 DOM 断言（241 条）
+    name: 前端 DOM 断言（266 条）
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -192,3 +192,22 @@ jobs:
           docker logs caddy --tail 80 || true
           echo '--- panel ---'; tail -80 /tmp/panel.log || true
           echo '--- caddy config ---'; curl -s http://127.0.0.1:20290/config/ | head -c 2000 || true
+
+  coverage:
+    name: 单测覆盖率门禁
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 安装依赖
+        run: npm install --omit=optional --no-audit --no-fund
+
+      - name: 跑单测并出覆盖率
+        run: bash tools/coverage.sh
+
+      - name: 比对基线
+        run: node tools/cov-gate.js

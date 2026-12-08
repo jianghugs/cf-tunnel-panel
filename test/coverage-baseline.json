@@ -1,0 +1,7 @@
+{
+  "_comment": "单测覆盖率基线。c8 只统计 test/unit-*.test.mjs 真正 require 到的 src/core 四个纯函数模块（guard/hitstats/certwatch/auth）；路由层与前端分别由 api/dom/e2e 三套覆盖，不在这个口径里。改数字要跟代码一起提交。",
+  "lines": 57,
+  "functions": 46.15,
+  "branches": 65,
+  "tolerance": 1
+}
