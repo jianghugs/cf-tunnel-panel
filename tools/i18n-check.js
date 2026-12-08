@@ -91,14 +91,21 @@ for (const e of all) {
   if (!byKey.has(e.key)) byKey.set(e.key, []);
   byKey.get(e.key).push(e);
 }
+// EN_V1230 是按「文本节点粒度」建的碎片词表（'合计': 'sum'、'次': 'times' 这种），
+// 它的译文天生和整句表不同，不算覆盖漂移 —— 只把非碎片段之间的冲突当真问题。
+const FRAGMENT_BLOCKS = new Set(['EN_V1230']);
 const drift = [];
+let fragOnly = 0;
 for (const [k, list] of byKey) {
-  const vals = [...new Set(list.map((x) => x.val))];
+  const solid = list.filter((x) => !FRAGMENT_BLOCKS.has(x.block));
+  const vals = [...new Set(solid.map((x) => x.val))];
   if (vals.length > 1) {
     drift.push(k);
     if (drift.length <= 20) {
-      console.error(`覆盖漂移  ${JSON.stringify(k)}  ← ${list.map((x) => `${x.block}@${x.line}=${JSON.stringify(x.val)}`).join(' | ')}`);
+      console.error(`覆盖漂移  ${JSON.stringify(k)}  ← ${solid.map((x) => `${x.block}@${x.line}=${JSON.stringify(x.val)}`).join(' | ')}`);
     }
+  } else if (solid.length < list.length) {
+    fragOnly += 1;
   }
 }
 
@@ -166,6 +173,7 @@ console.log('');
 console.log(`字典段: ${blocks.length}   条目: ${all.length}   唯一键: ${byKey.size}`);
 console.log(`重复键: ${duplicates.length}`);
 console.log(`覆盖漂移: ${drift.length}`);
+if (fragOnly) console.log(`碎片译法: ${fragOnly}（碎片词表与整句不同属正常，不计入漂移）`);
 console.log(`空译文: ${empty.length}`);
 console.log(`未收录中文: ${missingTotal} 处（覆盖 ${missing.size} 个文件）`);
 if (missingTotal) {

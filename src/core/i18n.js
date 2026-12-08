@@ -1268,7 +1268,7 @@ const EN_V0390 = {
 };
 Object.assign(EN, EN_V0390);
 const EN_V0400 = {
-  '证书到期': 'Certificates',
+  '证书到期': 'Certificate expiry',
   '从 Cloudflare 拉当前 zone 的边缘证书，快到期会标黄标红': 'Edge certificates from Cloudflare; expiring soon are highlighted.',
   '这个 zone 没有边缘证书（可能是 SaaS zone 或还没启用 Universal SSL）': 'No edge certificates in this zone (SaaS zone or Universal SSL not enabled).',
   '类型': 'Type',
@@ -1354,7 +1354,7 @@ const EN_V0440 = {
 Object.assign(EN, EN_V0440);
 // v0.29.78：首次配置向导入口 + 监控页 HA 两色
 const EN_V0450 = {
-  '首次配置向导': 'First-run setup wizard',
+  '首次配置向导': 'Setup wizard',
   '没连 Cloudflare 时，面板会把「隧道出口 / 代理规则 / 工具箱 / 设置」四个配置页锁住，只能按向导一步步配': 'Until Cloudflare is connected, the panel locks the Tunnels, Rules, Toolbox and Settings pages so you finish the wizard first',
   '重新打开向导': 'Reopen the wizard',
   '已经配好、或者当初点了「先跳过」的机器，可以随时重跑一遍；重跑只影响面板自己的引导状态，不会动机器上已有的隧道和规则。': 'Machines already configured (or that chose to skip) can re-run the wizard anytime; it only resets this panel\'s onboarding state and never touches existing tunnels or rules',
@@ -1643,8 +1643,8 @@ const EN_V1160 = {
   '新增隧道': 'Added tunnel',
   '新建快速隧道': 'Created quick tunnel',
   '生成二次验证': 'Started 2FA setup',
-  '开启二次验证': 'Enabled 2FA',
-  '关闭二次验证': 'Disabled 2FA',
+  '开启二次验证': 'Enable two-factor',
+  '关闭二次验证': 'Disable two-factor',
   '重置恢复码': 'Regenerated recovery codes',
 };
 Object.assign(EN, EN_V1160);
@@ -1716,7 +1716,7 @@ const EN_V1170 = {
   'Telegram 机器人': 'Telegram bot',
   '已保存过 token；不改就留空': 'token already saved; leave empty to keep it',
   '粘贴 token（已保存过就留空不改）': 'paste token (leave empty to keep the saved one)',
-  '先问 Cloudflare，再按 IANA 找注册局和注册商的 RDAP；都查不到就只能手填': 'Asks Cloudflare first, then the registry and registrar RDAP found via IANA; fill it in by hand if all of them fail',
+  '先问 Cloudflare，再按 IANA 找注册局和注册商的 RDAP；都查不到就只能手填': 'Asks Cloudflare first, then the registry/registrar RDAP from the IANA bootstrap; if neither answers, fill it in by hand',
   '本机回环（Prometheus 抓 /metrics 走这条）': 'Loopback (Prometheus scrapes /metrics through this)',
   '点「载入当前声明」把现在的配置取出来，改完再点「预览差异」': 'Click Load current to pull the live config, edit it, then click Preview diff',
 };
@@ -1729,7 +1729,7 @@ const EN_V1320 = {
   '子域名': 'Subdomain',
   '自动建 DNS、加隧道、建规则，一步到位': 'Sets up DNS, tunnel ingress and the route in one go',
   '上游是自签证书（跳过证书校验）': 'Upstream uses a self-signed certificate (skip verification)',
-  '隧道出口': 'Tunnel',
+  '隧道出口': 'Tunnels',
   '没有命名隧道': 'No named tunnel',
   '子域名不能为空': 'Subdomain is required',
   '上游地址不能为空': 'Upstream is required',
@@ -1739,7 +1739,7 @@ const EN_V1320 = {
   '填子域名和上游，点创建会自动建 DNS、加入隧道、建好代理规则。': 'Fill in a subdomain and an upstream; creating will set up DNS, add it to the tunnel and create the route.',
   '将创建 ': 'Will create ',
   '已创建 ': 'Created ',
-  '上游地址': 'Upstream',
+  '上游地址': 'Upstream URL',
   '规则列表还有未保存的改动，重新加载会丢掉它们。继续？': 'The rule list has unsaved changes; reloading discards them. Continue?',
 };
 Object.assign(EN, EN_V1320);
@@ -1748,7 +1748,7 @@ const EN_V1171 = {
   '计划': 'plan',
   '踢掉': 'kick',
   '重发': 'resend',
-  '立即预热': 'warm up now',
+  '立即预热': 'Warm now',
   '请求方法': 'request method',
   '改了设置': 'changed settings',
   '面板请求': 'panel requests',
@@ -1797,5 +1797,19 @@ const EN_V1350 = {
   '未知': 'unknown',
 };
 Object.assign(EN, EN_V1350);
+
+
+// v0.29.144：英文覆盖补齐（命令面板说明 / 域名映射按钮 / 模拟匹配提示 / Alertmanager 同步）
+const EN_V1440 = {
+  '按钮都在命令面板里：新建出口 / 新建规则 / 一次性分享 / 访问统计 / 维护模式 / 备份 / 指标': 'All of these live in the command palette: new exit / new route / one-off share / access stats / maintenance / backup / metrics',
+  '保存映射': 'Save routes',
+  '导入': 'Import',
+  '不改配置，先看这个域名会被哪条规则接住': 'No changes made — see which route catches this domain',
+  '同步到 Alertmanager': 'Sync to Alertmanager',
+  '复制全部': 'Copy all',
+  '全是重复的，没有导入': 'All duplicates — nothing imported',
+  '已导入，跳过了重复的': 'Imported; duplicates skipped',
+};
+Object.assign(EN, EN_V1440);
 
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

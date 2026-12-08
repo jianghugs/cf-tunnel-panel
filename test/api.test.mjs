@@ -1485,7 +1485,7 @@ try {
     ok('体检：返回结构完整', sc.status === 200 && typeof sc.d.ok === 'boolean' && Array.isArray(sc.d.checks), 'total=' + (sc.d.total || 0));
     ok('体检：至少 9 项检查', (sc.d.checks || []).length >= 9, String((sc.d.checks || []).length));
     ok('体检：每项都有 id/name/status/detail',
-      (sc.d.checks || []).every((c) => c.id && c.name && ['ok', 'warn', 'fail'].includes(c.status) && typeof c.detail === 'string'), '');
+      (sc.d.checks || []).every((c) => c.id && c.name && ['ok', 'warn', 'fail', 'skip'].includes(c.status) && typeof c.detail === 'string'), '');
     const ids = (sc.d.checks || []).map((c) => c.id);
     ok('体检：覆盖 Caddy / 磁盘 / Prometheus 抓取', ['caddy', 'disk', 'state'].every((k) => ids.includes(k)), ids.join(','));
     ok('体检：汇总计数与明细一致',

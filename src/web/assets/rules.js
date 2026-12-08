@@ -653,14 +653,36 @@ document.addEventListener('DOMContentLoaded', () => {
     const t = $('#importText').value.trim();
     if (!t) return;
     try {
-      const o = JSON.parse(t);
+      const raw = JSON.parse(t);
+      const arr = Array.isArray(raw) ? raw : [raw];
       syncFromDom();
-      rules.push({ ...NEW_RULE(), ...o, id: 'r' + Math.random().toString(36).slice(2, 8), tunnelId: o.tunnelId || '' });
-      markDirty(); render();
+      const dupes = [];
+      let added = 0;
+      for (const o of arr) {
+        if (!o || typeof o !== 'object' || Array.isArray(o)) continue;
+        const host = String(o.host || '').trim();
+        const pth = String(o.path || '/').trim() || '/';
+        // 同一域名+路径、或同名，都算重复：静默叠加只会在保存后变成两条打架的规则
+        const clash = rules.some((x) => (o.name && x.name === o.name)
+          || (String(x.host || '').trim() === host && ((String(x.path || '/').trim()) || '/') === pth));
+        if (clash) { dupes.push(o.name || host || '(未命名)'); continue; }
+        rules.push({ ...NEW_RULE(), ...o, id: 'r' + Math.random().toString(36).slice(2, 8), tunnelId: o.tunnelId || '' });
+        added += 1;
+      }
+      if (added) { markDirty(); render(); }
       $('#importText').value = '';
       $('#importBox').classList.add('hidden');
-      toast('已导入，记得保存', 'ok');
+      $('#btnImport').setAttribute('aria-expanded', 'false');
+      if (!added) toast('全是重复的，没有导入', 'warn');
+      else if (dupes.length) toast('已导入，跳过了重复的', 'warn');
+      else toast('已导入，记得保存', 'ok');
     } catch (e) { toast('JSON 解析失败：' + e.message, 'err'); }
+  });
+
+  $('#btnExportAll').addEventListener('click', () => {
+    syncFromDom();
+    const all = rules.map((r) => ({ ...r, basicAuth: { user: (r.basicAuth || {}).user || '', password: '' } }));
+    copyText(JSON.stringify(all, null, 2));
   });
 
   $('#btnSim').addEventListener('click', () => { const c = $('#simCard'); if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
