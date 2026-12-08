@@ -386,6 +386,23 @@ const BK_HOUR_KEEP_MS = 24 * BK_HOUR_MS;
 const BK_DAY_KEEP_MS = 30 * BK_DAY_MS;
 const BK_HARD_MAX = 200;
 
+// 噪音类备份（槽位切换、缓存预热…）一天能写几十次，只占名额不提供信息：
+// 单独限额，不挤占上面那 20 个"真快照"的名额。
+// 实测只有这两类在刷屏：panel-slot（槽位切换）与 cache-warm（缓存预热）。
+// 'save' 是默认原因、含义不明确，不当噪音处理——宁可多留真快照。
+const BK_NOISE = new Set(['cache-warm', 'panel-slot']);
+const BK_NOISE_KEEP = 2;        // 每种噪音原因最多留 2 份
+const BK_NOISE_GAP_MS = 600e3;  // 同一噪音原因 10 分钟内只写一次
+const BK_DEDUP_SCAN = 10;       // 内容去重比对最近 10 份（原来只比最后一份，交替写就漏了）
+
+/** 从备份文件名取 reason：`2026-11-05T03-00-00-000Z-cache-warm.json` → `cache-warm`。
+ *  别用 /-([a-z0-9-]+)\.json$/i 抓：reason 自身带连字符、又有 /i，
+ *  最左匹配会把时间戳尾巴一起吞掉（实测抓到 `11-05T03-00-00-000Z-cache-warm`）。*/
+function backupReasonOf(f) {
+  const m = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-(.+)\.json$/.exec(String(f || ''));
+  return m ? m[1] : '';
+}
+
 function listBackupFiles() {
   // 只数 .json：backups/ 下还可能有别的目录（如 audit-cleanup/），
   // 不过滤会把它当"最老的备份"去 unlink，抛错又被外层 catch 吞掉，备份就永远不清理了
@@ -398,7 +415,20 @@ function backupTimeMs(name) {
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6], +m[7]);
 }
 
-function pruneBackups(files) {
+function pruneBackups(all) {
+  // 先把噪音类备份裁到每种原因最近 BK_NOISE_KEEP 份，别让它们挤占真快照的名额
+  const byReason = new Map();
+  for (const f of all) {
+    const r = backupReasonOf(f);
+    if (!r || !BK_NOISE.has(r)) continue;
+    if (!byReason.has(r)) byReason.set(r, []);
+    byReason.get(r).push(f);
+  }
+  const dropNoise = new Set();
+  for (const list of byReason.values()) {
+    for (const f of list.slice(0, Math.max(0, list.length - BK_NOISE_KEEP))) dropNoise.add(f);
+  }
+  const files = all.filter((f) => !dropNoise.has(f));
   const keep = new Set(files.slice(-BK_RECENT));
   const now = Date.now();
   const seenHour = new Set();
@@ -420,8 +450,9 @@ function pruneBackups(files) {
   const kept = files.filter((f) => keep.has(f));
   while (kept.length > BK_HARD_MAX) keep.delete(kept.shift());
   let removed = 0;
-  for (const f of files) {
-    if (keep.has(f)) continue;
+  const drop = new Set(dropNoise);
+  for (const f of files) if (!keep.has(f)) drop.add(f);
+  for (const f of drop) {
     try { fs.unlinkSync(path.join(BACKUP_DIR, f)); removed++; } catch {}
   }
   return removed;
@@ -432,10 +463,18 @@ function writeBackup(reason) {
     fs.mkdirSync(BACKUP_DIR, { recursive: true });
     const json = JSON.stringify(state, null, 2);
     const files = listBackupFiles();
-    // ① 内容没变就别存：回归测试、重复点保存都会触发，纯噪音
-    const last = files[files.length - 1];
-    if (last) {
-      try { if (fs.readFileSync(path.join(BACKUP_DIR, last), 'utf8') === json) return; } catch {}
+    const noise = BK_NOISE.has(reason);
+    // ① 内容没变就别存：回归测试、重复点保存都会触发，纯噪音。
+    //    只跟"最后一份"比不够——panel-slot 与 cache-warm 交替写时内容互不相同，
+    //    每份都被算成"变了"，同一份状态被反复落盘，最后把真快照挤没了。改成扫最近若干份。
+    for (const f of files.slice(-BK_DEDUP_SCAN)) {
+      try { if (fs.readFileSync(path.join(BACKUP_DIR, f), 'utf8') === json) return; } catch {}
+    }
+    // ② 噪音原因限频：一次发布能触发十几回槽位切换/预热
+    if (noise) {
+      const same = files.filter((f) => backupReasonOf(f) === reason);
+      const lastT = same.length ? backupTimeMs(same[same.length - 1]) : 0;
+      if (lastT && Date.now() - lastT < BK_NOISE_GAP_MS) return;
     }
     // ② 同一分钟内同一原因只留最后一份：批量操作会连存十几次
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');

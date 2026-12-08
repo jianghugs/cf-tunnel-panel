@@ -16,6 +16,11 @@ RES="$OPS/rollback-result.json"
 LOG="$ROOT/data/logs/ops-agent.log"
 
 mkdir -p "$OPS" "$(dirname "$LOG")"
+# cron 以 root 跑，>> 重定向建出来的日志是 root:root；面板（uid 1000）append 会 EACCES 且不报错。
+# 只在属主不对时才动，root 重定向仍能用（fd 已开），但文件归面板可写。
+CRONLOG="$ROOT/data/logs/cron.log"
+[ -f "$CRONLOG" ] || : >>"$CRONLOG"
+chown 1000:1000 "$CRONLOG" 2>/dev/null || true
 # 目录属主必须是面板容器里的运行用户（1000:1000），否则面板写不进请求
 chown 1000:1000 "$OPS" 2>/dev/null || true
 chmod 775 "$OPS" 2>/dev/null || true

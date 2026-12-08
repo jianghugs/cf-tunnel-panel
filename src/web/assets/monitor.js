@@ -619,9 +619,57 @@ async function loadCron() {
     box.innerHTML = '<div class="empty">读不到计划任务：' + esc(e.message) + '</div>';
   }
 }
+async function loadClientErr() {
+  const box = document.getElementById('clientErrBody');
+  if (!box) return;
+  const total = document.getElementById('clientErrTotal');
+  // 这个函数在 IIFE 之外（跟着 DOMContentLoaded 一起挂），拿不到里面的 ago()
+  const rel = (ms) => {
+    if (!ms) return '—';
+    const s = Math.max(0, Math.round((Date.now() - Number(ms)) / 1000));
+    if (s < 90) return s + ' 秒前';
+    if (s < 5400) return Math.round(s / 60) + ' 分钟前';
+    if (s < 172800) return Math.round(s / 3600) + ' 小时前';
+    return Math.round(s / 86400) + ' 天前';
+  };
+  try {
+    const d = await api('/api/client-errors?n=30');
+    const items = d.items || [];
+    if (total) total.textContent = (d.total24h || 0) + ' · 24h';
+    if (!items.length) {
+      box.innerHTML = '<div class="empty">最近没有前端异常</div>';
+      return;
+    }
+    box.innerHTML = '<table class="tbl"><thead><tr>'
+      + '<th class="nowrap">时间</th><th>消息</th><th>页面</th><th class="nowrap">来源</th>'
+      + '</tr></thead><tbody>'
+      + items.map((it) => {
+        const when = rel(it.t);
+        const stack = it.stack ? '<details><summary class="sub">堆栈</summary><pre class="pre">'
+          + esc(String(it.stack).slice(0, 600)) + '</pre></details>' : '';
+        const code = it.code ? '<div class="sub">HTTP ' + esc(String(it.code)) + '</div>' : '';
+        return '<tr>'
+          + '<td class="mono nowrap">' + esc(when) + '</td>'
+          + '<td><div>' + esc(it.message || '—') + '</div>' + code + stack + '</td>'
+          + '<td class="sub">' + esc(it.url || '—') + '</td>'
+          + '<td class="mono nowrap sub">' + esc(it.source || 'window') + '</td>'
+          + '</tr>';
+      }).join('')
+      + '</tbody></table>';
+  } catch (e) {
+    box.innerHTML = '<div class="empty">' + esc(e.message || '读取失败') + '</div>';
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const btn = document.getElementById('btnCronRefresh');
   if (btn) btn.addEventListener('click', () => loadCron());
+  const ceBody = document.getElementById('clientErrBody');
+  if (ceBody) {
+    loadClientErr().catch(() => {});
+    const ceBtn = document.getElementById('btnClientErrRefresh');
+    if (ceBtn) ceBtn.addEventListener('click', () => loadClientErr().catch(() => {}));
+  }
   const box = document.getElementById('cronBody');
   if (!box) return;
   loadCron().catch(() => {});

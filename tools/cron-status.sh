@@ -10,6 +10,10 @@ OPS="$ROOT/data/ops"
 OUT="$OPS/cron-status.json"
 
 mkdir -p "$OPS"
+# 同 ops-agent.sh：日志归面板用户所有，避免面板 append 时静默失败
+CRONLOG="$ROOT/data/logs/cron.log"
+[ -f "$CRONLOG" ] || : >>"$CRONLOG"
+chown 1000:1000 "$CRONLOG" 2>/dev/null || true
 
 python3 - "$OUT" "$ROOT" <<'PY'
 import json, os, subprocess, sys, time

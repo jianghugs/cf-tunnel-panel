@@ -1814,4 +1814,16 @@ const EN_V1440 = {
 };
 Object.assign(EN, EN_V1440);
 
+// v0.29.149：监控页「前端异常」卡片
+const EN_V1490 = {
+  '前端异常': 'Frontend errors',
+  '浏览器里报的错（脚本崩溃、资源加载失败、未处理的 Promise）。面板接住后脱敏落 data/logs/client-errors.log': 'Errors reported by the browser (script crashes, failed assets, unhandled promises). They are scrubbed and written to data/logs/client-errors.log',
+  '消息': 'Message',
+  '页面': 'Page',
+  '来源': 'Source',
+  '堆栈': 'Stack',
+  '最近没有前端异常': 'No frontend errors recently',
+};
+Object.assign(EN, EN_V1490);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

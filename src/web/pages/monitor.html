@@ -85,6 +85,12 @@
     <div class="bd stack" id="monGrafanaBody"></div>
   </div>
 
+  <div class="card" id="clientErrCard">
+    <div class="hd"><h2>前端异常</h2><div class="sub">浏览器里报的错（脚本崩溃、资源加载失败、未处理的 Promise）。面板接住后脱敏落 data/logs/client-errors.log</div>
+      <div class="right"><span class="muted mono" id="clientErrTotal"></span><button class="sm ghost" id="btnClientErrRefresh">刷新</button></div></div>
+    <div class="bd tight" id="clientErrBody"><div class="empty">读取中…</div></div>
+  </div>
+
   <div class="hint">
     面板自己也会算一部分：出口在线、规则命中、可疑访问都在「观测」页；这里只汇总外部监控系统的状态。
     没有 Prometheus 时可以在 <span class="mono">tools/monitoring</span> 里一键起一套（含告警规则与 Grafana 面板）。
