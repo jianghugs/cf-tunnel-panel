@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.145
+
+- **单测覆盖率进 CI 门禁**：`tools/coverage.sh` 现在同时出 `coverage/coverage-summary.json`，新增 `tools/cov-gate.js` 与 `test/coverage-baseline.json`（lines 57% / functions 46.15% / branches 65%，容差 1），`ci.yml` 新增 `coverage` job —— 以后顺手删单测、覆盖率掉过线，PR 直接红。
+- **CI job 名更正**：DOM 断言条数从「241 条」改成「266 条」。
+- **文档与界面重新对齐**（中英两份 README）：页面表标注「隧道出口」已并入总览（`/tunnels` 302 到 `/`）；代理规则改成「域名映射」的实际形态（添加域名 / 模拟匹配 / 保存映射 / 更多 ▾ 里的粘贴导入与复制全部）；快速上手第 ② 步改成「粘贴导入」而不是已下线的「模板 + 添加规则」；排障表里「上下移」的说法改成「把路径收窄或用添加域名」；监控告警行跳转链接由 `/tunnels?focus=` 改成 `/?focus=`。
+- **顺手纠正一条旧结论**：审计日志本来就有 30 天保留期（`PANEL_AUDIT_DAYS`，每小时清理一次），本次**没有**新增保留策略。
+
 ## v0.29.144
 
 ### 修正
