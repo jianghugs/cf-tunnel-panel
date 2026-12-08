@@ -8,7 +8,7 @@
 # 注意：所有会出现在 FROM 里的 ARG 必须声明在第一个 FROM **之前**（全局作用域）。
 # 之前 NODE_IMAGE 写在 cf 阶段里，导致 `FROM ${NODE_IMAGE}` 取到空串 → "base name should not be blank"。
 ARG GIT_SHA=dev
-ARG CF_IMAGE=cloudflare/cloudflared:2026.10.7
+ARG CF_IMAGE=cloudflare/cloudflared:2026.11.2
 ARG NODE_IMAGE=node:22.23.5-bookworm-slim
 
 FROM ${CF_IMAGE} AS cf

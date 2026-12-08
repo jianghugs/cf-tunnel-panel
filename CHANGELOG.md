@@ -2,6 +2,10 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.143
+
+- 升级内置 cloudflared：2026.10.7 → 2026.11.2（与 VPS 侧运行版本对齐，消除新版协议兼容隐患）
+
 ## v0.29.142
 
 - `tools/ha-up.sh` 也补上 `alertmanager.yml` 挂载：0.29.141 只改了 `tools/rolling-upgrade.sh`，可实际发版走的是 `ha-up.sh --upgrade`，结果容器里没有 `/monitoring/alertmanager.yml`，体检那项一直是 `skip`。补上后两色重排一次，体检「告警回调令牌一致」正式变成 ok（两边一致 c0195bc6…），17 项全绿。
