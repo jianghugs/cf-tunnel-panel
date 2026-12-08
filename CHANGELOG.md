@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.149
+
+- 监控页新增「前端异常」卡：展示浏览器侧脚本崩溃/资源加载失败/未处理 Promise，接上已有的 `/api/client-errors` 上报链路（此前只有接口没有界面）
+- 备份去重不再只跟最后一份比，改为扫最近 10 份；`cache-warm`、`panel-slot` 两类模板化自动备份每类只留 2 份、10 分钟内只写一次，避免挤掉 `routes`/`tunnel`/`settings` 真快照
+- 修正备份原因解析正则（原来最左匹配连时间戳一起抓，噪音裁剪实际失效）
+- `ops-agent.sh`/`cron-status.sh` 统一 `cron.log` 属主，避免面板以 uid 1000 append 时静默失败
+
 ## v0.29.148
 
 可观测性与测试底座
