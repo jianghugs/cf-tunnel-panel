@@ -2,6 +2,14 @@
 
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
+## v0.29.141
+
+- 覆盖率第一次有真实基线：新增 `tools/cov-v8.js`，直接读面板进程自己吐的 `NODE_V8_COVERAGE`（不靠 c8 猜），算服务端行/函数覆盖。首次量出来：行 78.6% / 函数 76.9%，最低的是 `src/routes/cf.js` 40.6%、`src/routes/domains.js` 42.4%、`src/core/remotebackup.js` 45.7% —— 这三块正是"只在特定操作下才会跑到"的部分，以后要清就从这儿下手。
+- CF 侧 ingress 面板能看也能改了：新增 `GET /api/cf/ingress`（一次列全每条命名隧道的 hostname → Service，20 秒缓存）与 `POST /api/cf/tunnels/<id>/ingress/service`（改指向）。以前面板只能加/删公共主机名，改指向必须去 Cloudflare 后台——「域名指到 8091、面板里怎么调都不生效」就是卡在这一步。出口卡多了「CF 侧」一行，**只有面板里确实有该域名规则**时才给「改成 :8080」按钮（没规则的直连端口只标注不动手，避免改完 Caddy 404）。
+- 体检新增「告警回调令牌一致」：令牌是面板随机生成的，`alertmanager.yml` 里那份是手抄的，两边不一致时 Alertmanager 发的每个告警都会被面板 403 掉、外侧只当"对方收下了"，整条告警链静默失效。设置页新增「同步到 Alertmanager」一键写入（先备份到 `data/backups/alertmanager-*.yml`，再让 Alertmanager 热加载），并把 `alertmanager.yml` 挂进面板容器（compose 与 `tools/rolling-upgrade.sh` 各加了一行 `-v`）。
+- 四个前端资源（`monitor.js` / `settings.js` / `settings-ops.js` / `settings-security.js`）属主从 root 改回 1000:1000，并在 `tools/release.sh` 加了属主前置检查——宿主机用 root 改过文件后，容器里再写就是 EACCES。
+- API 测试里「上游探活（通）」原来写死 `127.0.0.1:8091`（demo whoami 那个容器），清理无用容器后这条断言必红，改成探面板自己在听的端口。
+
 ## v0.29.140
 
 ## 0.29.140
