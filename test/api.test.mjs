@@ -93,6 +93,22 @@ const j = async (p, o = {}) => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 探「通」的用例统一指**面板自己在听**的端口。
+// 以前写死 8091（demo 的 whoami 容器），那台容器一删，这几条断言就退化成
+// 「端口没人监听」，红得跟被测代码毫无关系。
+const selfPort = new URL(B).port || '80';
+
+// 上游桩：起一个只回 200 的小服务当被测规则/分享的上游。
+// 以前这些用例指 8091（demo 的 whoami 容器），那台容器一删就全变 502，
+// 红得跟被测代码无关。桩跟测试同生共死，永远 200。
+const httpStub = await import('node:http');
+const stubSrv = httpStub.createServer((q, r) => {
+  r.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
+  r.end(`stub ${q.url}`);
+});
+await new Promise((res) => stubSrv.listen(0, '127.0.0.1', res));
+const stubUp = `http://127.0.0.1:${stubSrv.address().port}`;
+
 // 下面这些用例要经真实 Caddy（CADDY_EDGE）取证：CI、或者本机没起边缘时
 // 它们必然全红，会把真回归盖住。开跑前探一次，不通就整体跳过。
 let EDGE_OK = true;
@@ -217,15 +233,12 @@ ok('删除后数量回到原值', tl3.d.tunnels.length === tl0, `${tl0}→${tl3.
 // 临时全局探针规则（不依赖用户现有规则：现有规则多按 Host/出口绑定，裸 Host 可能什么都不命中）
 const stRoutes = (await j('/api/state')).d.state.routes || [];
 const QA = { id: 'qa-probe', name: 'QA 探针', enabled: true, tunnelId: '', host: '', path: '/qa',
-  strip: true, upstream: 'http://127.0.0.1:8091', basicAuth: {}, headersReq: '', headersRes: '', note: '临时，测试结束删除' };
+  strip: true, upstream: stubUp, basicAuth: {}, headersReq: '', headersRes: '', note: '临时，测试结束删除' };
 const router0 = await j('/api/routes', { method: 'POST', body: { routes: [QA, ...stRoutes.filter((r) => r.id !== 'qa-probe')] } });
 okE('临时探针规则下发成功', router0.d.caddy && router0.d.caddy.ok === true, JSON.stringify(router0.d.caddy || {}));
 
 // 规则自检
-// 探「通」的那条要用**面板自己在听**的端口：以前写死 8091（demo whoami），
-// 那台容器一删，这条断言就变成「端口没人监听」，跟被测代码毫无关系。
-const selfPort = new URL(B).port || '80';
-const t1 = await j('/api/rules/test', { method: 'POST', body: { upstream: `http://127.0.0.1:${selfPort}` } });
+const t1 = await j('/api/rules/test', { method: 'POST', body: { upstream: stubUp } });
 ok('测上游（通）ok', t1.d.ok === true, JSON.stringify(t1.d).slice(0, 90));
 const t2 = await j('/api/rules/test', { method: 'POST', body: { upstream: 'http://127.0.0.1:9' } });
 ok('测上游（不通）失败', t2.d.ok === false, JSON.stringify(t2.d).slice(0, 90));
@@ -237,11 +250,11 @@ const m2 = await j('/api/match', { method: 'POST', body: { path: '/zzz', host: m
 ok('模拟匹配返回可用结果', m2.d.ok === true, JSON.stringify(m2.d).slice(0, 80));
 
 // 链自测
-const c1 = await j('/api/curl', { method: 'POST', body: { path: '/qa' } });
-okE('/api/curl 打到 whoami', c1.d.ok === true && c1.d.status === 200, `${c1.d.status} ${c1.d.ms}ms`);
+const c1 = await j('/api/curl', { method: 'POST', body: { path: '/login' } });
+okE('/api/curl 打到面板自己的 /login', c1.d.ok === true && c1.d.status === 200, `${c1.d.status} ${c1.d.ms}ms`);
 
 // 分享链接
-const sh = await j('/api/shares', { method: 'POST', body: { name: 'API 分享', upstream: 'http://127.0.0.1:8091', minutes: 5 } });
+const sh = await j('/api/shares', { method: 'POST', body: { name: 'API 分享', upstream: stubUp, minutes: 5 } });
 ok('创建分享 200', sh.status === 200 && !!sh.d.share.url, sh.d.share && sh.d.share.url);
 if (sh.d.share) {
   const sharePath = sh.d.share.path || ('/s/' + sh.d.share.token);
@@ -285,7 +298,7 @@ ok('本机 Caddy 延迟可测', bl.d.ok === true && bl.d.ttfbMs && typeof bl.d.t
 // 分享链接不能被「path=/ 的兜底规则」吃掉（v0.7.8 回归）
 {
   const host = new URL((st.d.runtime.tunnels.find((t) => t.id === 'main') || {}).publicUrl || 'http://127.0.0.1').hostname;
-  const sh = await j('/api/shares', { method: 'POST', body: { name: 'qa-shadow', upstream: 'http://127.0.0.1:8091', minutes: 5 } });
+  const sh = await j('/api/shares', { method: 'POST', body: { name: 'qa-shadow', upstream: stubUp, minutes: 5 } });
   const tok = sh.d.share && sh.d.share.token;
   ok('分享链接创建成功', !!tok, sh.d.share && sh.d.share.url);
   const hit = (pth) => new Promise((res) => {
@@ -526,7 +539,7 @@ ok('state 带上游健康列表', Array.isArray(stNew.d.runtime.upstreams) && st
   if (!exId || !exHost) {
     ok('模拟匹配：专属出口规则在自己的域名上命中', true, '跳过：当前没有带公网地址的出口');
   } else {
-    const withProbe = [{ id: 'qa-scope', name: 'QA 专属规则', path: '/qascope', host: '', upstream: 'http://127.0.0.1:8091', strip: true, tunnelId: exId }, ...cur.filter((r) => r.id !== 'qa-scope')];
+    const withProbe = [{ id: 'qa-scope', name: 'QA 专属规则', path: '/qascope', host: '', upstream: stubUp, strip: true, tunnelId: exId }, ...cur.filter((r) => r.id !== 'qa-scope')];
     await j('/api/routes', { method: 'POST', body: { routes: withProbe } });
     const other = await j('/api/match', { method: 'POST', body: { path: '/qascope/x', host: 'nope.invalid', method: 'GET' } });
     ok('模拟匹配：专属出口规则不会串到别的域名', !(other.d.rule && other.d.rule.id === 'qa-scope'), (other.d.rule || {}).path || 'no-match');

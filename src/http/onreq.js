@@ -80,6 +80,7 @@ function create(deps) {
           action: res.statusCode < 400
             ? deps.actionOf(req.method, path0)
             : `${req.method} ${path0}（失败）`,
+          target: req.__auditTarget || '',
           ok: res.statusCode < 400,
           mutating: deps.isMutation(req.method, path0),
         });

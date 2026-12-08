@@ -3,6 +3,16 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.148
+
+可观测性与测试底座：
+- 前端异常自动上报：`window.onerror` / `unhandledrejection` / 资源加载失败 都写进 `data/logs/client-errors.log`，监控页可查（`GET /api/client-errors`）；带脱敏（hex、`cfp_` 令牌、`token=` 参数、`/s/<token>`、邮箱）与限速（单 IP 10 条/分、全局 120 条/分），免登录入口只接受同源页面
+- 分享审计补上「具体对象」：创建/删除记 `name → upstream · N 分钟 · token 前 6 位`（原来只有「POST /api/shares」一行，看不出做了什么）
+- 定时任务日志合并到 `data/logs/cron.log`（原来两个日志文件恒为 0 字节，排查时误判「任务没跑」）
+- `src/routes/shares.js` 拆出 `src/routes/selftest.js`（`/api/ws-test`、`/api/curl`、`/api/logs/download`）
+- 新增交互冒烟 `test/e2e-ui.cjs`（puppeteer 真点按钮）：登录 → 改规则名并保存后回读 → 生成分享并核对 Caddy 配置里真有 `/s/<token>` → 页面异常能被服务端查到；`tools/local-e2e.sh --ui` 一条命令跑通，且拒绝在 8090/8095 生产槽位上运行
+- API 套件的上游改用进程内桩服务，不再依赖 demo 的 whoami 容器（那台容器删掉后 6 条断言会假红）
+
 ## v0.29.147
 
 总览与移动端 P0 修复：

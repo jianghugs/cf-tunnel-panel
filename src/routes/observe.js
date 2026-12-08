@@ -35,6 +35,7 @@ const {
 // 7 天口径的规则命中统计（v0.29.86）：access.log 按大小轮转、只够回溯 2~3 天，
 // 更长的窗口读 leader 每分钟压出来的小时聚合（src/core/hitstats.js）。
 const hitstats = require('../core/hitstats');
+const _deps_clienterr = require('../core/clienterr');
 
 /**
  * /api/routes/stats 的 10 秒 memo。
@@ -240,6 +241,12 @@ async function handle(p, req, res, url) {
     if (onlyErr) lines = lines.filter((l) => /error|fatal|warn/i.test(String(l.level)) || /error|fail|panic|cannot|refused/i.test(String(l.msg)));
     const name = String(r.file || '').split('/').pop();
     return sendJson(res, 200, { ok: true, exists: !!r.exists, file: name, size: r.size || 0, lines, note: r.note || '' });
+  }
+
+  if (p === '/api/client-errors' && req.method === 'GET') {
+    const n = new URL(req.url, 'http://x').searchParams.get('n');
+    const items = _deps_clienterr.list(n);
+    return sendJson(res, 200, { ok: true, items, total24h: _deps_clienterr.count() });
   }
 
   if (p === '/api/logs' && req.method === 'GET') {

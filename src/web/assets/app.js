@@ -1,6 +1,58 @@
 /* cf-tunnel-panel · 公共前端工具（所有页面共用） */
 'use strict';
 
+/* ---------------- 浏览器端错误兜底（v0.29.148） ----------------
+   页面里抛的异常以前只有用户自己看得见：服务端日志、审计、通知全干净，
+   排查只能靠口述。这里统一上报到 /api/client-error，服务端脱敏后落
+   data/logs/client-errors.log。自身必须绝对安全：任何异常都不许再抛出，
+   额度用完（每分钟 5 条）就静默，绝不能让上报本身拖慢页面。 */
+(function () {
+  if (window.__cfpErrHooked) return;
+  window.__cfpErrHooked = 1;
+  const seen = new Set();
+  let budget = 5;
+  let resetAt = Date.now() + 60000;
+  function report(message, source, stack) {
+    try {
+      const now = Date.now();
+      if (now > resetAt) { budget = 5; resetAt = now + 60000; seen.clear(); }
+      const key = String(message).slice(0, 120) + '|' + String(source || '').slice(0, 100);
+      if (budget <= 0 || seen.has(key)) return;
+      seen.add(key);
+      budget -= 1;
+      fetch('/api/client-error', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: String(message || ''),
+          source: String(source || ''),
+          stack: String(stack || ''),
+          url: location.pathname + location.hash,
+          code: document.documentElement.getAttribute('data-code') || '',
+          ua: navigator.userAgent
+        })
+      }).catch(function () {});
+    } catch (e) { /* 上报失败不再抛 */ }
+  }
+  window.addEventListener('error', function (e) {
+    try {
+      const t = e && e.target;
+      if (t && t !== window && t.tagName) {
+        report('资源加载失败：' + t.tagName.toLowerCase(), t.src || t.href || '', '');
+        return;
+      }
+      report(e && e.message, ((e && e.filename) || '') + ':' + ((e && e.lineno) || 0), e && e.error && e.error.stack);
+    } catch (x) { /* ignore */ }
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    try {
+      const r = e && e.reason;
+      report((r && (r.message || String(r))) || 'Promise 未捕获', '', r && r.stack);
+    } catch (x) { /* ignore */ }
+  });
+})();
+
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

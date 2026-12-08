@@ -122,6 +122,8 @@ const _routesOnboard = require('./routes/onboard');
 const _routesTokens = require('./routes/tokens');
 const _routesCertwatch = require('./routes/certwatch');
 const _routesDomains = require('./routes/domains');
+const _clienterr = require('./core/clienterr');
+const _routesSelftest = require('./routes/selftest');
 const _onboard = require('./core/onboard');
 
 async function handler(req, res) {
@@ -376,6 +378,16 @@ async function handler(req, res) {
     return _httpStatic.serveAsset(req, res, p, { assetDir: ASSET_DIR, assetTypes: ASSET_TYPES });
   }
 
+  // ---------- 前端异常上报（v0.29.148）：免登录 ----------
+  // 登录页自己崩了才最需要这份日志，所以不能要求会话；靠 IP 限速 + 落盘脱敏兜底。
+  if (p === '/api/client-error' && req.method === 'POST') {
+    const cbody = await readBody(req);
+    const r = _clienterr.note(cbody, clientIpOf(req));
+    if (r.dropped) return sendJson(res, 429, { ok: false, error: '上报太频繁，已丢弃' });
+    try { require('./core/metrics').inc('client_errors_total'); } catch (e) { /* 指标失败不影响 */ }
+    return sendJson(res, 200, { ok: true });
+  }
+
   const auth = checkAuth(req);
   req.__who = auth.who || '(未登录)';
   // 角色权限矩阵：admin 全通；operator 只能碰运维类写接口；viewer 只读
@@ -561,6 +573,7 @@ async function handler(req, res) {
     if (res.writableEnded || res.headersSent) return;
     await _routesShares.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
+    await _routesSelftest.handle(p, req, res);
     await _routesCf.handle(p, req, res, url);
     if (res.writableEnded || res.headersSent) return;
     await _routesDomains.handle(p, req, res, url);

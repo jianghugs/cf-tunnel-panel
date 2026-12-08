@@ -6,7 +6,6 @@
 const {
   path,
   log,
-  logs,
   parseUpstream,
   readBody,
   rid,
@@ -15,11 +14,7 @@ const {
   state,
   caddy,
   pushCaddy,
-  metricsText,
-  curlSelf,
-  wsProbe,
   shareUrl,
-  http,
   crypto,
   authOf,
 } = require('./_deps');
@@ -61,6 +56,9 @@ async function handle(p, req, res, url) {
       saveState('share-add');
       await pushCaddy();
       log(`已生成分享链接 ${s.name} → ${up}（${minutes} 分钟）`, 'panel');
+      // 分享链接 = 一条免登录访问内部服务的凭据。审计由 onreq 统一记，
+      // 这里只补 target（哪条分享、指向哪、token 前缀），避免同一动作记两遍（v0.29.148）
+      req.__auditTarget = `${s.name} → ${up} · ${minutes} 分钟 · ${s.token.slice(0, 6)}…`;
       let qr = null;
       try { qr = await QRCode.toDataURL(shareUrl(s.token), { width: 220, margin: 1, errorCorrectionLevel: 'M' }); } catch (e) { qr = null; }
       return sendJson(res, 200, { ok: true, share: { ...s, url: shareUrl(s.token), qr }, caddy });
@@ -71,36 +69,13 @@ async function handle(p, req, res, url) {
   const sm = p.match(/^\/api\/shares\/([\w-]+)\/delete$/);
   if (sm && req.method === 'POST') {
     const before = (state.shares || []).length;
+    const gone = (state.shares || []).find((s) => s.id === sm[1]);
     state.shares = (state.shares || []).filter((s) => s.id !== sm[1]);
     if (state.shares.length === before) return sendJson(res, 404, { ok: false, error: '这条分享链接不存在' });
     saveState('share-del');
     await pushCaddy();
+    req.__auditTarget = `${(gone && gone.name) || sm[1]} → ${(gone && gone.upstream) || '?'} · ${(gone && String(gone.token).slice(0, 6)) || ''}…`;
     return sendJson(res, 200, { ok: true, caddy });
-  }
-
-  // ---- 面板内 curl 测试器（只打本机 Caddy，安全）
-  if (p === '/api/ws-test' && req.method === 'POST') {
-    const body = await readBody(req);
-    const caddyPort = (String((state.settings || {}).caddyListen || ':8080').split(':').pop() || '8080');
-    const target = `http://127.0.0.1:${caddyPort}${body.path || '/'}`;
-    const r = await wsProbe(target, body.host ? String(body.host).trim() : `127.0.0.1:${caddyPort}`);
-    log(`WS 自测 ${body.path || '/'} → ${r.ok ? '可升级（101）' : r.error}`, 'panel');
-    return sendJson(res, 200, { ok: !!r.ok, target, ...r });
-  }
-
-  if (p === '/api/curl' && req.method === 'POST') {
-    const body = await readBody(req);
-    return sendJson(res, 200, await curlSelf(body.path || '/'));
-  }
-
-  // ---- 日志下载
-  if (p === '/api/logs/download' && req.method === 'GET') {
-    const text = logs.map((l) => `[${new Date(l.t || Date.now()).toISOString()}] (${l.source}) ${l.line}`).join('\n');
-    res.writeHead(200, {
-      'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Disposition': `attachment; filename="cf-tunnel-panel-log-${Date.now()}.txt"`,
-    });
-    return res.end(text);
   }
 
   // ---- Cloudflare API

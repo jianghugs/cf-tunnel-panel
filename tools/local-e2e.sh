@@ -84,5 +84,18 @@ if [ "${1:-}" = "--e2e" ]; then
   set -e
 fi
 
-echo "== 完成（api 退出码 ${API_RC}${E2E_RC:+，e2e 退出码 $E2E_RC}）"
+if [ "${1:-}" = "--ui" ]; then
+  echo "== 附：e2e-ui.cjs（真点按钮 → 真发请求，CADDY_ADMIN=$ADMIN）"
+  set +e
+  docker run --rm --network host -v "$ROOT:/w" -w /w \
+    -e NODE_PATH=/usr/src/app/node_modules \
+    -e PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser \
+    -e PANEL_URL="http://127.0.0.1:$PORT" -e PANEL_USER="$USER_" -e PANEL_PASS="$PASS" \
+    -e CADDY_ADMIN="${ADMIN#http://}" \
+    --entrypoint node zenika/alpine-chrome:with-puppeteer test/e2e-ui.cjs | tail -12
+  UI_RC=${PIPESTATUS[0]}
+  set -e
+fi
+
+echo "== 完成（api 退出码 ${API_RC}${E2E_RC:+，e2e 退出码 $E2E_RC}${UI_RC:+，ui 退出码 $UI_RC}）"
 exit "${API_RC:-1}"
