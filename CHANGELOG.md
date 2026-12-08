@@ -3,6 +3,17 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.148
+
+可观测性与测试底座
+
+- 前端异常自动上报：window.onerror / unhandledrejection / 资源加载失败 → data/logs/client-errors.log，监控页可查；带脱敏与限速，免登录入口只接受同源页面
+- 分享审计补上对象：记「name → upstream · N 分钟 · token 前 6 位」
+- cron 日志合并到 data/logs/cron.log
+- shares.js 拆出 selftest.js（/api/ws-test、/api/curl、/api/logs/download）
+- 新增交互冒烟 test/e2e-ui.cjs（真点按钮），tools/local-e2e.sh --ui 一条命令跑通
+- API 套件上游改用进程内桩，不再依赖 demo 的 whoami 容器
+
 ## v0.29.147
 
 总览与移动端 P0 修复：
