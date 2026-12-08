@@ -77,6 +77,7 @@ start_slot() { # start_slot <color> <port> <peerPort>
     -e PANEL_SLOT_PEERS="$peer" \
     --label com.docker.compose.project=cf-tunnel-panel \
     -v "$DATA:/data" -v /var/run/docker.sock:/var/run/docker.sock:ro \
+  -v "$SRC/tools/monitoring/alertmanager/alertmanager.yml:/monitoring/alertmanager.yml" \
     $([ "$MOUNT_SRC" = "1" ] && echo "-v $SRC/src:/app/src:ro -v $SRC/tools:/app/tools:ro -v $SRC/package.json:/app/package.json:ro") \
     "$IMAGE" >/dev/null
 }
