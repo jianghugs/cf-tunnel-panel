@@ -28,14 +28,43 @@ function paintRules(d) {
   const box = $('#ruleMini');
   const list = d.state.routes || [];
   if (!list.length) { box.innerHTML = '<div class="empty">还没有规则，所有请求都会 404</div>'; return; }
-  // 只有真的存在「仅限单出口」的规则时才显示作用域列；全是全局就是一列「全局」噪音
-  const anyScoped = list.some((r) => !!r.tunnelId);
-  const rows = list.slice(0, 6).map((r) => `<tr>
-      <td class="mono">${esc(r.path || '/')}</td>
-      <td class="mono">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="muted">任意主机</span>'}</td>
-      <td class="mono muted">${esc(r.upstream || '')}</td>
-      ${anyScoped ? `<td class="nowrap">${r.tunnelId ? '<span class="tag acc" title="只在绑定的那个出口上生效">仅限单出口</span>' : '<span class="muted">全局</span>'}</td>` : ''}
-    </tr>`).join('');
+  // 和 /rules 页同一套口径：先看规则绑定的出口；没绑就按公网域名反查是哪条隧道的入口
+  const tunnels = d.state.tunnels || [];
+  const groups = tunnels.map((t) => ({ id: t.id, name: t.name || t.id, status: (rtOf(t.id, d) || {}).status || '', items: [] }));
+  const unbound = { id: '', name: '未绑定隧道', status: '', items: [], unbound: true };
+  const exitOf = (r) => {
+    if (r.tunnelId) {
+      const t = tunnels.find((x) => x.id === r.tunnelId);
+      if (t) return t;
+    }
+    const host = String(r.host || '').trim().toLowerCase();
+    if (!host) return null;
+    return tunnels.find((x) => {
+      const main = String(x.publicHostname || '').trim().toLowerCase();
+      if (main && main === host) return true;
+      return (Array.isArray(x.extraHostnames) ? x.extraHostnames : []).some((h) => String(h || '').trim().toLowerCase() === host);
+    }) || null;
+  };
+  list.forEach((r) => {
+    const tun = exitOf(r);
+    const g = tun ? groups.find((x) => x.id === tun.id) : null;
+    (g || unbound).items.push(r);
+  });
+  const out = groups.filter((g) => g.items.length);
+  if (unbound.items.length) out.push(unbound);
+  const body = out.map((g) => {
+    const head = g.unbound
+      ? '<span class="tag">按域名直接匹配，从任一出口进来的请求都生效</span>'
+      : statusPill(g.status);
+    return `<div class="grp"><div class="grp-h"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${head}</div>`
+      + '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>路径</th><th>主机</th><th>上游</th></tr></thead><tbody>'
+      + g.items.map((r) => `<tr>
+          <td class="mono">${esc(r.path || '/')}</td>
+          <td class="mono">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="muted">任意主机</span>'}</td>
+          <td class="mono muted">${esc(r.upstream || '')}</td>
+        </tr>`).join('')
+      + '</tbody></table></div></div>';
+  }).join('');
   const c = d.runtime.caddy || {};
   const shadowed = c.shadowed || [];
   const dead = (d.runtime.upstreams || []).filter((u) => !u.ok);
@@ -48,7 +77,7 @@ function paintRules(d) {
     hint += `<div class="hint warn">${dead.length} 个上游端口不通：` +
       dead.map((u) => `<span class="mono">${esc(u.url)}</span>（${esc(u.error || '')}）`).join('、') + '</div>';
   }
-  box.innerHTML = hint + `<table><thead><tr><th>路径</th><th>主机</th><th>上游</th>${anyScoped ? '<th>作用域</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
+  box.innerHTML = hint + body;
 }
 
 async function paintStats(d) {
@@ -86,9 +115,10 @@ async function paintStats(d) {
     const tw = await api('/api/traffic?hours=12');
     const tk = (tw.buckets || []).reduce((a, b) => a + (Number(b.total) || 0), 0);
     const te = (tw.buckets || []).reduce((a, b) => a + (Number(b.err) || 0), 0);
+    const te4 = (tw.buckets || []).reduce((a, b) => a + (Number(b.c4) || 0), 0);
     $('#statReq').textContent = tk;
     $('#statReqX').textContent = tk
-      ? `近 12 小时 · 错误 ${te} 次${te ? `（${Math.round((te / tk) * 100)}%）` : ''}`
+      ? `近 12 小时 · 5xx ${te} 次${te ? `（${Math.round((te / tk) * 100)}%）` : ''}${te4 ? ` · 4xx ${te4} 次` : ''}`
       : '近 12 小时还没有访问';
   } catch {
     $('#statReq').textContent = '–';
@@ -229,12 +259,23 @@ function drawHist(points) {
       </div>`;
     return;
   }
+  // 只有个别采样点掉线时，折线贴着顶边、面积涂满，还是一整块纯色 —— 不涂面积，把结论写在图上方，图本身保留
+  const drops = points.filter((p) => Number(p.running) < Number(p.total));
+  const flat = Boolean(last.total && drops.length && drops.length / points.length <= 0.1);
+  const flatHours = flat ? Math.max(0, (new Date(last.t) - new Date(points[0].t)) / 3600000).toFixed(1) : '';
+  const flatWhen = flat ? drops.slice(-3).map((p) => `${new Date(p.t).getHours()}:00（${p.running}/${p.total}）`).join('、') : '';
+  const lead = flat ? `<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:6px">
+      <span class="tag ok">当前 <b>${last.running}</b> / ${last.total} 在线</span>
+      <span class="tag">近 ${flatHours} 小时 ${points.length - drops.length}/${points.length} 个采样点满员</span>
+      <span class="tag err">掉线 ${drops.length} 次：${esc(flatWhen)}</span>
+    </div>` : '';
+  const areaPoly = flat ? '' : `<polygon points="${area}" fill="var(--acc)" opacity="0.16"></polygon>`;
   const keys = points.map((p) => p.t);
   const histLabel = `出口在线数历史折线图：当前 ${last.running} / ${last.total} 在线，区间最低 ${minUp}，共 ${points.length} 个采样点`;
-  box.innerHTML = `<svg class="chart" viewBox="0 0 100 ${CH}" preserveAspectRatio="none" role="img" aria-label="${histLabel}">
+  box.innerHTML = `${lead}<svg class="chart" viewBox="0 0 100 ${CH}" preserveAspectRatio="none" role="img" aria-label="${histLabel}">
       <title>${histLabel}</title><desc>${histLabel}</desc>
       ${gridLines()}
-      <polygon points="${area}" fill="var(--acc)" opacity="0.16"></polygon>
+      ${areaPoly}
       <polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="1.4" vector-effect="non-scaling-stroke" stroke-linejoin="round"></polyline>
       ${points.map((p, i) => `<circle cx="${(i * step).toFixed(2)}" cy="${y(p.running).toFixed(2)}" r="1.1" fill="var(--acc)"><title>${new Date(p.t).getHours()}:00 · ${p.running}/${p.total} 在线</title></circle>`).join('')}
     </svg>${chartLabels(keys)}
@@ -452,16 +493,33 @@ function logLevel(line) {
   if (/\bINF\b|info/iu.test(t)) return ['inf', 'INF'];
   return ['dbg', '···'];
 }
+let lastLogKey = '', lastLogSpan = null, lastLogN = 0;
 function appendLog(rec) {
   if (!logEl) return;
+  const ts = new Date(rec.t || rec.at).toLocaleTimeString('zh-CN', { hour12: false });
+  const key = (rec.source || 'panel') + '|' + rec.line;
+  // 同一条日志连续重复（健康探测、隧道重连抖动）会刷屏几百行，合并成一行 + ×N
+  if (key === lastLogKey && lastLogSpan && lastLogSpan.isConnected) {
+    lastLogN++;
+    const t = lastLogSpan.querySelector('time');
+    if (t) t.textContent = ts;
+    const dup = lastLogSpan.querySelector('.dup');
+    if (dup) dup.textContent = ' ×' + lastLogN;
+    logEl.scrollTop = logEl.scrollHeight;
+    return;
+  }
   const span = document.createElement('span');
   const [lv, lvText] = logLevel(rec.line);
   span.className = 'l-' + (rec.source || 'panel') + ' lv-' + lv;
-  const ts = new Date(rec.t || rec.at).toLocaleTimeString('zh-CN', { hour12: false });
-  span.innerHTML = `<i class="dot" title="${lvText}"></i><time>${ts}</time> ${esc(rec.line)}\n`;
+  span.innerHTML = `<i class="dot" title="${lvText}"></i><time>${ts}</time> ${esc(rec.line)}<span class="dup"></span>\n`;
   logEl.appendChild(span);
+  lastLogKey = key; lastLogSpan = span; lastLogN = 1;
   logCount++;
-  if (logEl.childNodes.length > 400) logEl.removeChild(logEl.firstChild);
+  if (logEl.childNodes.length > 400) {
+    const first = logEl.firstChild;
+    if (first === lastLogSpan) { lastLogSpan = null; lastLogKey = ''; }
+    logEl.removeChild(first);
+  }
   logEl.scrollTop = logEl.scrollHeight;
 }
 

@@ -220,7 +220,7 @@ button.danger,.btn.danger{color:var(--err);border-color:var(--err-line);backgrou
 button.danger:hover:not(:disabled),.btn.danger:hover:not(:disabled){background:var(--err-soft);border-color:var(--err)}
 button.ghost,.btn.ghost{background:transparent}
 button.ghost:hover:not(:disabled){background:var(--panel2)}
-button.sm,.btn.sm{font-size:var(--fs-xs);padding:4px 9px;min-height:28px}
+button.sm,.btn.sm{font-size:var(--fs-xs);padding:5px 10px;min-height:30px}
 button.icon{padding:6px 8px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 /* 域名到期表：域名 / 到期日 / 操作 三列对齐。不写成 .row 是因为通用 input{width:100%}
@@ -324,6 +324,11 @@ td.num{text-align:right;font-variant-numeric:tabular-nums}
 .grp-h{display:flex;align-items:center;gap:8px;padding:0 2px 7px;border-bottom:1px solid var(--line);margin-bottom:10px;flex-wrap:wrap}
 .grp-h b{font-size:var(--fs-lg);font-weight:600;letter-spacing:.2px}
 .grp-h .muted{font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.bd.tight .grp{margin-top:0}
+.bd.tight .grp + .grp{margin-top:16px}
+.bd.tight .grp-h{margin-bottom:6px}
+.bd.tight .grp-h b{font-size:var(--fs-sm)}
+pre.log .dup{color:var(--dim);font-variant-numeric:tabular-nums;margin-left:4px}
 .grp-note{font-size:var(--fs-xs);line-height:1.4}
 .rule{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:10px;background:var(--panel);
   transition:border-color .12s,box-shadow .12s}
@@ -611,6 +616,8 @@ body[data-readonly="1"] .btn.primary[disabled]{cursor:not-allowed}
 .sc-hist .bar.drop{width:6px;border:0;padding:0;cursor:pointer;border-radius:2px;
   background:repeating-linear-gradient(45deg,var(--line),var(--line) 2px,transparent 2px,transparent 4px)}
 .sc-hist .bar:hover{outline:1px solid var(--acc);outline-offset:1px}
+.sc-hist .bar.drop{position:relative}
+.sc-hist .bar.drop::after{content:"";position:absolute;inset:-7px}
 .sc-hist-wrap .sub{margin-top:6px}
 .sc-fails{margin-top:10px}
 .sc-fails .strip{white-space:nowrap;line-height:0}
@@ -674,7 +681,8 @@ details.tut[open]>summary{margin-bottom:8px}
   table.stackable tbody,table.stackable tr,table.stackable td{display:block;width:100%}
   table.stackable tr{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px;padding:6px 8px;
     background:var(--panel2)}
-  table.stackable td{border:none;padding:4px 2px;display:flex;justify-content:space-between;gap:12px;text-align:right}
+  table.stackable td{border:none;padding:4px 2px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;text-align:right;word-break:break-word;overflow-wrap:anywhere;min-width:0}
+  table.stackable td > *{min-width:0}
   table.stackable td:before{content:attr(data-label);color:var(--dim);text-align:left;font-size:var(--fs-xs);flex:none}
   table.stackable td.sm-hide{display:none}
   .topbar{flex-direction:column;align-items:flex-start;gap:8px;flex-wrap:wrap}
@@ -682,6 +690,8 @@ details.tut[open]>summary{margin-bottom:8px}
   .card > .hd{flex-wrap:wrap;gap:6px}
   .card > .hd .right{width:100%;margin-left:0;flex-wrap:wrap;gap:6px}
   .card > .hd .right > select,.card > .hd .right > input{max-width:100%;min-width:0;flex:1 1 130px}
+  .url,.tunnel .url{word-break:break-all;overflow-wrap:anywhere}
+  .tag.err{white-space:normal;word-break:break-word;max-width:100%}
   .card > .hd .right > .btn,.card > .hd .right > button{flex:0 0 auto}
   .form-grid{grid-template-columns:1fr}
   .pal-wrap{padding-top:6vh}

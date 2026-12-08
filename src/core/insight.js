@@ -174,7 +174,7 @@ function _trafficByHour(hours = 12) {
   const buckets = new Map();
   for (let i = hours - 1; i >= 0; i -= 1) {
     const key = nowHour - i * 3600 * 1000;
-    buckets.set(key, { t: key, total: 0, ok: 0, err: 0 });
+    buckets.set(key, { t: key, total: 0, ok: 0, err: 0, c4: 0 });
   }
   const start = nowHour - (hours - 1) * 3600 * 1000;
   const text = readLogText(start);
@@ -190,7 +190,7 @@ function _trafficByHour(hours = 12) {
     if (!b) return;
     b.total += 1;
     const code = Number((o.status || 0));
-    if (code >= 400) b.err += 1; else b.ok += 1;
+    if (code >= 500) b.err += 1; else { b.ok += 1; if (code >= 400) b.c4 += 1; }
   });
   return { available: true, hours, buckets: [...buckets.values()] };
 }
