@@ -3,6 +3,27 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.146
+
+修复：英文界面下 10 条文案一直是中文
+
+`src/core/i18n.js` 里 `EN_V0900`（预热提示 7 条）与 `EN_V0890`（域名到期自动查 3 条）
+定义了却没写 `Object.assign(EN, …)`，整段字典段从未并入字典 —— 英文模式下
+预热横幅的正文/按钮、域名到期提示的说明与按钮仍是中文。
+
+清理死代码
+- `src/web/assets/rules.js`：删 `TEMPLATES`（16 行，0.29.133 撤掉模板入口后零引用）
+- `src/core/notify.js`：删未使用的 `let notifySeq = 0`（记录用的是 Date.now()）
+- `src/web/assets/app.js`：删无人调用的 `tunnelUrl()`
+- `src/server.js`：`const _restored = session.init(...)` 改裸调用（保留初始化副作用）
+- `src/web/assets/app.css`：删已无引用的 `.badge-n`（两处）、`.rule-b.adv`、
+  `.rule.dragging/.dropbefore/.dropafter`（拖拽排序遗留）、`.mobile-sticky`、`.spacer`，
+  `.msg a,.msg .lnk` 收窄成 `.msg a`
+
+自检加固
+- `tools/i18n-check.js` 新增第 5 项检查：定义了 `EN_*` 字典段却没有
+  `Object.assign(EN, …)` 直接判失败，这类「译文静默失效」以后自检就能拦住
+
 ## v0.29.145
 
 - **单测覆盖率进 CI 门禁**：`tools/coverage.sh` 现在同时出 `coverage/coverage-summary.json`，新增 `tools/cov-gate.js` 与 `test/coverage-baseline.json`（lines 57% / functions 46.15% / branches 65%，容差 1），`ci.yml` 新增 `coverage` job —— 以后顺手删单测、覆盖率掉过线，PR 直接红。
