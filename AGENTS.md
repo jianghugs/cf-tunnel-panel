@@ -138,7 +138,9 @@ docker run --rm --network host -v "$PWD":/w -v /tmp/jsd:/j -w /w \
 
 #### 📏 覆盖率的口径
 
-`npm run coverage`（`tools/coverage.sh`，c8）只统计 **4 个纯函数模块**：guard 79% / hitstats 91% / certwatch 33% / auth 31%。
+`npm run coverage`（`tools/coverage.sh`，c8）只统计 **4 个纯函数模块**：guard 79% / hitstats 91% / certwatch 33% / auth 34%。
+
+这条口径现在有**门禁**：`tools/cov-gate.js` 拿 `coverage/coverage-summary.json` 跟 `test/coverage-baseline.json`（lines 57 / functions 46.15 / branches 65，容差 1）比，掉了就退 1，CI 的 `coverage` job 每次必跑。确实该降基线时，改 JSON 并在提交信息里写明原因。
 别拿它当「项目覆盖率」——c8 只看得见当前进程里被 require 过的代码，而路由层、HTTP 层、前端是由 api/dom/e2e 三套跑在**独立进程与真浏览器**里测的，c8 数不到。要把它们算进去只能上 nyc 的跨进程埋点，收益不抵成本，所以这里只报这 4 个模块的真实数字。
 
 ⚠️ `POST /api/routes` 是**整表替换**，而且**没有 dryRun**（传了也照写）。别拿它「先干跑看看行不行」：2026-12-01 就因为带 `{"dryRun":true,"routes":[一条]}` 试探，把线上 8 条规则覆盖成了 1 条，靠 `data/backups/*-routes.json` 里几分钟前那份快照才恢复（恢复后必须逐条核对 host/path/upstream，再打公网验证 panel/demo/grafana）。要判断一条规则能不能加，只能先备份 `data/state.json`、在临时实例上试，或看真实写入响应里的 `warnings` 后决定是否保留。
