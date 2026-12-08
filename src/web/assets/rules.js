@@ -9,23 +9,6 @@ let dirty = false;
 const openRules = new Set(); // 展开中的规则（默认全部收起）
 const selectedRules = new Set(); // 批量操作勾选中的规则下标
 
-const TEMPLATES = [
-  { name: '静态网站（nginx:80）', path: '/site', upstream: 'http://127.0.0.1:8088', strip: true },
-  { name: 'DSH / 任意 Web 后台', path: '/', upstream: 'http://127.0.0.1:3080', strip: false },
-  { name: '演示服务 whoami', path: '/demo', upstream: 'http://127.0.0.1:8091', strip: true },
-  { name: 'Adminer 数据库面板', path: '/db', upstream: 'http://127.0.0.1:8082', strip: true, sensitive: true },
-  { name: 'phpMyAdmin', path: '/pma', upstream: 'http://127.0.0.1:8083', strip: true, sensitive: true },
-  { name: 'pgAdmin', path: '/pg', upstream: 'http://127.0.0.1:5050', strip: true, sensitive: true },
-  { name: '网页终端 ttyd', path: '/term', upstream: 'http://127.0.0.1:7682', strip: true, sensitive: true },
-  { name: 'Grafana', path: '/grafana', upstream: 'http://127.0.0.1:3000', strip: true },
-  { name: 'Uptime Kuma', path: '/status', upstream: 'http://127.0.0.1:3001', strip: true },
-  { name: 'Portainer', path: '/portainer', upstream: 'http://127.0.0.1:9000', strip: true, sensitive: true },
-  { name: 'Jellyfin', path: '/jellyfin', upstream: 'http://127.0.0.1:8096', strip: true, timeoutSec: 300 },
-  { name: 'Nextcloud', path: '/nc', upstream: 'http://127.0.0.1:8085', strip: false, timeoutSec: 300 },
-  { name: '宝塔面板', path: '/bt', upstream: 'http://127.0.0.1:8888', strip: true, sensitive: true },
-  { name: 'MinIO 控制台', path: '/minio', upstream: 'http://127.0.0.1:9001', strip: true, sensitive: true },
-];
-
 const NEW_RULE = () => ({
   id: '', name: '', enabled: true, tunnelId: '', host: '', path: '/', matchMethod: '',
   ipAllow: '', strip: true, upstream: '', backupUpstream: '', lbTryDuration: 0, lbPolicy: 'round_robin',
@@ -711,7 +694,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 })();
-
 
 // ── 一键加域名（2026-12-07）──────────────────────────────────────
 // 一次做完：建 DNS CNAME → 加隧道 ingress → 建代理规则 → 推 Caddy（后端原子完成）

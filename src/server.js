@@ -623,7 +623,7 @@ loadState();
 })();
 
 // 会话持久化：落盘的只是 cookie 值的哈希，「记住我」30 天，普通登录 7 天
-const _restored = session.init(require('path').join(DATA_DIR, 'sessions.json'));
+session.init(require('path').join(DATA_DIR, 'sessions.json'));
 history.init(DATA_DIR);   // 历史曲线/通知记录落盘，两台实例共享（v0.19.0）
 
 // 领导权租约：谁拿着租约谁负责写 state / 推 Caddy / 跑 cloudflared，

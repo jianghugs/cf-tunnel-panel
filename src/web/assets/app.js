@@ -661,10 +661,6 @@ function rtOf(id, d = window.ST) {
   const list = (d && d.runtime && d.runtime.tunnels) || [];
   return list.find((x) => x.id === id) || { status: 'stopped', url: '' };
 }
-function tunnelUrl(t, d = window.ST) {
-  const rt = rtOf(t.id, d) || {};
-  return rt.publicUrl || rt.url || '';
-}
 function caddyOk(d = window.ST) { return !!(d && d.runtime && d.runtime.caddy && d.runtime.caddy.ok); }
 
 /* ---------------- 轮询工具 ---------------- */

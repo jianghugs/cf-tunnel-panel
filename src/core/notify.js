@@ -41,7 +41,6 @@ function inQuietHours(spec, now = new Date()) {
   });
 }
 
-let notifySeq = 0;
 function recordNotify(event, title, status, extra = '', text = '') {
   // v0.19.0：通知记录落盘（DATA_DIR/history/notify.jsonl），两台实例共享，重启也不丢
   history.appendNotify({ seq: Date.now(), t: Date.now(), event, title, status, extra, text });

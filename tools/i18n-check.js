@@ -168,6 +168,12 @@ for (const rel of SCAN) {
 }
 const missingTotal = [...missing.values()].reduce((n, a) => n + a.length, 0);
 
+// ---- 5. 定义了 EN_* 字典段，却没有 Object.assign(EN, …) 合并 ----
+// 典型事故：写了 const EN_V0900 = {…} 但忘了下面那行，整段译文静默失效。
+const i18nSrc = fs.readFileSync(I18N, 'utf8');
+const unassigned = blocks.filter((b) => b.name !== 'EN' && !new RegExp('Object\\.assign\\(EN,\\s*' + b.name + '\\)').test(i18nSrc));
+if (unassigned.length) console.log('');
+
 // ---- 汇总 ----
 console.log('');
 console.log(`字典段: ${blocks.length}   条目: ${all.length}   唯一键: ${byKey.size}`);
@@ -175,6 +181,10 @@ console.log(`重复键: ${duplicates.length}`);
 console.log(`覆盖漂移: ${drift.length}`);
 if (fragOnly) console.log(`碎片译法: ${fragOnly}（碎片词表与整句不同属正常，不计入漂移）`);
 console.log(`空译文: ${empty.length}`);
+console.log(`漏合并: ${unassigned.length}`);
+if (unassigned.length) {
+  for (const b of unassigned) console.log(`  ${b.name}（第 ${b.line} 行）未 Object.assign，整段译文不生效`);
+}
 console.log(`未收录中文: ${missingTotal} 处（覆盖 ${missing.size} 个文件）`);
 if (missingTotal) {
   for (const [f, arr] of missing) {
@@ -182,7 +192,7 @@ if (missingTotal) {
   }
 }
 
-const hardFail = duplicates.length > 0 || empty.length > 0 || (STRICT && missingTotal > 0);
+const hardFail = duplicates.length > 0 || empty.length > 0 || unassigned.length > 0 || (STRICT && missingTotal > 0);
 if (hardFail) {
   console.error('\n❌ i18n 自检失败');
   process.exit(1);

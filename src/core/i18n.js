@@ -1576,12 +1576,14 @@ const EN_V0900 = {
   ' 个没成功（': ' failures (',
   '立即预热': 'Warm now',
 };
+Object.assign(EN, EN_V0900);
 
 const EN_V0890 = {
   '先问 Cloudflare，再按 IANA 找注册局和注册商的 RDAP；都查不到就只能手填': 'Asks Cloudflare first, then the registry/registrar RDAP from the IANA bootstrap; if neither answers, fill it in by hand',
   '自动查没查到': 'Lookup found nothing',
   '，请直接手填到期日': ', fill the expiry date in by hand',
 };
+Object.assign(EN, EN_V0890);
 
 const EN_V0880 = {
   '保存域名表': 'Save domain list',
