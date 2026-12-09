@@ -186,7 +186,8 @@ async function handle(p, req, res, url) {
         // lastOkAt 必须和 server.js 的定时任务保持一致：只写 lastRunAt 的话，
         // 「手动备份成功」不会刷新「最后一次成功」，RemoteBackupFailing 会误报。
         lastRunAt: Date.now(), lastOkAt: Date.now(), lastOk: true, lastSize: r.size,
-        lastMsg: `已推送 ${r.name}（${mb} MB）` + (r.pruned ? `，远端清了 ${r.pruned} 份旧备份` : ''),
+        lastMsg: `已推送 ${r.name}（${mb} MB）` + (r.pruned ? `，远端清了 ${r.pruned} 份旧备份` : '')
+          + (r.shrinkPct ? `｜体积比上次少了 ${r.shrinkPct}%` : ''),
       });
       await saveState('remote-backup-run');
       auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: req.method, path: p, status: 200,
@@ -200,6 +201,12 @@ async function handle(p, req, res, url) {
       });
       try { await saveState('remote-backup-run'); } catch { /* ignore */ }
       log('异地备份失败：' + e.message, 'panel');
+      // 手动点的备份失败也必须推通知：定时任务那条路早就有了，手动这条路原来只写一行日志。
+      // 而需要点「立即备份」的时候，往往正是要做危险操作之前 —— 失败没感知最致命。
+      try {
+        notify('remoteBackup', '异地备份失败（手动触发）',
+          `${e.message}\n\n目标：${cfg.user || 'root'}@${cfg.host || '?'}:${cfg.port || 22}${cfg.dir || ''}\n触发人：${authOf(req).who || '?'}`).catch(() => {});
+      } catch { /* 通知失败不影响返回 */ }
       return sendJson(res, 400, { ok: false, error: e.message });
     }
   }

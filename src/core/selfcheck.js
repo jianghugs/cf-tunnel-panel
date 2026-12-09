@@ -72,7 +72,7 @@ async function step(id, name, fn) {
  */
 /** 可以点名的检查项（出口那几项是动态的 exit-<id>，不在这里列） */
 const CHECK_IDS = ['version', 'role', 'caddy', 'routes', 'shadow', 'flaps',
-  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert', 'slots', 'hooktoken'];
+  'prometheus', 'scrape', 'grafana', 'disk', 'state', 'logs', 'cert', 'slots', 'hooktoken', 'drill'];
 
 async function runChecks(state, ctx = {}, opts = {}) {
   const s = state || {};
@@ -458,6 +458,29 @@ async function runChecks(state, ctx = {}, opts = {}) {
       detail: `不一致：yml ${m[1].slice(0, 8)}… / 面板 ${mine.slice(0, 8)}…`,
       hint: '现在 Alertmanager 发的告警会被面板 403 丢掉且不报错。设置 →「告警回调令牌」→「同步到 Alertmanager」一键对齐',
     };
+  });
+
+  // 恢复演练：备份「能不能恢复」只有真恢复过才知道。crontab 每周日跑
+  // tools/restore-drill-cron.sh，它把结论写进 data/restore-drill.json，这里只读结论。
+  // 没跑过、跑失败、超过 9 天没跑 —— 三种都值得黄/红：「备份存在」不等于「备份可用」。
+  push('drill', '备份恢复演练', async () => {
+    const f = path.join(DATA_DIR, 'restore-drill.json');
+    let j = null;
+    try { j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* 没有就是没跑过 */ }
+    if (!j) {
+      return { status: 'warn', detail: '还没有演练记录',
+        hint: '装周更 cron（0 4 * * 0 /opt/cf-tunnel-panel/tools/restore-drill-cron.sh），或先手动跑一次 bash tools/restore-drill-cron.sh' };
+    }
+    const days = Math.floor((Date.now() - (Number(j.at) || 0)) / 86400000);
+    if (!j.ok) {
+      return { status: 'fail', detail: `演练失败（退出码 ${j.code}）：${String(j.tail || '').slice(0, 160)}`,
+        hint: '备份可能是坏的。目标机上 tar tzf 确认包完整，再手动跑 bash tools/restore-drill.sh --keep 看哪条断言红了' };
+    }
+    if (days > 9) {
+      return { status: 'warn', detail: `上次演练是 ${days} 天前（周更漏了）`,
+        hint: '看 crontab 是否还在、data/logs/restore-drill.log 有没有报错' };
+    }
+    return { status: 'ok', detail: `${days} 天前演练通过（${Number(j.durSec) || 0} 秒）` };
   });
 
   const checks = await Promise.all(tasks);             // 顺序与上面声明一致

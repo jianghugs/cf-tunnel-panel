@@ -64,7 +64,7 @@ function defaultState() {
       // 私钥只存 data/remote-backup/id_ed25519（0600），这里只留指纹。
       remoteBackup: {
         enabled: false, host: '', port: 22, user: 'root', dir: '/root/cfp-backup',
-        keep: 7, hours: 24, lastRunAt: 0, lastOk: null, lastMsg: '', lastSize: 0, keyHint: '',
+        keep: 30, hours: 24, lastRunAt: 0, lastOk: null, lastMsg: '', lastSize: 0, keyHint: '',
         // lastOkAt = 最后一次**成功**的时间戳。lastRunAt 只说明「跑过」：备份每天跑、
         // 每天失败时它照样刷新，所以「多久没成功」必须单独记一个字段。
         lastOkAt: 0,

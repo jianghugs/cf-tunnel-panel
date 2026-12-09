@@ -29,7 +29,7 @@ function defaults() {
     port: 22,
     user: 'root',
     dir: '/root/cfp-backup',
-    keep: 7,
+    keep: 30,
     hours: 24,
     lastRunAt: 0,
     lastOk: null,
@@ -63,7 +63,7 @@ function validate(cfg) {
   dir = dir.replace(/\/+$/, '') || '/';
   const port = Number(out.port) || 22;
   if (!(port >= 1 && port <= 65535)) throw new Error('端口要在 1–65535 之间');
-  const keep = Math.min(60, Math.max(1, Number(out.keep) || 7));
+  const keep = Math.min(60, Math.max(1, Number(out.keep) || 30));
   const hours = Math.min(720, Math.max(1, Number(out.hours) || 24));
   return Object.assign(out, { host, user, dir, port, keep, hours, enabled: out.enabled === true });
 }
@@ -226,7 +226,20 @@ async function backup(cfg0) {
       if (rm.code === 0) pruned = dead.length;
     }
   }
-  return { ok: true, name, size, remote, pruned };
+  // 体积骤降 = 数据可能悄悄少了（backups/ 被轮转清空、state 变空、audit 归档）。
+  // 备份本身是成功的，所以不当失败处理，但必须喊一声 —— 静默变小的备份最像「没事」。
+  const prevSize = Number(cfg.lastSize) || 0;
+  let shrinkPct = 0;
+  if (prevSize > 0 && size < prevSize * 0.6) {
+    shrinkPct = Math.round((1 - size / prevSize) * 100);
+    try {
+      require('./notify').notify('remoteBackup', '异地备份包体积骤降',
+        `本次 ${(size / 1048576).toFixed(2)} MB，上次 ${(prevSize / 1048576).toFixed(2)} MB，少了 ${shrinkPct}%。\n\n` +
+        '包变小通常意味着数据少了（backups/ 被轮转、state 变空、audit 归档）。本次备份本身成功，' +
+        '但这个包要当「可疑包」看：去目标机 tar tzf 确认里面东西齐不齐。').catch(() => {});
+    } catch { /* 通知失败不影响备份结论 */ }
+  }
+  return { ok: true, name, size, remote, pruned, shrinkPct };
 }
 
 /**

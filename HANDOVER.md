@@ -326,6 +326,12 @@ bash tools/restore-drill.sh                        # 新机器上备份链路也
 - **不含监控栈数据**：`tools/monitoring/*-data/`（grafana.db、Prometheus 历史）不在备份里，
   重建后是空的。
 - **不含 Caddy 证书**：TLS 在 Cloudflare 边缘终结，本机 Caddy 只跑回环，不需要证书。
+- **不含 SSH 私钥**：`data/remote-backup/id_ed25519` 故意不打包 —— 钥匙和锁放同一个口袋等于
+  没有异地。整机重建后推送链路是断的：要么从别处找回这把钥匙，要么在设置页
+  「异地备份 → 重新生成密钥」后，把新公钥再装一次到目标机 `~/.ssh/authorized_keys`。
+  `state.settings.remoteBackup.keyHint` 只有 SHA256 指纹，恢复它不能反推私钥。
+- **目标机上的旧包不跟着走**：重建后先 `ls` 一下目标机 `dir`，别把新包和旧包混成一段
+  「连续历史」—— 演练拉的是「最新那份」，混了就会拿旧数据验新链路。
 
 ## 12. 排障速查
 
