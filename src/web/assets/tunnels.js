@@ -326,7 +326,7 @@ function focusExit() {
   setTimeout(() => el.classList.remove('flash'), 1600);
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+function boot() {
   $('#btnStartAll').addEventListener('click', async () => {
     try { await api('/api/tunnels/start-all', { method: 'POST' }); toast('正在启动全部出口', 'ok'); setTimeout(() => refresh(true), 1500); }
     catch (e) { toast(e.message, 'err'); }
@@ -425,5 +425,8 @@ document.addEventListener('DOMContentLoaded', () => {
   cfpEvery(30000, () => loadExitStats());
   if ($('#btnExitStats')) $('#btnExitStats').addEventListener('click', () => loadExitStats().catch((e) => toast(e.message, 'err')));
   if ($('#exitStatsHours')) $('#exitStatsHours').addEventListener('change', () => loadExitStats().catch((e) => toast(e.message, 'err')));
-});
+}
+// 概览把它改成动态注入后，DOMContentLoaded 可能已经过去 —— 两种时序都兜住。
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+else setTimeout(boot, 0);
 })();

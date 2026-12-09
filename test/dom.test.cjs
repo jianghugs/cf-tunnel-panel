@@ -205,7 +205,8 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
 
   // 2) 隧道页
   {
-    const { doc, win, errors } = await open('/');
+    // v0.29.153：tunnels.js 改懒加载后，出口卡片要等脚本注入并渲染完
+    const { doc, win, errors } = await open('/', 8000, (w) => w.document.querySelector('#tunnelList > .card'));
     const cards = doc.querySelectorAll('#tunnelList > .card');
     { const s0 = await (await fetch(BASE + '/api/state')).json();
       const exp = (s0.state.tunnels || []).length;

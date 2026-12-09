@@ -44,7 +44,7 @@ const ASSET_TYPES = {
 };
 const PAGES = [
   // 隧道出口页已并入概览（v0.29.84）：overview 额外加载 tunnels.js 渲染出口列表
-  { path: '/', file: 'overview', title: '总览', ico: '◎', extra: ['tunnels'] },
+  { path: '/', file: 'overview', title: '总览', ico: '◎' },
   { path: '/rules', file: 'rules', title: '代理规则', ico: '⛓' },
   { path: '/tools', file: 'tools', title: '工具箱', ico: '⚒' },
   { path: '/observe', file: 'observe', title: '观测', ico: '◔' },

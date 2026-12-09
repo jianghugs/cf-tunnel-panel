@@ -787,4 +787,18 @@ document.addEventListener('DOMContentLoaded', () => {
   refresh();
   cfpEvery(5000, refresh);
   openLogStream(appendLog);
+  // 出口区（tunnels.js，22KB）不在首屏关键路径上：解析完再注入，行为和原来一致，只是不占首屏字节。
+  loadTunnelsJs();
 });
+
+/** 动态注入 tunnels.js（幂等；失败可重试）。 */
+function loadTunnelsJs() {
+  if (window.__cfpTunJs) return;
+  window.__cfpTunJs = true;
+  const code = (document.querySelector('meta[name="cfp-code"]') || {}).content || '';
+  const s = document.createElement('script');
+  s.src = '/assets/tunnels.js' + (code ? '?v=' + encodeURIComponent(code) : '');
+  s.async = true;
+  s.onerror = () => { window.__cfpTunJs = false; };
+  document.head.appendChild(s);
+}

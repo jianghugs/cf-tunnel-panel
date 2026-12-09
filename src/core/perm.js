@@ -31,6 +31,23 @@ const POINT_PATHS = {
  */
 const RO_SAFE = new Set(['/api/match', '/api/rules/test', '/api/ws-test']);
 
+/**
+ * 读接口里也要认权限点的两组 —— 其余 GET 仍然「只读账号也能看」。
+ * 审计/日志里带着别人的 IP 与操作痕迹、备份包能被直接下载，这是管理面数据而不是面板状态。
+ * /api/sessions 故意不在表里：它本来就按角色收窄成「只返回自己的会话」，不算越权面。
+ */
+const READ_POINTS = [
+  [POINT_PATHS.logs, 'logs'],
+  [POINT_PATHS.backups, 'backups'],
+];
+
+/** 这条 GET 归属于哪个权限点（不在表里返回 null）。 */
+function readPointOf(pathname) {
+  const p = String(pathname || '/').split('?')[0];
+  for (const [res, key] of READ_POINTS) for (const re of res) if (re.test(p)) return key;
+  return null;
+}
+
 const pointMeta = {};
 for (const p of users.POINTS) pointMeta[p.key] = p;
 
@@ -75,7 +92,13 @@ function check(auth, method, pathname) {
   const role = (auth && auth.role) || 'admin';
   if (role === 'admin') return { ok: true };
   if (p === '/api/logout') return { ok: true };            // 谁都能退出登录
-  if (m === 'GET' || m === 'HEAD') return { ok: true };
+  if (m === 'GET' || m === 'HEAD') {
+    const rp = readPointOf(p);
+    if (!rp) return { ok: true };
+    if (can(auth, rp)) return { ok: true };
+    const rmeta = pointMeta[rp];
+    return { ok: false, error: `没有权限：需要「${rmeta ? rmeta.label : rp}」权限`, code: 'forbidden', point: rp };
+  }
   // 「看」不等于「改」：模拟匹配 / 上游连通 / WS 自检都只读配置，只读账号也该能用。
   if (role === 'viewer' && RO_SAFE.has(p)) return { ok: true };
   if (role === 'viewer') return { ok: false, error: '当前是只读账号，不能修改任何配置', code: 'readonly' };
