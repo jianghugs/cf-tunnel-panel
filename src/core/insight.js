@@ -720,6 +720,10 @@ function metricsText() {
     lines.push('# HELP cf_remote_backup_last_seconds 异地备份上次运行的 Unix 时间戳（0=没跑过）');
     lines.push('# TYPE cf_remote_backup_last_seconds gauge');
     lines.push(`cf_remote_backup_last_seconds ${_at ? Math.floor(_at / 1000) : 0}`);
+    const _ok = Number(_rb.lastOkAt) || 0;
+    lines.push('# HELP cf_remote_backup_last_ok_seconds 异地备份上次**成功**的 Unix 时间戳（0=从未成功）');
+    lines.push('# TYPE cf_remote_backup_last_ok_seconds gauge');
+    lines.push(`cf_remote_backup_last_ok_seconds ${_ok ? Math.floor(_ok / 1000) : 0}`);
     lines.push('# HELP cf_remote_backup_enabled 异地备份是否启用');
     lines.push('# TYPE cf_remote_backup_enabled gauge');
     lines.push(`cf_remote_backup_enabled ${_rb.enabled ? 1 : 0}`);

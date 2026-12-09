@@ -250,7 +250,79 @@ bash tools/release.sh <版本号> --notes-file /tmp/notes.md --build --force
 
 ---
 
-## 11. 排障速查
+## 11. 灾难重建（整台机器没了）
+
+异地备份**只保证目标机上有 tar，不保证「这台机器怎么装回来」**。下面按顺序来，每一步都能独立验证。
+
+### 11.1 先确认备份包真的能恢复（不用等出事）
+
+```bash
+bash tools/restore-drill.sh
+```
+
+从目标机拉最新包 → 在隔离端口（18290/18299/20299）起一个临时实例 → 断言 `/healthz`、登录页、
+`state.json` 里规则/隧道/用户数量、启动日志无异常 → 拆掉。**退出码 0 才算备份可用**。
+动过备份相关代码、以及每月一次，各跑一次。
+
+脚本默认**不还原 `sessions.json`**：会话有时效，塞回去等于让一批过期令牌复活。
+要连会话一起验加 `--with-sessions`。
+
+### 11.2 重建顺序
+
+1. **装 Docker、拉镜像**（tar 里不含镜像）
+   ```bash
+   docker pull jianghugs/cf-tunnel-panel:<版本>
+   ```
+   版本以 tar 解出来的 `state.json` 无法确定时，取 GitHub Release 的最新稳定版。
+
+2. **取包解包**
+   ```bash
+   scp root@<目标机>:/root/cfp-backup/cfp-<最新>.tgz .
+   mkdir -p /srv/cfp/data && tar -xzf cfp-<最新>.tgz -C /srv/cfp/data
+   ```
+   包里应有：`state.json`、`sessions.json`、`backups/`、`config/`、`audit/`。
+   另外记得 `chown -R 1000:1000 /srv/cfp/data`（容器内跑 uid 1000）。
+
+3. **删掉 `sessions.json`**，反正是要重新登录的。
+
+4. **起面板**
+   ```bash
+   docker run -d --name cf-tunnel-panel --network host \
+     -e PORT=8090 -e DATA_DIR=/data \
+     -e CADDY_ADMIN=http://127.0.0.1:20190 -e CADDY_LISTEN=127.0.0.1:8080 \
+     -v /srv/cfp/data:/data --group-add <docker 组 gid> \
+     jianghugs/cf-tunnel-panel:<版本>
+   ```
+   `CADDY_ADMIN` 必须带 `http://`（`paths.js` 里直接 `new URL()`）；`--group-add` 见 §5.1。
+
+5. **Caddy 单独起**（面板只下发配置，不自带 Caddy）
+   面板起来后在设置页点一次「下发配置」，看 `cf_code_drift` 变 0。
+
+6. **cloudflared 由面板托管**：隧道 token 在 `state.json` 里，保存后 leader 会自动拉起连接器；
+   到 Cloudflare 后台确认该隧道 `connections >= 1`。
+
+7. **异地备份要重新配**：私钥在 `data/remote-backup/id_ed25519`（tar 的 `config/` 里可能有），
+   没有就在设置页重新生成，把公钥装到目标机。
+
+### 11.3 恢复完必验四件事
+
+```bash
+curl -s localhost:8090/healthz                     # {"ok":true,...}
+curl -s localhost:8090/api/selfcheck -u admin:xxx  # 17 项，fail=0
+bash tools/restore-drill.sh                        # 新机器上备份链路也通
+```
+再用公网域名真访问一次。
+
+### 11.4 这套流程的盲区（诚实记账）
+
+- **不含镜像**：离线环境要提前 `docker save`。
+- **不含 Cloudflare 云端状态**：DNS 记录、隧道 ingress（Public Hostname）都在云端，
+  只能照 `state.json` 里的 `tunnels[].publicHostname` 手工重建。
+- **不含监控栈数据**：`tools/monitoring/*-data/`（grafana.db、Prometheus 历史）不在备份里，
+  重建后是空的。
+- **不含 Caddy 证书**：TLS 在 Cloudflare 边缘终结，本机 Caddy 只跑回环，不需要证书。
+
+## 12. 排障速查
 
 | 现象 | 先看这里 |
 | --- | --- |
@@ -265,7 +337,7 @@ bash tools/release.sh <版本号> --notes-file /tmp/notes.md --build --force
 
 ---
 
-## 12. 交接时的状态与下一步
+## 13. 交接时的状态与下一步
 
 - 当前状态：绿/蓝双槽正常，`/api/selfcheck` 14/14，公网入口与两条隧道均正常。具体版本号看 `/healthz`。
 - 值得继续做的事（按价值排序）：
@@ -282,7 +354,7 @@ bash tools/release.sh <版本号> --notes-file /tmp/notes.md --build --force
 - **Caddy 旧归档由 cron 清理**：`tools/prune-logs.sh`（默认删 7 天前的 `data/caddy-logs/*.gz`，`KEEP_DAYS` 可调、`--dry` 可预览），crontab 每天 04:17 跑，日志写 `data/logs/prune.log`。Caddy 自身只有按大小滚动（`roll_size_mb` / `roll_keep`），按天保留做不到（`roll_keep_for` 不被 2.11.9 识别，v0.29.46 试过并因此把整站打成 502）。
 - **i18n 覆盖漂移 53 条：定为不改**。都是同一句中文在 v0.14 与 v0.29 两批翻译里的措辞差异（如 `Caddy 分流` = routing / dispatch），运行时按 `Object.assign` 顺序取最后一段，所以英文界面只会看到一种译法、不会混中文；`tools/i18n-check.js` 只把它当 warn。真要统一得逐条改译文，收益低。
 
-## 13. 版本与回滚（面板内，v0.29.61 起）
+## 14. 版本与回滚（面板内，v0.29.61 起）
 
 设置页「版本」分区可以看到本机所有 `cf-tunnel-panel:<版本>` 镜像、构建时间与当前在跑的是哪个，输入目标版本号并二次确认即可排队回滚。
 

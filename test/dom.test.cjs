@@ -183,8 +183,10 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     //   ② 画出来的图必须带 HTML 刻度行（就是这条断言当初要防的 SVG 拉伸问题）。
     {
       const boxes = ['#trendBox', '#histBox', '#auditBox', '#pathBox'].map((sel) => doc.querySelector(sel));
-      const states = boxes.map((b) => (!b ? 'missing' : b.querySelector('.chart') ? 'chart' : b.querySelector('.empty') ? 'empty' : 'blank'));
-      chk('总览: 四张图卡都渲染了（曲线或空态）', states.every((x) => x === 'chart' || x === 'empty'), states.join('/'));
+      // v0.29.151：出口在线历史在「全程一次没掉线」时走的是 .row 摘要（既不画曲线也不是空态），
+      // 那也是正常渲染结果，不能算「卡在读取中」。
+      const states = boxes.map((b) => (!b ? 'missing' : b.querySelector('.chart') ? 'chart' : b.querySelector('.empty') ? 'empty' : b.querySelector('.row') ? 'flat' : 'blank'));
+      chk('总览: 四张图卡都渲染了（曲线 / 空态 / 零掉线摘要）', states.every((x) => x === 'chart' || x === 'empty' || x === 'flat'), states.join('/'));
       const charts = doc.querySelectorAll('.chart').length;
       const xrows = doc.querySelectorAll('.chart-x').length;
       chk('总览: 画出来的图都带 HTML 刻度行', charts === 0 || xrows === charts, `${charts}/${xrows}`);
@@ -428,7 +430,7 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
   {
     const { doc, errors, win } = await open('/');
     chk('概览: 有流量趋势图（SVG）', !!doc.querySelector('#trendBox svg, #trendBox .empty'), '');
-    chk('概览: 有出口在线历史图', !!doc.querySelector('#histBox svg, #histBox .empty'), '');
+    chk('概览: 有出口在线历史图', !!doc.querySelector('#histBox svg, #histBox .empty, #histBox .row'), '');
     // Ctrl+K 命令面板
     doc.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
     await new Promise((r) => setTimeout(r, 600));
@@ -672,7 +674,7 @@ chk('监控: 有 HA 两色卡', !!doc.querySelector('#haBody') && !!doc.querySel
         const box = doc.querySelector(sel);
         if (!box) return true;
         const sum = box.querySelector('.chart-sum');
-        if (!sum) return /empty/.test(box.className) || box.innerHTML.includes('empty');
+        if (!sum) return /empty/.test(box.className) || box.innerHTML.includes('empty') || !!box.querySelector('.row');
         const svg = box.querySelector('svg');
         return !svg || (svg.compareDocumentPosition(sum) & win.Node.DOCUMENT_POSITION_FOLLOWING) > 0;
       }), '');

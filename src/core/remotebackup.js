@@ -167,7 +167,9 @@ async function test(cfg0) {
 
 function tarPack(file) {
   return new Promise((resolve) => {
-    const items = ['state.json', 'sessions.json', 'backups', 'config']
+    // audit/ 也一起带走：审计日志是「谁在什么时候改了什么」的唯一凭据，
+    // 机器整机丢失时它比 state.json 还难重建（state 有 backups 快照，审计没有）。
+    const items = ['state.json', 'sessions.json', 'backups', 'config', 'audit']
       .filter((f) => fs.existsSync(path.join(DATA_DIR, f)));
     if (!items.length) return resolve({ code: -1, err: 'data 目录里没有可备份的文件' });
     const ch = spawn('tar', ['-czf', file, '-C', DATA_DIR].concat(items), { stdio: ['ignore', 'pipe', 'pipe'] });

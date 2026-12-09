@@ -251,6 +251,30 @@ groups:
             异地备份已启用，但超过 48 小时没有运行记录。查设置页「异地备份」的 lastMsg，
             以及目标机 SSH 是否可达（密钥在 data/remote-backup/ 下）。
 
+      - alert: RemoteBackupFailing
+        expr: cf_remote_backup_enabled == 1 and cf_remote_backup_last_ok_seconds > 0 and (time() - cf_remote_backup_last_ok_seconds) > 172800 and on(instance) cf_role{role="leader"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "异地备份连续 48 小时没成功过"
+          description: |
+            备份任务在跑，但最后一次**成功**已经是 {{ $value | humanizeDuration }} 之前。
+            这条按 lastOkAt 判，所以「每天跑、每天失败」这种情况不会像 RemoteBackupStale 那样漏掉。
+            先看设置页「异地备份」的 lastMsg：常见原因是目标机磁盘写满、SSH 公钥被换、目录权限变了。
+
+      - alert: RemoteBackupNeverOk
+        expr: cf_remote_backup_enabled == 1 and cf_remote_backup_last_ok_seconds == 0 and cf_remote_backup_last_seconds > 0 and on(instance) cf_role{role="leader"} == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "异地备份跑过了但一次都没成功"
+          description: |
+            已经触发过备份任务（lastRunAt 非 0），但 lastOkAt 仍是 0。刚启用的头十分钟属正常，
+            持续不消失就看：目标目录是否可写、密钥 /root/.ssh/authorized_keys 是否装了带 from= 的公钥、
+            tar 与 dd 在目标机是否可用。
+
       - alert: EventLoopLagHigh
         expr: cf_eventloop_p99_ms > 200
         for: 5m

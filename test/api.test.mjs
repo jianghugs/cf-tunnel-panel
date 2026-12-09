@@ -809,10 +809,15 @@ await rawFetch(B + '/api/viewer', { method: 'POST', headers: { 'Content-Type': '
   ok('异地备份: 非法端口被拒', badPort.status === 400, String(badPort.status));
   const badKey = await j('/api/backup/remote/key', { method: 'POST', body: { key: 'not-a-key' } });
   ok('异地备份: 非私钥内容被拒', badKey.status === 400, String(badKey.status));
+  // 这两条的前提是「本实例没配异地备份」。测试常跑在生产数据副本上，配置是现成的，
+  // 不清空就会真的推一次包（回 200 而不是 400）。先清空，测完写回去。
+  const savedRb = Object.assign({}, r.d.cfg || {});
+  await j('/api/backup/remote', { method: 'POST', body: { host: '', enabled: false } });
   const noRun = await j('/api/backup/remote/run', { method: 'POST', body: {} });
   ok('异地备份: 没配主机时运行被拒', noRun.status === 400 && /主机|私钥/.test(noRun.d.error || ''), String(noRun.status));
   const noTest = await j('/api/backup/remote/test', { method: 'POST', body: {} });
   ok('异地备份: 没配主机时测试被拒', noTest.status === 400, String(noTest.status));
+  if (savedRb.host) await j('/api/backup/remote', { method: 'POST', body: savedRb }).catch(() => {});
 }
 
 // ---- v0.29.80：API 令牌 ----

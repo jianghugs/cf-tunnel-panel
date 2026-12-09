@@ -745,11 +745,21 @@ function startLeaderWork() {
     async (ok, msg, size) => {
       try {
         const cfg = (state.settings && state.settings.remoteBackup) || {};
+        const now = Date.now();
         state.settings.remoteBackup = Object.assign({}, cfg, {
-          lastRunAt: Date.now(), lastOk: ok, lastMsg: msg, lastSize: size || 0,
+          lastRunAt: now, lastOk: ok, lastMsg: msg, lastSize: size || 0,
+          // 失败时保留上一次成功的时间，别把「多久没成功」这条线索冲掉
+          lastOkAt: ok ? now : (Number(cfg.lastOkAt) || 0),
         });
         await saveState('remote-backup-auto');
         log(`异地备份${ok ? '成功' : '失败'}：${msg}`, 'panel');
+        // 备份失败是「静默致命」故障（磁盘满/密钥被换/目标机挂了），
+        // 原来只写一行日志，没人看得到；失败必须推一条通知。
+        if (!ok) {
+          _notify.notify('remoteBackup', '异地备份失败',
+            `${msg}\n\n目标：${cfg.user || 'root'}@${cfg.host || '?'}:${cfg.port || 22}${cfg.dir || ''}`)
+            .catch(() => {});
+        }
       } catch (e) {
         log('异地备份结果写回失败：' + e.message, 'panel');
       }
