@@ -183,7 +183,9 @@ async function handle(p, req, res, url) {
       const r = await remotebackup.backup(cfg);
       const mb = (r.size / 1048576).toFixed(2);
       state.settings.remoteBackup = Object.assign({}, cfg, {
-        lastRunAt: Date.now(), lastOk: true, lastSize: r.size,
+        // lastOkAt 必须和 server.js 的定时任务保持一致：只写 lastRunAt 的话，
+        // 「手动备份成功」不会刷新「最后一次成功」，RemoteBackupFailing 会误报。
+        lastRunAt: Date.now(), lastOkAt: Date.now(), lastOk: true, lastSize: r.size,
         lastMsg: `已推送 ${r.name}（${mb} MB）` + (r.pruned ? `，远端清了 ${r.pruned} 份旧备份` : ''),
       });
       await saveState('remote-backup-run');
@@ -192,7 +194,10 @@ async function handle(p, req, res, url) {
       log(`异地备份成功：${r.name}（${mb} MB）→ ${r.remote}`, 'panel');
       return sendJson(res, 200, { ok: true, name: r.name, size: r.size, remote: r.remote, pruned: r.pruned });
     } catch (e) {
-      state.settings.remoteBackup = Object.assign({}, cfg, { lastRunAt: Date.now(), lastOk: false, lastMsg: e.message });
+      state.settings.remoteBackup = Object.assign({}, cfg, {
+        lastRunAt: Date.now(), lastOk: false, lastMsg: e.message,
+        lastOkAt: Number(cfg.lastOkAt) || 0,
+      });
       try { await saveState('remote-backup-run'); } catch { /* ignore */ }
       log('异地备份失败：' + e.message, 'panel');
       return sendJson(res, 400, { ok: false, error: e.message });

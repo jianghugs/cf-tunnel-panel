@@ -247,8 +247,13 @@ bash tools/release.sh <版本号> --notes-file /tmp/notes.md --build --force
 
 - **IPv6 陷阱**：本机与容器都只有 v4 出口，但 DNS 会同时返回 AAAA。Node 自带的 `fetch`（undici）与 `net.connect` 遇到「AAAA 先回、v6 不通」会一直等到超时，而 curl 走 happy-eyeballs 会自动回落。
   现象是「curl 好好的，Node 报 fetch failed / ETIMEDOUT」。解法是 `src/core/httpv4.js` 的 `getV4()`：先 `dns.lookup(..., {family:4})` 再按 IP 连、`servername` 保 SNI、`headers.host` 保留域名。所有面向公网的探测都走它，别直接 `fetch`。
+- **改了 Prometheus 告警规则要手动重载**：`tools/monitoring/prometheus/alerts.yml` 是 bind mount 进 `cfp-prometheus` 的，
+  文件一改容器里立刻看得到，但 Prometheus 不会自动重读；它的 `/-/reload` 是关的（没开 `--web.enable-lifecycle`，会回 403），
+  要用 `docker kill -s HUP cfp-prometheus`。验证：
+  `curl -s http://127.0.0.1:9090/api/v1/rules | grep -o 'RemoteBackup[A-Za-z]*' | sort -u`。
 
 ---
+
 
 ## 11. 灾难重建（整台机器没了）
 
