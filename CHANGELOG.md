@@ -3,6 +3,14 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.153
+
+- 手动「立即备份」失败时也推通知：原来只有一行面板日志，定时任务那条路早就有通知 —— 而点「立即备份」的时候往往正是要做危险操作之前，失败没感知最致命
+- 「备份能不能恢复」进一键体检：新增第 18 项「备份恢复演练」，读 `data/restore-drill.json`（crontab 每周日 04:00 跑 `tools/restore-drill-cron.sh`）；没跑过、跑失败、超过 9 天没跑，三种都报警
+- 异地备份保留 7 份 → 30 份（每份约 100KB，总共约 3MB）：保留 7 天意味着数据被慢慢加密破坏时，7 天后原始版本一份不剩
+- 新包体积比上次少 40% 以上推通知：备份成功但数据可能在悄悄少（backups/ 被轮转、state 变空、audit 归档），静默变小的包最像「没事」
+- HANDOVER 补两条盲区：备份包**不含** SSH 私钥（整机重建后推送链路是断的）、目标机旧包不跟着走（别把新旧包混成一段连续历史）
+
 ## v0.29.152
 
 - 修一处漏写：设置页的「立即备份」不走定时任务回调，成功时只写了 `lastRunAt`，所以 `cf_remote_backup_last_ok_seconds` 一直是 0，新加的 `RemoteBackupFailing` / `RemoteBackupNeverOk` 会误报「从没成功过」。现在手动触发同样刷新「最后一次成功」。
