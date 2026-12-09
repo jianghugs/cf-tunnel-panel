@@ -3,6 +3,12 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.150
+
+### 安全
+- 异地备份推送到远端的文件强制 `600`：此前 `dd` 建出来的文件是 `644`，而备份里含 `state.json`（Cloudflare token、账号口令 hash、通知通道 secret），同机其他账号可直接读走
+- 远端权限收不紧即判本次备份失败并报错，不再静默留下 644 文件
+
 ## v0.29.149
 
 - 监控页新增「前端异常」卡：展示浏览器侧脚本崩溃/资源加载失败/未处理 Promise，接上已有的 `/api/client-errors` 上报链路（此前只有接口没有界面）
