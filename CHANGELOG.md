@@ -3,6 +3,11 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.152
+
+- 修一处漏写：设置页的「立即备份」不走定时任务回调，成功时只写了 `lastRunAt`，所以 `cf_remote_backup_last_ok_seconds` 一直是 0，新加的 `RemoteBackupFailing` / `RemoteBackupNeverOk` 会误报「从没成功过」。现在手动触发同样刷新「最后一次成功」。
+- `HANDOVER.md` 补一条运维坑：`alerts.yml` 是 bind mount 进 `cfp-prometheus` 的，改完必须 `docker kill -s HUP cfp-prometheus` 重载（Prometheus 的 `/-/reload` 没开，POST 回 403）。
+
 ## v0.29.151
 
 - 异地备份失败现在看得见了：新增 `lastOkAt`（最后一次**成功**的时间）与 `cf_remote_backup_last_ok_seconds` 指标，补两条告警 `RemoteBackupFailing`（48 小时没成功）与 `RemoteBackupNeverOk`（跑过但一次没成），失败时还会推一条通知。此前只记 `lastRunAt`，备份每天跑、每天失败也照样刷新，`RemoteBackupStale` 永不触发。
