@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.151
+
+- 异地备份失败现在看得见了：新增 `lastOkAt`（最后一次**成功**的时间）与 `cf_remote_backup_last_ok_seconds` 指标，补两条告警 `RemoteBackupFailing`（48 小时没成功）与 `RemoteBackupNeverOk`（跑过但一次没成），失败时还会推一条通知。此前只记 `lastRunAt`，备份每天跑、每天失败也照样刷新，`RemoteBackupStale` 永不触发。
+- 备份包纳入 `audit/`：审计日志是唯一无法从 state 快照重建的凭据。
+- 新增 `tools/restore-drill.sh`：从目标机拉最新包 → 隔离端口起临时实例 → 断言 `/healthz`、登录页、规则/隧道/用户数量、启动日志无异常，退出码 0 才算备份可用。默认不还原 `sessions.json`（旧会话不留活口）。
+- `HANDOVER.md` 补第 11 节《灾难重建》：重建顺序、恢复后必验四件事、以及备份包**不含**什么（镜像 / Cloudflare 云端 DNS 与 ingress / 监控栈数据 / 证书）。
+
 ## v0.29.150
 
 ### 安全
