@@ -3,6 +3,19 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.154
+
+### 只读账号不再能读「管理面」数据
+- `src/core/perm.js` 新增 `READ_POINTS` 表，插在「GET 一律放行」之前：审计日志（`/api/audit*`、`/api/logs*`、`/api/caddy/log`、`/api/client-errors`）归「日志与审计」点，备份列表（`/api/backups*`、`/api/config*`）归「备份与回滚」点。
+- 实测：viewer 打审计/备份 = 403「没有权限：需要「日志与审计」/「备份与回滚」权限」；operator 看得到审计、看不到备份；admin 全通。审计里带着别人的 IP 与操作痕迹，不该给只读账号。
+- `/api/sessions` 保持原样 —— 它本来就按角色收窄成「只返回自己的会话」。
+
+### 概览首屏少 7.9KB（gzip）
+- `tunnels.js`（22KB、gzip 7.9KB）不再写进概览的同步脚本，改由 `overview.js` 在 DOMContentLoaded 末尾动态注入；`tunnels.js` 的初始化由 `DOMContentLoaded` 改成 `boot()` + `readyState` 判定，两种时序都能起来。
+- 出口列表、全部启动/停止、出口流量表行为不变（浏览器实测：出口卡片 2 张、注入成功、控制台 0 报错）。
+
+验证：check.sh 全绿（requires/i18n/openapi/alerts/eslint）；DOM 266/266；API 473/473（跳过 13 条 Caddy 边缘）；临时实例 8194 上 admin / operator / viewer 三种角色逐接口核对。
+
 ## v0.29.153
 
 - 手动「立即备份」失败时也推通知：原来只有一行面板日志，定时任务那条路早就有通知 —— 而点「立即备份」的时候往往正是要做危险操作之前，失败没感知最致命
