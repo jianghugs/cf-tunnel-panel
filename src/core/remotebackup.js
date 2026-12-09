@@ -208,6 +208,11 @@ async function backup(cfg0) {
   const got = Number(String(wc.out || '').trim().split(/\s+/)[0]) || 0;
   if (wc.code !== 0 || got !== size) throw new Error(`上传后字节数对不上（本地 ${size}，远端 ${got || '读不到'}）`);
 
+  // 备份里有 state.json（CF token、口令 hash、通道密钥都在里面），远端必须是 600：
+  // dd 建出来的默认是 644，同机其他账号能直接读走。收不紧就当这次备份失败。
+  const cm = await runSsh(cfg, ['chmod', '600', remote], { timeout: 20000 });
+  if (cm.code !== 0) throw new Error('远端权限收紧失败（备份含敏感数据，不接受留 644）：' + sshErr(cm));
+
   // 远端保留最近 keep 份
   let pruned = 0;
   const ls = await runSsh(cfg, ['ls', '-1', cfg.dir], { timeout: 20000 });
