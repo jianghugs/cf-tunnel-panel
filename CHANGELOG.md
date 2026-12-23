@@ -3,6 +3,11 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.159
+
+- **修复证书到期指标误报**：`cf_cert_days_left` / `cf_domain_days_left` 在 `daysLeft` 为 `null`（Cloudflare 不返回 expires_on 且 TLS 实测失败）时，`Number(null) === 0` 会被当成「0 天后到期」，导致 16:10 的 CertExpiringSoon(critical) 误报。现在 null 直接跳过，指标回到 `-1`。
+- **通配证书的 TLS 实测改用真实子域**：`*.jianghugs.shop` 之前只探 apex / www（无 DNS）→ ENOTFOUND、daysLeft 永远 null；现在优先用 routes / tunnels 里在用且匹配证书的 host（如 grafana.jianghugs.shop），实测 daysLeft 40 天（2027-02-01 到期）。
+
 ## v0.29.158
 
 ### caddyFail 误报：只在真的带 error 时才告警

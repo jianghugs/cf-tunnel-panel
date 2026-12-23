@@ -75,6 +75,37 @@ function daysUntil(v) {
 // TLS 探测很慢（每个域名一次握手），进程内缓存 6 小时；热路径（监控页刷新、体检）只读缓存结果
 let _tlsCache = { at: 0, m: {} };
 
+/**
+ * 给通配证书挑实际能握手的 host。
+ * Cloudflare 的 Universal SSL，hosts 是 jianghugs.shop + *.jianghugs.shop，
+ * 但 apex / www 经常没有 DNS（只有 demo. / panel. 等子域解析）。
+ * 只探 apex 会 ENOTFOUND，daysLeft 就永远是 null。所以先拿 routes / tunnels 里
+ * 真在用的、能匹配这张证书的 host，再退回 apex / www。
+ */
+function certProbeHosts(c) {
+  const out = [];
+  const add = (h) => {
+    const v = String(h || '').trim().toLowerCase();
+    if (v && !out.includes(v)) out.push(v);
+  };
+  const wild = (c.hosts || []).filter((h) => h.startsWith('*.')).map((h) => h.slice(1));
+  const exact = new Set((c.hosts || []).filter((h) => !h.startsWith('*.')).map((h) => String(h).toLowerCase()));
+  const live = [];
+  for (const r of (state.routes || [])) if (r && r.host) live.push(String(r.host));
+  for (const t of (state.tunnels || [])) {
+    try { live.push(new URL(t.publicUrl).hostname); } catch { /* publicUrl 可能是空 */ }
+  }
+  for (const h of live) {
+    const lh = String(h).toLowerCase();
+    if (exact.has(lh) || wild.some((s) => lh.endsWith(s))) add(lh);
+  }
+  for (const h of c.hosts || []) {
+    if (h.startsWith('*.')) { add('www.' + h.slice(2)); add(h.slice(2)); }
+    else add(h);
+  }
+  return out.slice(0, 4);
+}
+
 async function collectCerts() {
   const cf = state.settings.cf || {};
   if (!cf.zoneId) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
@@ -94,12 +125,7 @@ async function collectCerts() {
   // Cloudflare 对 Universal SSL 不返回 expires_on：对 daysLeft 未知的证书做 TLS 握手实测
   for (const c of certs) {
     if (c.daysLeft != null) continue;
-    const hosts = [];
-    for (const h of c.hosts || []) {
-      if (h.startsWith('*.')) { hosts.push('www.' + h.slice(2)); hosts.push(h.slice(2)); }
-      else { hosts.push(h); }
-      if (hosts.length >= 3) break;
-    }
+    const hosts = certProbeHosts(c);
     if (!hosts.length) { c.tls = { ok: false, error: 'no host' }; continue; }
     if (Date.now() - _tlsCache.at > 6 * 3600e3) _tlsCache = { at: Date.now(), m: {} };
     const missing = hosts.filter((h) => !_tlsCache.m[h]);

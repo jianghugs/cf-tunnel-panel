@@ -718,6 +718,9 @@ function metricsText() {
     const _cw = require('./certwatch').snapshot();
     let _mc = null;
     for (const _c of (_cw.certs || [])) {
+      // daysLeft 可能是 null（CF 不返回 expires_on，TLS 实测又失败）。
+      // Number(null) === 0 会被当成「0 天后到期」，直接触发 CertExpiringSoon，所以先判空。
+      if (_c.daysLeft == null || _c.daysLeft === '') continue;
       const _d = Number(_c.daysLeft);
       if (Number.isFinite(_d) && (_mc === null || _d < _mc)) _mc = _d;
     }
@@ -726,6 +729,7 @@ function metricsText() {
     lines.push(`cf_cert_days_left ${_mc === null ? -1 : _mc}`);
     let _md = null;
     for (const _x of (_cw.domains || [])) {
+      if (_x.daysLeft == null || _x.daysLeft === '') continue;
       const _d = Number(_x.daysLeft);
       if (Number.isFinite(_d) && (_md === null || _d < _md)) _md = _d;
     }
