@@ -19,7 +19,7 @@ const POINT_PATHS = {
   settings: [/^\/api\/settings$/, /^\/api\/peers(\/|$)/, /^\/api\/onboard(\/|$)/, /^\/api\/domains(\/|$)/],
   credentials: [/^\/api\/cf(\/|$)/, /^\/api\/domains(\/|$)/, /^\/api\/panel-auth$/, /^\/api\/totp(\/|$)/, /^\/api\/notify(\/|$)/, /^\/api\/drill$/],
   backups: [/^\/api\/backups(\/|$)/, /^\/api\/backup(\/|$)/, /^\/api\/import$/, /^\/api\/config(\/|$)/, /^\/api\/versions\/rollback$/],
-  logs: [/^\/api\/logs(\/|$)/, /^\/api\/audit(\/|$)/, /^\/api\/caddy\/log$/, /^\/api\/client-errors$/],
+  logs: [/^\/api\/logs(\/|$)/, /^\/api\/audit(\/|$)/, /^\/api\/caddy\/log$/, /^\/api\/client-errors$/, /^\/api\/access(\.csv)?$/, /^\/api\/security\/attempts$/],
   tools: [/^\/api\/curl$/, /^\/api\/ws-test$/, /^\/api\/bench(\/|$)/, /^\/api\/qr$/, /^\/api\/docker(\/|$)/, /^\/api\/diag$/, /^\/api\/selfcheck(\/|$)/, /^\/api\/certwatch(\/|$)/],
   users: [/^\/api\/users(\/|$)/, /^\/api\/viewer$/, /^\/api\/operator$/],
   sessions: [/^\/api\/sessions(\/|$)/],
@@ -39,6 +39,9 @@ const RO_SAFE = new Set(['/api/match', '/api/rules/test', '/api/ws-test']);
 const READ_POINTS = [
   [POINT_PATHS.logs, 'logs'],
   [POINT_PATHS.backups, 'backups'],
+  // 完整的 Caddy 配置里有 basic_auth 的 bcrypt hash（/api/routes 的 publicRoute 已经把它换成 hasPassword 了）。
+  // 只读账号看这个等于绕过了那层脱敏 → 归到 rules 权限点。
+  [[/^\/api\/caddy\/config$/], 'rules'],
 ];
 
 /** 这条 GET 归属于哪个权限点（不在表里返回 null）。 */

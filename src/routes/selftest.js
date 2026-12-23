@@ -24,9 +24,13 @@ async function handle(p, req, res) {
   if (p === '/api/ws-test' && req.method === 'POST') {
     const body = await readBody(req);
     const caddyPort = (String((state.settings || {}).caddyListen || ':8080').split(':').pop() || '8080');
-    const target = `http://127.0.0.1:${caddyPort}${body.path || '/'}`;
+    // path 必须先归一成以 / 开头：`@evil.com/x` 拼上去会变成 http://127.0.0.1:8080@evil.com/x，
+    // URL 解析出来 hostname 是 evil.com —— 变成只读账号也能打的 SSRF 出口。
+    const raw = String(body.path || '/').trim();
+    const sp = raw.startsWith('/') ? raw : '/' + raw;
+    const target = `http://127.0.0.1:${caddyPort}${sp}`;
     const r = await wsProbe(target, body.host ? String(body.host).trim() : `127.0.0.1:${caddyPort}`);
-    log(`WS 自测 ${body.path || '/'} → ${r.ok ? '可升级（101）' : r.error}`, 'panel');
+    log(`WS 自测 ${sp} → ${r.ok ? '可升级（101）' : r.error}`, 'panel');
     return sendJson(res, 200, { ok: !!r.ok, target, ...r });
   }
 

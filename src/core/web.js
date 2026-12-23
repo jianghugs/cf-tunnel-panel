@@ -114,7 +114,7 @@ function pageShell(active, body, lang = 'zh') {
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
   <meta name="theme-color" content="#fffef9" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${i18n.t(lang, activePage.title)} · ${title}</title>
+<title>${i18n.t(lang, activePage.title)} · ${escHtml(title)}</title>
 <meta name="cfp-code" content="${ASSET_V}">
 <script src="/boot.js?v=${ASSET_V}"></script>
 ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
@@ -171,21 +171,26 @@ ${(activePage.extra || []).map((f) => `<script src="${AV(f + '.js')}"></script>`
 </html>`;
 }
 
+/** ?next= 只认「本站绝对路径」：`//evil.com` 是协议相对 URL，浏览器会当成外站跳过去（钓鱼最爱）；
+ *  反斜杠在部分浏览器里会被归一化成 `/`，所以一并拒掉。控制字符/引号/尖括号也一并拒掉（要塞进 HTML 属性）。 */
+function safeNextPath(next) {
+  const raw = String(next || '/');
+  if (raw.charAt(0) !== '/' || raw.charAt(1) === '/' || raw.indexOf(String.fromCharCode(92)) >= 0) return '/';
+  if (/[\u0000-\u001f"'<>]/.test(raw)) return '/';
+  return raw;
+}
+
 /** 独立登录页：不套外壳（没登录时不该看到导航），自带一点样式。 */
 function loginPage({ next = '/', error = '', lang = 'zh' } = {}) {
   const title = (state.settings && state.settings.panelTitle) || 'Cloudflare 隧道面板';
-  // 只认「本站绝对路径」：`//evil.com` 是协议相对 URL，浏览器会当成外站跳过去（钓鱼最爱）；
-  // 反斜杠在部分浏览器里会被归一化成 `/`，所以一并拒掉。
-  const nextRaw = String(next || '/');
-  const safeNext = (nextRaw.charAt(0) === '/' && nextRaw.charAt(1) !== '/' && nextRaw.indexOf(String.fromCharCode(92)) < 0)
-    ? nextRaw : '/';
+  const safeNext = escHtml(safeNextPath(next));
   const t = (k) => i18n.t(lang, k);
   return `<!doctype html>
 <html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="light" data-palette="qinghua">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${t('登录')} · ${title}</title>
+<title>${t('登录')} · ${escHtml(title)}</title>
 <script src="/boot.js?v=${ASSET_V}"></script>
 ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
 <link rel="stylesheet" href="${AV('app.css')}">
@@ -196,7 +201,7 @@ ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
   <aside class="login-hero">
     <div class="brand">
       <span class="logo" aria-hidden="true">CF</span>
-      <div><div class="nm">${title}</div></div>
+      <div><div class="nm">${escHtml(title)}</div></div>
     </div>
     <h2>${t('把家里的服务，安全地放到公网')}</h2>
     <ul class="feat">
@@ -329,4 +334,4 @@ function warmPaths(code) {
   return list.filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
 }
 
-module.exports = { pageShell, readPage, serveText, loginPage, warmPaths, ASSET_V };
+module.exports = { pageShell, readPage, serveText, loginPage, safeNextPath, warmPaths, ASSET_V };

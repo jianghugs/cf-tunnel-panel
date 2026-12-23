@@ -3,6 +3,19 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.169
+
+**安全加固（两轮代码审查）**
+- 登录页反射型 XSS（`?next=` 未转义，可注入 HTML 属性）+ 已登录时的开放重定向：统一 `safeNextPath()` 校验并 `escHtml` 输出。
+- `/api/ws-test` 的 SSRF：`body.path` 归一成以 `/` 开头（`@evil.com/x` 不再能把 URL 的 host 顶掉）。
+- `/api/rules/test`：只读账号只能测「配置里已有的上游」（原来能拿它当内网探测器）。
+- 面板 API 限速的 key 改用真实客户端 IP（原来用 socket 地址，经 Caddy 全是 127.0.0.1 → 全体共用一个桶）。
+- 只读权限收紧：`/api/access(.csv)`、`/api/security/attempts` 归 `logs` 权限点；`/api/caddy/config`（含 basic_auth hash）归 `rules` 权限点。
+- 畸形 cookie 不再 500；`panelTitle` 在 `<title>` / 登录页补转义。
+
+**日志**
+- `caddy.log` 不再被主动健康检查的 `status code out of tolerances` 刷屏（5.5 小时 18k 行 / 占 88%）：logging 的 exclude 里加上 `http.handlers.reverse_proxy.health_checker.active`（检查照跑，只是不落盘）。
+
 ## v0.29.168
 
 - **代理响应安全头补齐**：原来只有 HSTS，现在每条路由还带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`（被面板 iframe 嵌入的 Grafana 例外，不带 XFO）。

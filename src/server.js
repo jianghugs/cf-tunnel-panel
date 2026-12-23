@@ -96,7 +96,7 @@ const _i18n = require('./core/i18n');
 const { langOf } = _i18n;
 
 const _web = require('./core/web');
-const { pageShell, readPage, serveText, loginPage } = _web;
+const { pageShell, readPage, serveText, loginPage, safeNextPath } = _web;
 
 const _monitor = require('./core/monitor');
 const { seenCaddyOk, shareJanitor, shareUrl, startMonitor } = _monitor;
@@ -280,7 +280,7 @@ async function handler(req, res) {
   const wantsPage = req.method === 'GET' && (p === '/' || PAGES.some((x) => x.path === p || x.path === p.replace(/\/$/, '')));
   if (p === '/login' && req.method === 'GET') {
     const cur = session.fromReq(req);
-    if (cur) { res.writeHead(302, { Location: url.searchParams.get('next') || '/' }); return res.end(); }
+    if (cur) { res.writeHead(302, { Location: safeNextPath(url.searchParams.get('next')) }); return res.end(); }
     return serveText(req, res, loginPage({ next: url.searchParams.get('next') || '/', error: url.searchParams.get('e') || '', lang: langOf(req) }), 'text/html; charset=utf-8', 'no-store');
   }
   if (p === '/api/login' && req.method === 'POST') {

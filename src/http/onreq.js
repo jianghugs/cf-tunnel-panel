@@ -53,7 +53,6 @@ function isProbePath(pathname) {
  */
 function create(deps) {
   return function onReq(req, res) {
-    const ip = (req.socket && req.socket.remoteAddress) || 'unknown';
     const t0 = Date.now();
     const path0 = String(req.url || '').split('?')[0];
 
@@ -102,7 +101,7 @@ function create(deps) {
       }
     }
 
-    if (String(req.url || '').startsWith('/api/') && deps.rateLimited(ip)) {
+    if (String(req.url || '').startsWith('/api/') && deps.rateLimited(deps.clientIpOf(req))) {
       res.writeHead(429, { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '10' });
       return res.end('{"ok":false,"error":"请求太频繁，稍后再试"}');
     }

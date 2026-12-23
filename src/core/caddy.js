@@ -435,7 +435,11 @@ function buildCaddyConfig() {
           level: 'INFO',
           encoder: { format: 'json' },
           writer: { output: 'file', filename: otherLogPathForCaddy(), roll_size_mb: 5, roll_keep: 2 },
-          exclude: ['http.log.access'],
+          // 主动健康检查的「status code out of tolerances」是 INFO 级：两槽位都在跑时
+          // /api/slot-health 每 2 秒探一次、standby 回 503（本来就该被摘掉），
+          // 实测 5.5 小时刷了 18k 行 / 3.6MB，占 caddy.log 88%，把真正有用的日志挤得飞快轮转。
+          // 这条噪音按 logger 名删掉（健康检查本身照跑，只是不落盘）。
+          exclude: ['http.log.access', 'http.handlers.reverse_proxy.health_checker.active'],
         },
         access: {
           level: 'INFO',
