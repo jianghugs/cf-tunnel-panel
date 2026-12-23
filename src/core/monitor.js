@@ -5,6 +5,7 @@
  */
 
  const os=require('os');
+const net = require('net');
 
 const { log } = require('./util');
 const _state = require('./state');
@@ -43,9 +44,68 @@ let lastSpike = 0;      // 上次 5xx 告警时间（防刷屏）
 let lastLoginAlert = 0;
 let lastScanAlert = 0;
 const prevTunnelStatus = new Map();   // 出口 id -> 上一次看到的状态（用来发现「恢复了」） // 采样节拍：每 12 次（12×5s=60s）落一个点
+const AUTO_BAN_PRIVATE = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fe80:|f[cd][0-9a-f]{2}:)/i;
+
+/** 自动封禁：把窗口内 401/403 超阈值的 IP 写进 security.ipDeny，记到期时间（v0.29.162）。
+ *  只由 leader 调用 —— 两边都写会把 state 和 Caddy 推来推去。 */
+function applyAutoBans(hits, cfg) {
+  try {
+    const sec = state.settings.security || (state.settings.security = {});
+    const bans = sec.autoBans && typeof sec.autoBans === 'object' ? sec.autoBans : (sec.autoBans = {});
+    const list = String(sec.ipDeny || '').split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    let n = 0;
+    for (const it of hits || []) {
+      const ip = String((it && it.ip) || '').trim();
+      if (!ip || AUTO_BAN_PRIVATE.test(ip)) continue;
+      const v = net.isIP(ip);
+      if (!v) continue;
+      const entry = ip + (v === 6 ? '/128' : '/32');
+      if (list.includes(entry)) continue;
+      if (bans[ip] && Number(bans[ip].until) > Date.now()) continue;
+      list.push(entry);
+      bans[ip] = { entry, at: Date.now(), until: Date.now() + cfg.banHours * 3600 * 1000, count: Number(it.count) || 0 };
+      n += 1;
+      try { audit.record({ action: '自动封禁来源 IP', target: entry, ok: true }); } catch { /* 审计失败不影响封禁 */ }
+    }
+    if (!n) return 0;
+    sec.ipDeny = list.join('\n');
+    saveState('auto-ban');
+    pushCaddy().catch(() => {});
+    return n;
+  } catch (e) { log('自动封禁失败：' + (e && e.message), 'panel'); return 0; }
+}
+
+/** 到期自动解封（leader 每次 tick 检查） */
+function expireAutoBans() {
+  try {
+    const sec = state.settings.security || {};
+    const bans = sec.autoBans;
+    if (!bans || typeof bans !== 'object') return;
+    const now = Date.now();
+    const dead = Object.keys(bans).filter((ip) => !bans[ip] || !(Number(bans[ip].until) > now));
+    if (!dead.length) return;
+    const list = String(sec.ipDeny || '').split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+    let changed = false;
+    for (const ip of dead) {
+      const entry = bans[ip] && bans[ip].entry;
+      if (entry) { const i = list.indexOf(entry); if (i >= 0) { list.splice(i, 1); changed = true; } }
+      delete bans[ip];
+    }
+    if (changed) {
+      sec.ipDeny = list.join('\n');
+      saveState('auto-unban');
+      pushCaddy().catch(() => {});
+      try { audit.record({ action: '自动解封来源 IP', target: dead.join(', '), ok: true }); } catch { /* ignore */ }
+    } else {
+      saveState('auto-unban');
+    }
+  } catch (e) { /* ignore */ }
+}
+
 function startMonitor() {
   setInterval(async () => {
     histTick += 1;
+    try { if (safeLeader()) expireAutoBans(); } catch { /* 到期解封失败不影响巡检 */ }
     // 出口恢复：上一次是 stopped/error/starting，这一次 running → 告诉用户一声
     try {
       for (const t of state.tunnels || []) {
@@ -73,13 +133,30 @@ function startMonitor() {
           alertOnlyLeader('errorSpike', '面板：5 分钟内 5xx 比例偏高',
             `${bad.length}/${recent.length} 个请求是 5xx（${Math.round((bad.length / recent.length) * 100)}%）\n主机：${os.hostname()}`);
         }
-        // 公网有人扫 /db /term 这类服务：单 IP 10 分钟内 401/403 超过 20 次就提醒一次
-        const sec = securityAttempts(10 / 60, 2000);
+        // 公网有人扫 /db /term 这类服务：单 IP 窗口内 401/403 超阈值 → 自动封禁（v0.29.162，可关）或只告警
+        const abCfg = (state.settings.security && state.settings.security.autoBan) || {};
+        const abThr = Math.max(1, Number(abCfg.threshold) || 20);
+        const abWin = Math.max(1, Number(abCfg.windowMin) || 10);
+        const abHours = Math.max(1, Number(abCfg.banHours) || 24);
+        const abExcl = String(abCfg.excludePaths == null ? '/v1' : abCfg.excludePaths)
+          .split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
+        const sec = securityAttempts(abWin / 60, 2000, { excludePaths: abExcl });
         const worst = (sec.byIp || [])[0];
-        if (worst && worst.count >= 20 && now - lastScanAlert > 30 * 60 * 1000) {
-          lastScanAlert = now;
-          alertOnlyLeader('authScan', '面板：有 IP 在反复试探受保护服务',
-            `${worst.ip} 在 10 分钟内被拒 ${worst.count} 次\n打的规则：${(worst.rules || []).join('、') || '未命中规则'}\n可以在「代理规则」里给该路径加 IP 白名单或基础认证。`);
+        let bannedNow = 0;
+        if (abCfg.enabled !== false && safeLeader() && worst && worst.count >= abThr) {
+          bannedNow = applyAutoBans((sec.byIp || []).filter((x) => x && x.count >= abThr),
+            { banHours: abHours, windowMin: abWin, threshold: abThr });
+        }
+        if (now - lastScanAlert > 30 * 60 * 1000) {
+          if (bannedNow) {
+            lastScanAlert = now;
+            alertOnlyLeader('authScan', `面板：已自动封禁 ${bannedNow} 个 IP`,
+              `窗口 ${abWin} 分钟、阈值 ${abThr} 次 401/403（排除：${abExcl.join('、') || '无'}）\n封 ${abHours} 小时后自动解封；在「观测 → 可疑访问」里可看可解封。`);
+          } else if (worst && worst.count >= abThr) {
+            lastScanAlert = now;
+            alertOnlyLeader('authScan', '面板：有 IP 在反复试探受保护服务',
+              `${worst.ip} 在 ${abWin} 分钟内被拒 ${worst.count} 次\n打的规则：${(worst.rules || []).join('、') || '未命中规则'}\n可以在「代理规则」里给该路径加 IP 白名单或基础认证。`);
+          }
         }
         const fails = ((await audit.listAsync({ limit: 200 })).rows || []).filter((a) => a.action === '登录失败' && now - (a.at || 0) < 10 * 60 * 1000);
         if (fails.length >= 5 && now - lastLoginAlert > 15 * 60 * 1000) {
@@ -146,4 +223,4 @@ function shareJanitor() {
 
 const seenRt = new Map(); // tunnelId -> 上次采样的状态
 
-module.exports = { seenCaddyOk, shareJanitor, shareUrl, startMonitor };
+module.exports = { seenCaddyOk, shareJanitor, shareUrl, startMonitor, applyAutoBans, expireAutoBans };

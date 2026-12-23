@@ -315,6 +315,12 @@ function fill() {
   $('#maintRetry').value = m.retryAfter || 300;
   const sec = s.security || {};
   $('#ipDeny').value = sec.ipDeny || '';
+  const ab = sec.autoBan || {};
+  if ($('#abOn')) $('#abOn').checked = ab.enabled !== false;
+  if ($('#abThr')) $('#abThr').value = ab.threshold || 20;
+  if ($('#abWin')) $('#abWin').value = ab.windowMin || 10;
+  if ($('#abHours')) $('#abHours').value = ab.banHours || 24;
+  if ($('#abExcl')) $('#abExcl').value = ab.excludePaths == null ? '/v1' : ab.excludePaths;
   const rl = sec.rateLimit || {};
   $('#rlOn').checked = !!rl.enabled;
   $('#rlRps').value = rl.rps || 20;
@@ -373,6 +379,13 @@ async function save() {
       ipDeny: $('#ipDeny').value.trim(),
       rateLimit: { enabled: $('#rlOn').checked, rps: Number($('#rlRps').value) || 20, burst: Number($('#rlBurst').value) || 40 },
       requireTotp: !!$('#togRequireTotp').checked,
+      autoBan: {
+        enabled: $('#abOn') ? $('#abOn').checked : true,
+        threshold: Number($('#abThr') ? $('#abThr').value : 20) || 20,
+        windowMin: Number($('#abWin') ? $('#abWin').value : 10) || 10,
+        banHours: Number($('#abHours') ? $('#abHours').value : 24) || 24,
+        excludePaths: $('#abExcl') ? $('#abExcl').value.trim() : '/v1',
+      },
     },
     notify: {
       channels: collectChannels(),

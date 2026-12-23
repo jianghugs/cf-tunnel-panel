@@ -324,10 +324,13 @@ async function loadSecurity() {
     const d = await api(`/api/security/attempts?hours=${hours}`);
     // 黑名单从状态里取：这样表格能直接显示「已封禁 / 封禁」
     let denyList = [];
+    let autoBans = {};
     try {
       const st = await loadState(true);
-      const raw = ((st.state.settings || {}).security || {}).ipDeny || '';
+      const ssec = (st.state.settings || {}).security || {};
+      const raw = ssec.ipDeny || '';
       denyList = String(raw).split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+      autoBans = ssec.autoBans || {};
     } catch { /* 状态拿不到就只显示封禁按钮 */ }
     const isDenied = (ip) => denyList.some((c) => c === ip || c === ip + '/32' || c === ip + '/128');
     $('#secMsg').textContent = d.available
@@ -348,7 +351,7 @@ async function loadSecurity() {
     const ipRows = (d.byIp || []).map((x) => {
       const off = isDenied(x.ip);
       return `<tr>
-      <td class="mono" data-label="来源 IP">${esc(x.ip)} ${off ? '<span class="tag err">已封禁</span>' : ''}</td>
+      <td class="mono" data-label="来源 IP">${esc(x.ip)} ${off ? `<span class="tag err">${autoBans[x.ip] ? '自动封禁' : '已封禁'}</span>` : ''}</td>
       <td class="mono err-hint" data-label="被拒次数">${x.count}</td>
       <td class="mono muted" data-label="打的规则">${esc((x.rules || []).join('、') || '未命中规则')}</td>
       <td class="mono muted" data-label="最后">${esc((x.last || '').slice(11, 19))}</td>

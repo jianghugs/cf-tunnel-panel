@@ -96,6 +96,9 @@ async function handle(p, req, res, url) {
         if (requireTotp && !(state.totp && state.totp.enabled && state.totp.secret)) {
           throw new Error('先给自己的账号开二次验证（设置 → 双因子），再要求管理员必须开启');
         }
+        const prevAb = (prev.autoBan && typeof prev.autoBan === 'object') ? prev.autoBan : {};
+        const inAb = (sec.autoBan && typeof sec.autoBan === 'object') ? sec.autoBan : {};
+        const abv = (k, dflt) => (inAb[k] === undefined ? (prevAb[k] === undefined ? dflt : prevAb[k]) : inAb[k]);
         state.settings.security = {
           ipDeny: deny,
           rateLimit: {
@@ -104,6 +107,14 @@ async function handle(p, req, res, url) {
             burst: Math.max(0, Math.min(100000, Number(rl.burst) || 0)),
           },
           requireTotp,
+          autoBan: {
+            enabled: abv('enabled', true) !== false,
+            threshold: Math.max(1, Math.min(100000, Number(abv('threshold', 20)) || 20)),
+            windowMin: Math.max(1, Math.min(1440, Number(abv('windowMin', 10)) || 10)),
+            banHours: Math.max(1, Math.min(8760, Number(abv('banHours', 24)) || 24)),
+            excludePaths: String(abv('excludePaths', '/v1')).slice(0, 500),
+          },
+          autoBans: prev.autoBans || {},
         };
       }
       if (body.notify && typeof body.notify === 'object') {

@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.162
+
+- **自动封禁**：设置 → 安全 新增「自动封禁」——开关 / 阈值（默认 20 次）/ 窗口（10 分钟）/ 封禁时长（24 小时）/ 排除路径（默认 `/v1`）。leader 每 5 分钟统计窗口内 401/403 超阈值的 IP → 写进 `security.ipDeny` → 下发 Caddy + 写审计 + 发一条 `authScan` 通知；到期自动解封；内网/127/::1 永不自动封。
+- **API 路径不计入**：`securityAttempts()` 新增 `excludePaths` —— `demo.jianghugs.shop/v1` 的 401 是正常协议行为，默认被排除（可在设置里改）。
+- 「观测 → 可疑访问」里自动封的 IP 标「自动封禁」，仍可一键解封。
+- 手动黑名单已加入 `123.207.41.190/32`（12-21~12-22 撞库 1 万次 `POST /panel/login` 的来源 IP）。
+
 ## v0.29.161
 
 - **修复自检在滚动升级后停摆**：每 5 分钟的 `runSelfcheckQuiet` 原来只在 `server.listen` 的 `if (lease.isLeader())` 分支里 `setInterval`；滚动升级后实例都是先以 standby 启动、再由 `onPromote → startLeaderWork()` 接管，这条路径没挂自检 → 自 18:02:36 后 `data/selfcheck/last.json` 不再更新。现在 `armSelfcheck()` 在 `startLeaderWork()` 里调用（首轮 12 秒延迟，之后每 5 分钟），接管成 leader 的实例也会开始自检。

@@ -92,6 +92,13 @@
     <div class="hd"><h2>安全</h2><div class="sub">IP 黑名单最先匹配；限流需要自定义 Caddy 镜像</div></div>
     <div class="bd stack">
       <div class="field"><label>全局 IP 黑名单（逗号分隔，支持 CIDR）</label><input id="ipDeny" placeholder="1.2.3.4, 10.0.0.0/8" /></div>
+      <div class="field"><label class="inline"><input class="chk" type="checkbox" id="abOn" /> 自动封禁（窗口内同一 IP 的 401/403 超阈值就写进上面的黑名单，到期自动解）</label></div>
+      <div class="form-grid">
+        <div class="field"><label>阈值（次）</label><input id="abThr" value="20" /></div>
+        <div class="field"><label>窗口（分钟）</label><input id="abWin" value="10" /></div>
+        <div class="field"><label>封禁时长（小时）</label><input id="abHours" value="24" /></div>
+      </div>
+      <div class="field"><label>自动封禁排除路径（逗号分隔的前缀，API 路径不计入；默认 /v1）</label><input id="abExcl" placeholder="/v1" /></div>
       <div class="form-grid">
         <div class="field"><label class="inline"><input class="chk" type="checkbox" id="rlOn" /> 开启限流</label>
           <span class="hint">只在 `CADDY_RATELIMIT=1` + xcaddy 自定义镜像时生效，见 docs/RATELIMIT.md</span></div>

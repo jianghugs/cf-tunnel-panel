@@ -30,7 +30,12 @@ function defaultState() {
       // 维护模式：整站（Caddy 那层）直接 503，出口/隧道不用动
       maintenance: { on: false, body: '站点正在维护，请稍后再来。', retryAfter: 300 },
       // 安全：全局 IP 黑名单（最先匹配）+ 可选限流（需自定义 Caddy 镜像）
-      security: { ipDeny: '', rateLimit: { enabled: false, rps: 20, burst: 40 } },
+      security: {
+        ipDeny: '', rateLimit: { enabled: false, rps: 20, burst: 40 },
+        // 自动封禁（v0.29.162）：窗口内同一 IP 的 401/403 超阈值 → 写进 ipDeny，到期自动解
+        autoBan: { enabled: true, threshold: 20, windowMin: 10, banHours: 24, excludePaths: '/v1' },
+        autoBans: {},
+      },
       // 通知：出口掉线 / 换域名 / Caddy 下发失败时推一条
       notify: {
         url: '', format: 'generic',

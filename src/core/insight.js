@@ -806,19 +806,21 @@ const UPSTREAM_SNAP = path.join(DATA_DIR, 'upstream-health.json');
  * 面板挂了 /db、/term 这类服务后，公网天天有人扫，这里回答「谁在试、试的哪条、试了多少次」。
  * @returns {{available:boolean, hours:number, total:number, byRule:Array, byIp:Array, last:string, note:string}}
  */
-function securityAttempts(hours = 24, limit = 3000) {
+function securityAttempts(hours = 24, limit = 3000, opts = {}) {
   // 同一份日志、同一组参数（监控 tick 每 5 分钟固定调 10/60·2000）没必要重复算
   const hh = Math.max(0.1, Math.min(168, Number(hours) || 24));
   const cap0 = Math.max(50, Math.min(8000, Number(limit) || 3000));
-  const key = 'sec|' + hh + '|' + cap0;
+  // v0.29.162：自动封禁要排除 API 路径（demo.jianghugs.shop/v1 的 401 是正常协议行为）
+  const excl = (Array.isArray(opts.excludePaths) ? opts.excludePaths : []).map((x) => String(x).trim()).filter(Boolean);
+  const key = 'sec|' + hh + '|' + cap0 + '|' + excl.join(',');
   const sig = _accSig();
   const hit = _memoGet(key, sig, 60000);
   if (hit !== undefined) return hit;
-  const result = _securityAttemptsUncached(hours, limit);
+  const result = _securityAttemptsUncached(hours, limit, excl);
   _memoSet(key, sig, result);
   return result;
 }
-function _securityAttemptsUncached(hours = 24, limit = 3000) {
+function _securityAttemptsUncached(hours = 24, limit = 3000, excl = []) {
   const h = Math.max(0.1, Math.min(168, Number(hours) || 24));
   const cap = Math.max(50, Math.min(8000, Number(limit) || 3000));
   const now = Date.now();
@@ -863,6 +865,7 @@ function _securityAttemptsUncached(hours = 24, limit = 3000) {
     const host = o.host || rq.host || '';
     const method = o.method || rq.method || 'GET';
     const pathOnly = String(uri).split('?')[0];
+    if (excl.length && excl.some((p) => pathOnly === p || pathOnly.startsWith(p.endsWith('/') ? p : p + '/'))) continue;
     const ip = accessLogIp(o);
     const m = simulateMatch(pathOnly, host, method);
     const idx = m && m.matched ? (m.ofIndex != null ? m.ofIndex : m.index - 1) : -1;
