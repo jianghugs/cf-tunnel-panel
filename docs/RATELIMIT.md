@@ -53,15 +53,16 @@ docker compose up -d
 
 ```json
 { "handler": "rate_limit",
-  "rate_limits": { "rl": { "key": "{remote_host}", "max_events": 20, "window": "1s" } } }
+  "rate_limits": { "rl": { "key": "{http.request.header.CF-Connecting-IP}", "max_events": 20, "window": "1s" } } }
 ```
 
 ## 它会怎么影响你
 
-- 按**来源 IP**（`{remote_host}`）计数，每个 IP 每秒最多 `events` 个请求。
+- 按**真实访客 IP**（`CF-Connecting-IP`，Cloudflare 边缘写入）计数，每个 IP 每秒最多 `events` 个请求。
+  早先用 `{remote_host}`：经隧道时 caddy 的对端是 cloudflared（127.0.0.1），等于所有人共用一个桶（全局限速）——
+  v0.29.156 起改成请求头占位符（Caddy 没有 client_ip 占位符）。
 - 超了返回 **429 Too Many Requests**，客户端稍后重试即可。
-- 经 Cloudflare 进来时，看到的来源 IP 是 Cloudflare 的地址段 —— 想按"真实用户 IP"限流，需要在 Caddy 前面信任
-  `CF-Connecting-IP`（本项目没做，因为那需要额外的 `real_ip` 配置；对家用场景按"整体入口"限流通常就够了）。
+- 直连 caddy（没有 `CF-Connecting-IP` 头，比如本机 curl）时键为空串，这些请求仍共用一个桶 —— 只影响本机。
 - 面板自己的 `/healthz`、`/metrics` 不走 Caddy，不受影响。
 
 ## 不想编镜像的替代方案

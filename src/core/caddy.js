@@ -25,6 +25,12 @@ const _state = require('./state');
 const state = _state.stateProxy;
 const { runtimes, tunnelById } = require('./registry');
 
+// 限流桶的键：按真实访客 IP 分桶。经 Cloudflare 隧道时 caddy 的对端是 cloudflared
+// （127.0.0.1），{remote_host} 会让所有客户端挤进同一个桶（成了全局限速）；真实 IP 在
+// CF-Connecting-IP 里（与 X-Real-IP 同源，见 buildRouteHandlers）。Caddy 没有 client_ip
+// 占位符，只能用请求头占位符；直连（没有该头）时为空串，仍共用一个桶。
+const RL_KEY = '{http.request.header.CF-Connecting-IP}';
+
 // ---- 面板自身的多槽位（滚动升级） -------------------------------------------
 // 面板路由的上游是 127.0.0.1:8090 这类回环地址时，如果配置了 PANEL_SLOT_PEERS
 // （例如 "8091"），就把它展开成「所有槽位 + 主动健康检查」：
@@ -107,7 +113,7 @@ function buildRouteHandlers(r) {
         handler: 'rate_limit',
         rate_limits: {
           rule: {
-            key: '{remote_host}',
+            key: RL_KEY,
             max_events: Math.max(1, Math.round(Number(rl.rps))),
             window: '1s',
           },
@@ -272,7 +278,7 @@ function buildCaddyConfig() {
           handler: 'rate_limit',
           rate_limits: {
             global: {
-              key: '{remote_host}',
+              key: RL_KEY,
               max_events: Math.max(1, Math.round(Number(rl.rps))),
               window: '1s',
             },

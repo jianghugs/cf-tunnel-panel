@@ -3,6 +3,14 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.156
+
+### 限流按真实访客 IP 分桶（不再全体共用一个桶）
+- `src/core/caddy.js`：规则级与全局限流的 `key` 由 `{remote_host}` 改为 `{http.request.header.CF-Connecting-IP}`（新增 `RL_KEY` 常量）。
+- 之前经 CF 隧道时 caddy 对端是 cloudflared（127.0.0.1），`{remote_host}` 让所有客户端共用一个桶——设 5rps 就等于全网 5rps。
+- 与 v0.29.155 的 X-Real-IP 同源（Cloudflare 写的 CF-Connecting-IP）；直连（无该头）时键为空串，仍共用一个桶，只影响本机。
+- `docs/RATELIMIT.md` 同步更新。
+
 ## v0.29.155
 
 ### 上游能看到真实访客 IP 了
