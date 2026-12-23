@@ -3,6 +3,11 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.165
+
+- **补多 zone 证书看门狗的单元测试**：新增 `test/unit-certwatch-zones.test.mjs`（zoneList 全量/去重/zoneId 兜底/`/zones` 挂了降级，collectCerts 跨 zone 汇总、单 zone 失败不影响别的、没 expires_on 走 TLS 实测、没 hosts 给 no host）。
+- 修 CI「单测覆盖率门禁」失败：v0.29.164 新加的 zoneList/collectCerts 分支没测试 → c8 掉到 lines 55.43 / funcs 44.77 / branches 64.39。补完测试后 lines 61.88 / funcs 50.72 / branches 69.2，全部回到基线之上。
+
 ## v0.29.164
 
 - **证书看门狗支持多 zone**：`collectCerts()` 不再只盯 `settings.cf.zoneId`，而是用 `/zones` 列出这张 token 能看到的全部 zone 逐个拉 `certificate_packs`（单 zone 失败不影响其它），每条证书带上 `zone` 字段—— 现在 4 个 zone 的 8 张证书都在「证书与域名到期」里。
