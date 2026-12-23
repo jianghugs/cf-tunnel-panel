@@ -245,7 +245,9 @@ function buildMatch(r, forcedHost) {
   }
   if (r.matchMethod) m.method = String(r.matchMethod).split(',').map((s) => s.trim()).filter(Boolean);
   const cidrs = parseCidrs(r.ipAllow);
-  if (cidrs.length) m.remote_ip = { ranges: cidrs };
+  // v0.29.163：经隧道时 Caddy 的 TCP 对端是 127.0.0.1，remote_ip 匹配不到真实访客；
+  // 用 client_ip（server.client_ip_headers=CF-Connecting-IP + trusted_proxies 含回环）才准
+  if (cidrs.length) m.client_ip = { ranges: cidrs };
   return m;
 }
 
@@ -260,7 +262,7 @@ function buildCaddyConfig() {
   try { deny = parseCidrs(state.settings.security && state.settings.security.ipDeny); } catch { deny = []; }
   if (deny.length) {
     routes.push({
-      match: [{ remote_ip: { ranges: deny } }],
+      match: [{ client_ip: { ranges: deny } }],
       handle: [{
         handler: 'static_response', status_code: 403,
         headers: { 'Content-Type': ['text/plain; charset=utf-8'] }, body: '403 forbidden',
@@ -451,8 +453,11 @@ const caddy = { ok: false, error: null, lastPush: 0, routeCount: 0 };
 
 function cloudflareRanges() {
   const custom = String(process.env.CLOUDFLARE_IPS || '').trim();
-  if (!custom) return CLOUDFLARE_DEFAULT_RANGES;
-  return custom.split(',').map((x) => x.trim()).filter(Boolean);
+  const base = custom ? custom.split(',').map((x) => x.trim()).filter(Boolean) : CLOUDFLARE_DEFAULT_RANGES.slice();
+  // v0.29.163：cloudflared 就在本机，Caddy 看到的 TCP 对端是 127.0.0.1 —— 不把它算进
+  // trusted_proxies，client_ip_headers 不生效，client_ip / 黑白名单就配了也白配。
+  for (const lo of ['127.0.0.1/32', '::1/128']) if (!base.includes(lo)) base.push(lo);
+  return base;
 }
 
 const { CADDY_ADMIN, accessLogPathForCaddy, otherLogPathForCaddy } = require('./paths');

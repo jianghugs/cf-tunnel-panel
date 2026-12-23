@@ -3,6 +3,11 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.163
+
+- **修 IP 黑名单/白名单在隧道后不生效**：Caddy 的 `trusted_proxies` 原来只有 Cloudflare 网段，但 cloudflared 在本机、Caddy 的 TCP 对端是 127.0.0.1 → `client_ip_headers` 不生效（访问日志里 client_ip 也是 127.0.0.1）。现在 `trusted_proxies` 补上 `127.0.0.1/32`、`::1/128`，并把匹配器从 `remote_ip` 换成 `client_ip`（v0.29.163 实测：带 `CF-Connecting-IP: 123.207.41.190` 的请求 403，正常 IP 200）。
+- 黑名单 `123.207.41.190/32` 因此真的生效（上一版写进去了但其实没匹配上）。
+
 ## v0.29.162
 
 - **自动封禁**：设置 → 安全 新增「自动封禁」——开关 / 阈值（默认 20 次）/ 窗口（10 分钟）/ 封禁时长（24 小时）/ 排除路径（默认 `/v1`）。leader 每 5 分钟统计窗口内 401/403 超阈值的 IP → 写进 `security.ipDeny` → 下发 Caddy + 写审计 + 发一条 `authScan` 通知；到期自动解封；内网/127/::1 永不自动封。
