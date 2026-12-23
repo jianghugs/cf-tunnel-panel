@@ -3,6 +3,12 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.164
+
+- **证书看门狗支持多 zone**：`collectCerts()` 不再只盯 `settings.cf.zoneId`，而是用 `/zones` 列出这张 token 能看到的全部 zone 逐个拉 `certificate_packs`（单 zone 失败不影响其它），每条证书带上 `zone` 字段—— 现在 4 个 zone 的 8 张证书都在「证书与域名到期」里。
+- **域名到期补齐**：加 `jianghugs.cv`、`jianghugstore.cv`（RDAP 查得 2027-12-11），4 个域名到期日现在都填了。
+- 小修：`certwatch.collectCerts()` 里 TLS 探测失败时空值的处理沿用 v0.29.159 的 null 保护（不再把 null 当 0 天）。
+
 ## v0.29.163
 
 - **修 IP 黑名单/白名单在隧道后不生效**：Caddy 的 `trusted_proxies` 原来只有 Cloudflare 网段，但 cloudflared 在本机、Caddy 的 TCP 对端是 127.0.0.1 → `client_ip_headers` 不生效（访问日志里 client_ip 也是 127.0.0.1）。现在 `trusted_proxies` 补上 `127.0.0.1/32`、`::1/128`，并把匹配器从 `remote_ip` 换成 `client_ip`（v0.29.163 实测：带 `CF-Connecting-IP: 123.207.41.190` 的请求 403，正常 IP 200）。

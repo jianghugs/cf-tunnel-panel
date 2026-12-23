@@ -106,22 +106,46 @@ function certProbeHosts(c) {
   return out.slice(0, 4);
 }
 
-async function collectCerts() {
+/** 这张 token 能看到的全部 zone（v0.29.164 多 zone 证书看门狗）。列不出来就退回 cf.zoneId。 */
+async function zoneList() {
   const cf = state.settings.cf || {};
-  if (!cf.zoneId) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
-  const packs = await cfApi(`/zones/${cf.zoneId}/ssl/certificate_packs?status=all`);
+  const out = [];
+  const seen = new Set();
+  const add = (z) => {
+    const id = String((z && z.id) || '').trim();
+    if (!id || seen.has(id)) return;
+    seen.add(id);
+    out.push({ id, name: String((z && z.name) || '') });
+  };
+  try {
+    const zl = await cfApi('/zones?per_page=50');
+    for (const z of (Array.isArray(zl) ? zl : [])) add(z);
+  } catch { /* 列不出来就只用 zoneId */ }
+  if (cf.zoneId) add({ id: cf.zoneId, name: '' });
+  return out;
+}
+
+async function collectCerts() {
+  const zones = await zoneList();
+  if (!zones.length) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
   const now = Date.now();
-  const certs = (packs || []).map((pk) => {
-    const exp = Date.parse(pk.expires_on);
-    return {
-      id: pk.id,
-      type: pk.type || 'universal',
-      hosts: Array.isArray(pk.hosts) ? pk.hosts : [],
-      status: pk.status || 'unknown',
-      expiresOn: pk.expires_on || null,
-      daysLeft: Number.isFinite(exp) ? Math.ceil((exp - now) / 86400000) : null,
-    };
-  });
+  const certs = [];
+  for (const z of zones) {
+    let packs = [];
+    try { packs = await cfApi(`/zones/${z.id}/ssl/certificate_packs?status=all`); } catch { continue; } // 单张 zone 失败不影响别的
+    for (const pk of (packs || [])) {
+      const exp = Date.parse(pk.expires_on);
+      certs.push({
+        id: pk.id,
+        zone: z.name || undefined,
+        type: pk.type || 'universal',
+        hosts: Array.isArray(pk.hosts) ? pk.hosts : [],
+        status: pk.status || 'unknown',
+        expiresOn: pk.expires_on || null,
+        daysLeft: Number.isFinite(exp) ? Math.ceil((exp - now) / 86400000) : null,
+      });
+    }
+  }
   // Cloudflare 对 Universal SSL 不返回 expires_on：对 daysLeft 未知的证书做 TLS 握手实测
   for (const c of certs) {
     if (c.daysLeft != null) continue;
@@ -330,4 +354,4 @@ async function probeDomain(host) {
   return { ok: false, error: '自动查没查到（' + tried.slice(0, 3).join('；') + '）' };
 }
 
-module.exports = { WARN_DAYS, FAIL_DAYS, TICK_MS, check, collectCerts, daysUntil, domains, probeDomain, snapshot, tick, worstCert };
+module.exports = { WARN_DAYS, FAIL_DAYS, TICK_MS, check, collectCerts, daysUntil, domains, probeDomain, snapshot, tick, worstCert, zoneList };
