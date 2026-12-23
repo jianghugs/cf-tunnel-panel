@@ -3,6 +3,12 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.158
+
+### caddyFail 误报：只在真的带 error 时才告警
+- `src/core/monitor.js`：`seenCaddyOk && !caddy.ok` 加 `&& caddy.error`。真正的下发失败一定带 `caddy.error`（pusher.js 里写 `e.message`），error 为 null 只可能是刚被提升为 leader、第一次 `pushCaddy()` 还没回来的初始态（`caddy = {ok:false,error:null}` 初始值）。
+- 之前每次蓝绿滚动升级都会发一条「Caddy 配置下发失败 / 未知错误」（notify.jsonl 里 12-01～12-09 几十次，12-23 三次发布各一次），实际并没有失败。
+
 ## v0.29.157
 
 ### 面板自己的 IP 归属对上了：「反复试探」告警不再把所有人算成 127.0.0.1

@@ -115,7 +115,10 @@ function startMonitor() {
       }
       seenRt.set(t.id, cur);
     }
-    if (seenCaddyOk && !caddy.ok) alertOnlyLeader('caddyFail', 'Caddy 配置下发失败', String(caddy.error || '未知错误'));
+    // 真失败一定带 caddy.error（pusher.js 里写的是 e.message 并会打一行日志）；error 仍是 null
+    // 只可能是「刚被提升为 leader、第一次 pushCaddy 还没回来」的初始态（caddy.js 里 ok:false,
+    // error:null）。以前这个窗口每次蓝绿切换都会误报一条「未知错误」。
+    if (seenCaddyOk && !caddy.ok && caddy.error) alertOnlyLeader('caddyFail', 'Caddy 配置下发失败', String(caddy.error));
     seenCaddyOk = caddy.ok;
   }, 5000).unref();
 }
