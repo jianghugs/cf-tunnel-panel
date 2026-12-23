@@ -268,6 +268,25 @@ async function _readTailAsync(plan) {
     return buf.toString('utf8');
   } finally { await fh.close(); }
 }
+/**
+ * 一条 Caddy access log 里的「真实访客 IP」。
+ * 走 Cloudflare 隧道时 remote_ip 是 cloudflared 的 loopback 对端（127.0.0.1），真实 IP 只在
+ * CF-Connecting-IP 头里（Cloudflare 边缘写入）。Caddy 记 header 用的是首字母大写形式
+ * （`Cf-Connecting-Ip`），所以按小写比对，不能直接拿 'cf-connecting-ip' 索引。
+ * 顺序：CF-Connecting-IP → client_ip（受信代理算出来的，非 loopback 才算）→ remote_ip。
+ */
+function accessLogIp(o) {
+  const rq = (o && o.request) || {};
+  const hs = rq.headers || {};
+  let cf = '';
+  for (const k of Object.keys(hs)) {
+    if (String(k).toLowerCase() === 'cf-connecting-ip') { cf = String((hs[k] || [])[0] || '').trim(); break; }
+  }
+  if (cf) return cf;
+  const cip = String((o && o.client_ip) || '').trim();
+  if (cip && cip !== '127.0.0.1' && cip !== '::1') return cip;
+  return String((o && o.remote_ip) || rq.remote_ip || cip || '').trim() || 'unknown';
+}
 const ACC_UNAVAILABLE = { ok: true, available: false, file: ACCESS_LOG_FILE, rows: [], summary: null,
   note: '还没有访问日志（Caddy 需重启一次以启用 access log，或暂时没有流量）' };
 function readAccess(limit = 100, opts = {}) {
@@ -313,7 +332,7 @@ function _accessFromRaw(raw, plan) {
       status: Number(o.status) || 0,
       durMs: o.duration ? Math.round(o.duration * 1000) : 0,
       size: Number(o.size) || 0,
-      ip: req.remote_ip || '',
+      ip: accessLogIp(o),
       ua: (req.headers && req.headers['User-Agent'] && req.headers['User-Agent'][0]) || '',
       at: o.ts ? Math.round(o.ts * 1000) : 0,
     });
@@ -840,7 +859,7 @@ function _securityAttemptsUncached(hours = 24, limit = 3000) {
     const host = o.host || rq.host || '';
     const method = o.method || rq.method || 'GET';
     const pathOnly = String(uri).split('?')[0];
-    const ip = String(o.remote_ip || rq.remote_ip || (rq.headers && (rq.headers['cf-connecting-ip'] || [])[0]) || o.client_ip || '') || 'unknown';
+    const ip = accessLogIp(o);
     const m = simulateMatch(pathOnly, host, method);
     const idx = m && m.matched ? (m.ofIndex != null ? m.ofIndex : m.index - 1) : -1;
     const rule = idx >= 0 ? state.routes[idx] : null;
@@ -913,4 +932,4 @@ function readUpstreamSnapshot() {
   } catch (e) { return null; }
 }
 
-module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readAccessAsync, readLogText, forEachAccess, refreshUpstreamHealth, upstreamRows, readUpstreamSnapshot, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };
+module.exports = { caddyLogStats, readCaddyOwnLog, countPanelReq, panelReqSnapshot, upstreamHealth, upstreamHist, HISTORY_MAX, badgeSvg, diffRoutes, healthOf, histTick, metricsText, readAccess, readAccessAsync, accessLogIp, readLogText, forEachAccess, refreshUpstreamHealth, upstreamRows, readUpstreamSnapshot, requestsLastMinute, rtHistory, sampleHistory, shadowReport, simulateMatch, systemInfo, tcpProbeOnce, trafficByHour, trafficByPath, securityAttempts, upstreamTarget };

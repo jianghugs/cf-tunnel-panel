@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.157
+
+### 面板自己的 IP 归属对上了：「反复试探」告警不再把所有人算成 127.0.0.1
+- `src/core/insight.js` 新增 `accessLogIp(o)`：先按**大小写不敏感**找 `CF-Connecting-IP`（Caddy 写成 `Cf-Connecting-Ip`，旧的 `headers['cf-connecting-ip']` 永远取不到）→ 再 `client_ip`（非 loopback）→ 最后 `remote_ip`。
+- `securityAttempts` 的 byIp、访问日志列表的 `ip`（`readAccess`）、`sharestats` 的 IP 三处都改用它。之前一律取 `remote_ip`（走隧道时是 cloudflared 的 127.0.0.1），20 条来自不同 IP 的 401 被塞进一个桶，刚好凑到「10 分钟 ≥20 次」误报。
+- 实测（24h 窗口）：byIp 现在是 `123.207.41.190` 834 次、`203.0.113.90` 10 次……不再是一整块 127.0.0.1。
+
 ## v0.29.156
 
 ### 限流按真实访客 IP 分桶（不再全体共用一个桶）

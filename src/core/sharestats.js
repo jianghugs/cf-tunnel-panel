@@ -10,7 +10,7 @@
  * 窗口限制：
  *   readLogText 只读当前 access.log 尾部 2MB + 最近 2 个 .log.gz，读不满时返回 partial=true。
  */
-const { readLogText, forEachAccess } = require('./insight');
+const { readLogText, forEachAccess, accessLogIp } = require('./insight');
 const { stateProxy: state } = require('./state');
 
 const PREFIX = '/s/';
@@ -76,7 +76,7 @@ function collect(hours = 24) {
     if (ts < start) return;
     const a = get(tk);
     const code = Number(o.status || 0);
-    const ip = String(rq.client_ip || rq.remote_ip || o.remote_ip || '-');
+    const ip = accessLogIp(o);
     const uaRaw = ((rq.headers || {})['User-Agent'] || [''])[0];
     const ua = String(uaRaw || '-').slice(0, 48);
     a.hits += 1;
