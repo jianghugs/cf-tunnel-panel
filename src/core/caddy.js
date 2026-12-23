@@ -194,7 +194,13 @@ function buildRouteHandlers(r) {
   const reqSet = Object.assign(
     {
       'X-Forwarded-Host': ['{http.request.host}'],
-      'X-Real-IP': ['{http.request.remote.host}'],
+      // 真实访客 IP 只在 Cloudflare 写的 CF-Connecting-IP 里。经隧道进来时 caddy 的
+      // 对端是 cloudflared（127.0.0.1），{http.request.remote.host} 永远是它 —— 上游
+      // 拿到的 X-Real-IP 全是 127.0.0.1，登录限流/审计都挤进同一个桶（实测线上：
+      // wb-proxy 的「10 分钟被拒 33 次」整批记在 127.0.0.1 名下）。
+      // 注意 Caddy 没有 client_ip 占位符（{http.request.client_ip} 会原样输出），只能用
+      // 请求头占位符。直连（没有该头）时为空，上游会退回去看对端地址。
+      'X-Real-IP': ['{http.request.header.CF-Connecting-IP}'],
       'X-Panel-Route': [r.name || r.id],
     },
     parseHeaderLines(r.headersReq),

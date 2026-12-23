@@ -3,6 +3,14 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.155
+
+### 上游能看到真实访客 IP 了
+- `src/core/caddy.js`：规则默认的 `X-Real-IP` 由 `{http.request.remote.host}` 改成 `{http.request.header.CF-Connecting-IP}`。
+- 原因：走 Cloudflare 隧道时 caddy 的对端是 cloudflared（127.0.0.1），`remote.host` 永远是它 → 上游收到的 X-Real-IP 全是 127.0.0.1，登录限流/审计/「反复试探」统计挤进同一个桶（线上实测 wb-proxy 的「10 分钟内被拒 33 次」整批记在 127.0.0.1 名下）。
+- 直连（没有 CF-Connecting-IP）时该头为空，上游会退回去看对端地址，行为与从前一致；单条规则仍可在「请求头」里覆盖（`headersReq` 优先级更高）。
+- 实测：caddy 2.11.9 没有 client_ip 占位符（`{http.request.client_ip}` 会原样输出），`{http.request.header.CF-Connecting-IP}` 可取到真实 IP；caddy 只听 127.0.0.1，外部只能经 Cloudflare 进来，该头不能被公网伪造。
+
 ## v0.29.154
 
 ### 只读账号不再能读「管理面」数据
