@@ -668,10 +668,23 @@ function alignPanelRoute() {
   return changed;
 }
 
+/** 每 5 分钟自检：挂在 startLeaderWork 里，standby 被提升成 leader（onPromote）时也要开始（v0.29.161） */
+let _selfcheckArmed = false;
+function armSelfcheck() {
+  if (_selfcheckArmed) return;
+  _selfcheckArmed = true;
+  // 首轮延迟 12 秒，避开启动/接管时的抖动
+  setTimeout(() => {
+    runSelfcheckQuiet();
+    setInterval(runSelfcheckQuiet, 5 * 60 * 1000).unref();
+  }, 12000).unref();
+}
+
 function startLeaderWork() {
   if (leaderMode) return;
   leaderMode = true;
   log('本实例成为主实例，接管出口与 Caddy 配置下发', 'panel');
+  armSelfcheck();
   // 空状态保护：state.json 都不存在却去推 Caddy，等于拿默认的一条规则覆盖线上配置。
   // 真要推（首次部署）就显式设 PANEL_ALLOW_FRESH_PUSH=1。
   if (isFreshState() && process.env.PANEL_ALLOW_FRESH_PUSH !== '1') {
@@ -959,11 +972,6 @@ server.listen(PORT, BIND, async () => {
     leaderMode = false;
     startLeaderWork();
     shareJanitor();
-    // 每 5 分钟自检一次（首轮延迟 45 秒，避开启动时的抖动）
-    setTimeout(() => {
-      runSelfcheckQuiet();
-      setInterval(runSelfcheckQuiet, 5 * 60 * 1000).unref();
-    }, 12000).unref();
   }
   // 监控与健康巡检两边都跑（只读采样，不改共享状态）
   startMonitor();

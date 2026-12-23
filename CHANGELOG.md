@@ -3,6 +3,10 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.161
+
+- **修复自检在滚动升级后停摆**：每 5 分钟的 `runSelfcheckQuiet` 原来只在 `server.listen` 的 `if (lease.isLeader())` 分支里 `setInterval`；滚动升级后实例都是先以 standby 启动、再由 `onPromote → startLeaderWork()` 接管，这条路径没挂自检 → 自 18:02:36 后 `data/selfcheck/last.json` 不再更新。现在 `armSelfcheck()` 在 `startLeaderWork()` 里调用（首轮 12 秒延迟，之后每 5 分钟），接管成 leader 的实例也会开始自检。
+
 ## v0.29.160
 
 - **UI 改版（v6 设计）**：三层配色 token —— 青花（默认）/ 水墨 / 宋瓷，每套含浅色与深色（`html[data-theme=dark]` + `html[data-palette=shuimo|songci]`）；默认浅色（不再跟系统暗色）。
