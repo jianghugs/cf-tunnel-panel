@@ -402,10 +402,23 @@ function buildCaddyConfig() {
   // 安全响应头：给每条路由前置一个 headers 处理器。
   // - 用「同一路由内前置」而不是新增一条路由，是为了不改 routes 条数（pusher 用 len-1 记 routeCount）
   // - HSTS 只在 https 下生效（浏览器忽略 http 上的 HSTS），内网裸 IP 访问不受影响
-  const SEC_RESP = { set: { 'Strict-Transport-Security': ['max-age=15552000'] } };
+  // v0.29.168：除了 HSTS，再补上 nosniff / Referrer-Policy / X-Frame-Options（原来只有 HSTS）。
+  // 例外：会被面板 iframe 嵌入的 Grafana（CSP frame-src 里有它）不能带 X-Frame-Options，
+  // 不然「监控嵌入」那块直接白板。
+  const secBase = {
+    'Strict-Transport-Security': ['max-age=15552000'],
+    'X-Content-Type-Options': ['nosniff'],
+    'Referrer-Policy': ['no-referrer'],
+  };
+  let gfHost = '';
+  try { gfHost = new URL((state.settings.grafana || {}).url || '').hostname; } catch { gfHost = ''; }
+  const SEC_RESP = { set: Object.assign({}, secBase, { 'X-Frame-Options': ['SAMEORIGIN'] }) };
+  const SEC_RESP_EMBED = { set: secBase };
   for (const r of routes) {
     if (!Array.isArray(r.handle)) continue;
-    r.handle.unshift({ handler: 'headers', response: SEC_RESP });
+    const hosts = (r.match || []).flatMap((m) => (m && m.host) || []);
+    const embed = gfHost && hosts.includes(gfHost);
+    r.handle.unshift({ handler: 'headers', response: embed ? SEC_RESP_EMBED : SEC_RESP });
   }
 
   return {

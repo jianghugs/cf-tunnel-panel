@@ -3,6 +3,14 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.168
+
+- **代理响应安全头补齐**：原来只有 HSTS，现在每条路由还带 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: SAMEORIGIN`（被面板 iframe 嵌入的 Grafana 例外，不带 XFO）。
+- **`/v1` 规则级限流**补回：`demo.jianghugs.shop /v1*` 单独 10 rps（之前只剩全局 30/s）。
+- **规则超时**：8 条规则 `timeoutSec` 从 0 设为 120s（上游响应头超时）。
+- **安全**：`security.requireTotp` 打开（管理员必须开二次验证）。
+- Cloudflare 侧（同步已改）：`always_use_https=on`、`min_tls_version=1.2`、`security_level=high`。
+
 ## v0.29.167
 
 - **登录口限速（新）**：`security.loginLimit` —— 对登录路径按 client IP 每分钟限次（默认 `/panel/login,/api/login`，10 次/分，超了 429；需 `CADDY_RATELIMIT=1`，线上已是）。设置 → 安全 加了开关 / 路径 / 次数。
