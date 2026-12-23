@@ -99,6 +99,14 @@ async function handle(p, req, res, url) {
         const prevAb = (prev.autoBan && typeof prev.autoBan === 'object') ? prev.autoBan : {};
         const inAb = (sec.autoBan && typeof sec.autoBan === 'object') ? sec.autoBan : {};
         const abv = (k, dflt) => (inAb[k] === undefined ? (prevAb[k] === undefined ? dflt : prevAb[k]) : inAb[k]);
+        const prevLg = (prev.loginLimit && typeof prev.loginLimit === 'object') ? prev.loginLimit : {};
+        const inLg = (sec.loginLimit && typeof sec.loginLimit === 'object') ? sec.loginLimit : {};
+        const lgv = (k, dflt) => (inLg[k] === undefined ? (prevLg[k] === undefined ? dflt : prevLg[k]) : inLg[k]);
+        const prevLa = (prev.loginAllow && typeof prev.loginAllow === 'object') ? prev.loginAllow : {};
+        const inLa = (sec.loginAllow && typeof sec.loginAllow === 'object') ? sec.loginAllow : {};
+        const lgav = (k, dflt) => (inLa[k] === undefined ? (prevLa[k] === undefined ? dflt : prevLa[k]) : inLa[k]);
+        const lgaIps = String(lgav('ips', '')).slice(0, 1000);
+        if (lgaIps.trim()) parseCidrs(lgaIps); // 校验，不合法直接抛
         state.settings.security = {
           ipDeny: deny,
           rateLimit: {
@@ -113,6 +121,16 @@ async function handle(p, req, res, url) {
             windowMin: Math.max(1, Math.min(1440, Number(abv('windowMin', 10)) || 10)),
             banHours: Math.max(1, Math.min(8760, Number(abv('banHours', 24)) || 24)),
             excludePaths: String(abv('excludePaths', '/v1')).slice(0, 500),
+          },
+          loginLimit: {
+            enabled: lgv('enabled', true) !== false,
+            paths: String(lgv('paths', '/panel/login,/api/login')).slice(0, 500),
+            perMin: Math.max(1, Math.min(10000, Number(lgv('perMin', 10)) || 10)),
+          },
+          loginAllow: {
+            enabled: lgav('enabled', false) === true,
+            paths: String(lgav('paths', '/panel/login')).slice(0, 500),
+            ips: lgaIps,
           },
           autoBans: prev.autoBans || {},
         };

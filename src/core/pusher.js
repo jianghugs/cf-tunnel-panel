@@ -24,6 +24,14 @@ function schedulePush(delay = 500) {
 // 隧道进来的流量对端是这些节点，真实访客 IP 在 CF-Connecting-IP 头里；
 // 要按真实访客做 IP 白名单/黑名单，必须先让 Caddy 信任这些代理段。
 // 段表会变（Cloudflare 偶尔新增），可用环境变量 CLOUDFLARE_IPS 覆盖（逗号分隔）。
+/** 把 node 的英文 err（最常见是 fetch failed）翻成用户看得懂的：概览 KPI 会直接显示 caddy.error */
+function caddyErrText(e) {
+  const m = String((e && e.message) || e || '');
+  if (e && e.name === 'TypeError' && /fetch failed/i.test(m)) return `连不上 Caddy 管理口（${CADDY_ADMIN}）`;
+  if (/ECONNREFUSED|ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|aborted|TimeoutError/i.test(m)) return `连不上 Caddy 管理口（${CADDY_ADMIN}）`;
+  return m;
+}
+
 async function pushOnce() {
   const _m = require('./metrics');
   const _t0 = Date.now();
@@ -75,7 +83,7 @@ async function pushOnce() {
     log(`已下发 ${caddy.routeCount} 条代理规则到 Caddy（监听 ${state.settings.caddyListen}）`, 'caddy');
   } catch (e) {
     caddy.ok = false;
-    caddy.error = e.message;
+    caddy.error = caddyErrText(e);
     _m.inc('caddy_push_failures');
     _m.set('caddy_push_ms', Date.now() - _t0);
     log(`Caddy 配置下发失败: ${e.message}`, 'caddy');

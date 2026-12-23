@@ -117,6 +117,16 @@
         <div class="field"><label>每秒请求数</label><input id="rlRps" value="20" /></div>
         <div class="field"><label>突发上限</label><input id="rlBurst" value="40" /></div>
       </div>
+      <div class="field"><label class="inline"><input class="chk" type="checkbox" id="lgOn" /> 登录口限速（撞库防线：登录路径按 IP 每分钟限次，超了返回 429）</label></div>
+      <div class="form-grid">
+        <div class="field"><label>登录路径（逗号分隔）</label><input id="lgPaths" placeholder="/panel/login,/api/login" /></div>
+        <div class="field"><label>每 IP 每分钟最多几次</label><input id="lgPerMin" value="10" /></div>
+      </div>
+      <div class="field"><label class="inline"><input class="chk" type="checkbox" id="laOn" /> 登录口 IP 白名单（不在名单里的 IP 访问这些路径直接 403）</label></div>
+      <div class="form-grid">
+        <div class="field"><label>白名单路径（逗号分隔）</label><input id="laPaths" placeholder="/panel/login" /></div>
+        <div class="field"><label>允许的 IP / CIDR（逗号分隔）</label><input id="laIps" placeholder="192.168.0.0/16" /></div>
+      </div>
     </div>
   </div>
 

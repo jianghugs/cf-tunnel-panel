@@ -32,6 +32,10 @@ function defaultState() {
       // 安全：全局 IP 黑名单（最先匹配）+ 可选限流（需自定义 Caddy 镜像）
       security: {
         ipDeny: '', rateLimit: { enabled: false, rps: 20, burst: 40 },
+        // 登录口限速（v0.29.167）：撞库/爆破 /panel/login、/api/login 时按 IP 每分钟限次
+        loginLimit: { enabled: true, paths: '/panel/login,/api/login', perMin: 10 },
+        // 登录口 IP 白名单（v0.29.167）：不在名单里的 client_ip 访问这些 path 直接 403（默认关）
+        loginAllow: { enabled: false, paths: '/panel/login', ips: '' },
         // 自动封禁（v0.29.162）：窗口内同一 IP 的 401/403 超阈值 → 写进 ipDeny，到期自动解
         autoBan: { enabled: true, threshold: 20, windowMin: 10, banHours: 24, excludePaths: '/v1' },
         autoBans: {},

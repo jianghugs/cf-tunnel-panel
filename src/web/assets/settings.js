@@ -325,6 +325,14 @@ function fill() {
   $('#rlOn').checked = !!rl.enabled;
   $('#rlRps').value = rl.rps || 20;
   $('#rlBurst').value = rl.burst || 40;
+  const lg = sec.loginLimit || {};
+  if ($('#lgOn')) $('#lgOn').checked = lg.enabled !== false;
+  if ($('#lgPaths')) $('#lgPaths').value = lg.paths == null ? '/panel/login,/api/login' : lg.paths;
+  if ($('#lgPerMin')) $('#lgPerMin').value = lg.perMin || 10;
+  const la = sec.loginAllow || {};
+  if ($('#laOn')) $('#laOn').checked = !!la.enabled;
+  if ($('#laPaths')) $('#laPaths').value = la.paths == null ? '/panel/login' : la.paths;
+  if ($('#laIps')) $('#laIps').value = la.ips || '';
   $('#togRequireTotp').checked = !!sec.requireTotp;
   syncRequireTotp(!!(s.totp && s.totp.enabled));
   const n = s.notify || {};
@@ -379,6 +387,16 @@ async function save() {
       ipDeny: $('#ipDeny').value.trim(),
       rateLimit: { enabled: $('#rlOn').checked, rps: Number($('#rlRps').value) || 20, burst: Number($('#rlBurst').value) || 40 },
       requireTotp: !!$('#togRequireTotp').checked,
+      loginLimit: {
+        enabled: $('#lgOn') ? $('#lgOn').checked : true,
+        paths: $('#lgPaths') ? $('#lgPaths').value.trim() : '/panel/login,/api/login',
+        perMin: Number($('#lgPerMin') ? $('#lgPerMin').value : 10) || 10,
+      },
+      loginAllow: {
+        enabled: !!($('#laOn') && $('#laOn').checked),
+        paths: $('#laPaths') ? $('#laPaths').value.trim() : '/panel/login',
+        ips: $('#laIps') ? $('#laIps').value.trim() : '',
+      },
       autoBan: {
         enabled: $('#abOn') ? $('#abOn').checked : true,
         threshold: Number($('#abThr') ? $('#abThr').value : 20) || 20,

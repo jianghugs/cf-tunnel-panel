@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.167
+
+- **登录口限速（新）**：`security.loginLimit` —— 对登录路径按 client IP 每分钟限次（默认 `/panel/login,/api/login`，10 次/分，超了 429；需 `CADDY_RATELIMIT=1`，线上已是）。设置 → 安全 加了开关 / 路径 / 次数。
+- **登录口 IP 白名单（新）**：`security.loginAllow` —— 对指定 path 做「不在名单的 client_ip → 403」（Caddy `not` 匹配器，只挡这些 path，其它不受影响）。线上配置：`/panel/login` 白名单 `192.168.0.0/16`，挡公网撞库（wb-proxy 的 /panel/login），局域网放行。设置 → 安全 有开关 / 路径 / IP·CIDR。
+- **Caddy 下发报错中文化**：概览 KPI 不再显示英文 `fetch failed`，改成「连不上 Caddy 管理口（URL）」。
+- 上一版状态里手工设的 `rateLimit.enabled/rps30`、TOTP 已开启、`loginLimit` 等，这次随镜像正式支持并保住（保存设置不会再丢这两个新键）。
+
 ## v0.29.166
 
 - **设置页改「左导航 + 右内容」**：22 个小节不再挤在顶部两行 chip 里，改成左侧 216px 分组竖排导航（常用 / 通知 / 登录与访问 / 数据 / 集成 / 进阶默认折叠）；点当前项自动展开所在组；`#sec-xxx` 锚点、搜索框照旧，<900px 折成单列。
