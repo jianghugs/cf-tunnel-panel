@@ -844,10 +844,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ── 一键加域名（2026-12-07）──────────────────────────────────────
 // 一次做完：建 DNS CNAME → 加隧道 ingress → 建代理规则 → 推 Caddy（后端原子完成）
-const QD = { wrap: null, sub: null, up: null, tun: null, ins: null, err: null, prev: null, suffix: null, zone: '', busy: false };
+const QD = { wrap: null, sub: null, up: null, tun: null, ins: null, err: null, prev: null, zoneSel: null, zone: '', busy: false };
 
-function qdSuffixShow() {
-  if (QD.suffix) QD.suffix.textContent = QD.zone ? ('.' + QD.zone) : '';
+function qdZoneFill(zones) {
+  if (!QD.zoneSel) return;
+  const list = (Array.isArray(zones) ? zones : []).filter((z) => z && z.name);
+  if (!list.length) {
+    QD.zoneSel.innerHTML = QD.zone ? '<option value="' + esc(QD.zone) + '">' + esc(QD.zone) + '</option>' : '';
+    return;
+  }
+  const cur = QD.zone || (list[0] && list[0].name) || '';
+  QD.zoneSel.innerHTML = list.map((z) => '<option value="' + esc(z.name) + '">' + esc(z.name) + '</option>').join('');
+  QD.zoneSel.value = list.some((z) => z.name === cur) ? cur : list[0].name;
+  QD.zone = QD.zoneSel.value || '';
 }
 function qdPreview() {
   if (!QD.prev) return;
@@ -869,13 +878,12 @@ async function qdOpen() {
   QD.wrap.classList.remove('hidden');
   qdPreview();
   setTimeout(() => { try { QD.sub.focus(); } catch (e) {} }, 30);
-  if (!QD.zone) {
-    try {
-      const d = await api('/api/domains/zone');
-      QD.zone = (d && d.zone) || '';
-      qdSuffixShow(); qdPreview();
-    } catch (e) { /* 拿不到就让用户填完整域名 */ }
-  }
+  try {
+    const d = await api('/api/domains/zone');
+    qdZoneFill(d && d.zones);
+    if (!QD.zone) QD.zone = (d && d.zone) || '';
+    qdPreview();
+  } catch (e) { /* 拿不到就让用户填完整域名 */ }
 }
 function qdClose() { if (QD.wrap) QD.wrap.classList.add('hidden'); }
 async function qdGo() {
@@ -883,22 +891,18 @@ async function qdGo() {
   const btn = $('#qdGo');
   QD.err.classList.add('hidden');
   let sub = (QD.sub.value || '').trim().toLowerCase();
-  // 允许直接粘贴完整域名：dsm.jianghugs.shop → dsm
-  if (sub.indexOf('.') >= 0) {
-    if (QD.zone && sub.endsWith('.' + QD.zone)) sub = sub.slice(0, -(QD.zone.length + 1));
-    else {
-      QD.err.textContent = QD.zone ? ('只能填 ' + QD.zone + ' 下面的子域名，比如 dsm 或 dsm.' + QD.zone) : '请填子域名前缀，比如 dsm';
-      QD.err.classList.remove('hidden');
-      return;
-    }
-  }
+  let hostname = '';
+  // 直接粘贴完整域名（任何 zone 下的都行）→ 交给后端按后缀找 zone
+  if (sub.indexOf('.') >= 0) { hostname = sub; sub = ''; }
   const body = {
     sub,
+    hostname,
+    zone: QD.zone || '',
     upstream: (QD.up.value || '').trim(),
     tunnelId: QD.tun.value,
     insecureSkipVerify: QD.ins.checked,
   };
-  if (!body.sub) { QD.err.textContent = '子域名不能为空'; QD.err.classList.remove('hidden'); return; }
+  if (!sub && !hostname) { QD.err.textContent = '子域名不能为空'; QD.err.classList.remove('hidden'); return; }
   if (!body.upstream) { QD.err.textContent = '上游地址不能为空'; QD.err.classList.remove('hidden'); return; }
   QD.busy = true; btn.disabled = true; btn.textContent = '创建中…';
   try {
@@ -917,7 +921,7 @@ async function qdGo() {
 function qdInit() {
   QD.wrap = $('#qdModal'); QD.sub = $('#qdSub'); QD.up = $('#qdUp');
   QD.tun = $('#qdTun'); QD.ins = $('#qdInsecure'); QD.err = $('#qdErr');
-  QD.prev = $('#qdPreview'); QD.suffix = $('#qdSuffix');
+  QD.prev = $('#qdPreview'); QD.zoneSel = $('#qdZone');
   if (!QD.wrap) return;
   const bind = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('click', fn); };
   bind('#btnQuickDomain', qdOpen);
@@ -926,6 +930,7 @@ function qdInit() {
   bind('#qdGo', qdGo);
   if (QD.sub) QD.sub.addEventListener('input', qdPreview);
   if (QD.up) QD.up.addEventListener('input', qdPreview);
+  if (QD.zoneSel) QD.zoneSel.addEventListener('change', () => { QD.zone = QD.zoneSel.value || ''; qdPreview(); });
   QD.wrap.addEventListener('click', (e) => { if (e.target === QD.wrap) qdClose(); });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !QD.wrap.classList.contains('hidden')) qdClose();

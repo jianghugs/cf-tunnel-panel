@@ -3,6 +3,12 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.166
+
+- **设置页改「左导航 + 右内容」**：22 个小节不再挤在顶部两行 chip 里，改成左侧 216px 分组竖排导航（常用 / 通知 / 登录与访问 / 数据 / 集成 / 进阶默认折叠）；点当前项自动展开所在组；`#sec-xxx` 锚点、搜索框照旧，<900px 折成单列。
+- **主侧栏「设置快捷」**：原来「设置」下面那 6 个 subgrid 小链接挪进 `.nav` 的「设置快捷」组（站点 / 安全 / 通知 / 登录与用户 / 备份 / 集成，带图标），不再重复。
+- **多 zone 支持**：新增 `cfZones()` / `zoneOfHost()` / `zoneIdForHost()`（token 能看到的全部 zone，10 分钟缓存）—— 建隧道、加公共主机名、一键加域名、DNS 查/建/删 全部按 hostname 后缀找 zone，不再写死 `cf.zoneId`；`/api/domains/zone` 返回 `zones: [...]`；前端「添加域名」「新建隧道」「DNS 记录」都加了域名下拉（4 个 zone 都能选）；`cf.zoneId` 仍当默认兜底。
+
 ## v0.29.165
 
 - **补多 zone 证书看门狗的单元测试**：新增 `test/unit-certwatch-zones.test.mjs`（zoneList 全量/去重/zoneId 兜底/`/zones` 挂了降级，collectCerts 跨 zone 汇总、单 zone 失败不影响别的、没 expires_on 走 TLS 实测、没 hosts 给 no host）。

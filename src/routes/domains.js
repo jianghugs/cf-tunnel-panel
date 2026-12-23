@@ -15,27 +15,15 @@ const {
   state, saveState, pushCaddy, readBody, sendJson, auditRecord, log, authOf, clientIpOf,
   validateRoutes, guard, cfApi, PORT, publicRoute, rid,
 } = require('./_deps');
+const { cfZones, zoneOfHost, zoneIdForHost } = require('../core/integrations');
 
 const SUB_RE = /^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$/;
 const UPSTREAM_RE = /^(https?:\/\/|ssh:\/\/|tcp:\/\/)[^\s]{1,300}$/i;
 
-/** zone 名字：state 里存过就用，否则问一次 Cloudflare（进程内缓存 1 小时） */
-let _zone = { at: 0, id: '', name: '' };
-async function zoneName() {
+async function listDns(hostname, zid) {
   const cf = state.settings.cf || {};
-  if (!cf.zoneId) throw new Error('还没填 Zone ID（设置 → Cloudflare API）');
-  if (cf.zoneName) return String(cf.zoneName).toLowerCase();
-  if (_zone.id === cf.zoneId && Date.now() - _zone.at < 3600e3) return _zone.name;
-  const z = await cfApi(`/zones/${cf.zoneId}`);
-  const name = String((z && z.name) || '').toLowerCase();
-  if (!name) throw new Error('拿不到 zone 名字，检查 Token 的 Zone:Read 权限');
-  _zone = { at: Date.now(), id: cf.zoneId, name };
-  return name;
-}
-
-async function listDns(hostname) {
-  const cf = state.settings.cf || {};
-  const list = await cfApi(`/zones/${cf.zoneId}/dns_records?name=${encodeURIComponent(hostname)}`).catch(() => null);
+  const zoneId = zid || cf.zoneId;
+  const list = await cfApi(`/zones/${zoneId}/dns_records?name=${encodeURIComponent(hostname)}`).catch(() => null);
   return Array.isArray(list) ? list : [];
 }
 
@@ -58,11 +46,16 @@ async function handle(p, req, res, url) {
   if (p === '/api/domains/zone' && req.method === 'GET') {
     try {
       const cf = state.settings.cf || {};
-      if (!cf.zoneId) return sendJson(res, 200, { ok: true, zone: '' });
-      const name = await zoneName();
-      return sendJson(res, 200, { ok: true, zone: name, zoneId: cf.zoneId });
+      const zs = await cfZones();
+      const primary = zs.find((z) => z.id === cf.zoneId) || zs[0] || null;
+      return sendJson(res, 200, {
+        ok: true,
+        zone: primary ? primary.name : '',
+        zoneId: primary ? primary.id : '',
+        zones: zs.map((z) => ({ id: z.id, name: z.name })),
+      });
     } catch (e) {
-      return sendJson(res, 200, { ok: true, zone: '', error: e.message });
+      return sendJson(res, 200, { ok: true, zone: '', zoneId: '', zones: [], error: e.message });
     }
   }
 
@@ -70,20 +63,30 @@ async function handle(p, req, res, url) {
   if (p === '/api/domains/quick' && req.method === 'POST') {
     const created = { dns: null, ingress: null, route: null };
     let stage = null;   // 参数校验阶段不标阶段，避免「明明没碰 Cloudflare 却报 stage:dns」
+    let zidForRollback = '';
     try {
       const body = await readBody(req);
       const cf = state.settings.cf || {};
-      if (!cf.accountId || !cf.zoneId || !cf.token) throw new Error('还没配好 Cloudflare（设置 → Cloudflare API）');
+      if (!cf.accountId || !cf.token) throw new Error('还没配好 Cloudflare（设置 → Cloudflare API）');
 
-      const zone = await zoneName();
+      const zs = await cfZones();
+      const wantZone = String(body.zone || '').trim().toLowerCase();
+      const zsel = wantZone ? zs.find((z) => z.name === wantZone || z.id === wantZone) : null;
+      if (wantZone && !zsel) throw new Error('没有这个域名：' + wantZone);
       let hostname = String(body.hostname || '').trim().toLowerCase();
       const sub = String(body.sub || '').trim().toLowerCase();
       if (!hostname) {
         if (!SUB_RE.test(sub)) throw new Error('子域名只能用小写字母、数字和减号（如 dsm、my-app），最多 42 位');
-        hostname = sub + '.' + zone;
+        const zn = zsel ? zsel.name : ((zs.find((z) => z.id === cf.zoneId) || zs[0] || {}).name || '');
+        if (!zn) throw new Error('还没填 Zone ID（设置 → Cloudflare API）');
+        hostname = sub + '.' + zn;
       }
       if (!/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(hostname)) throw new Error('域名格式不对：' + hostname);
-      if (!hostname.endsWith('.' + zone)) throw new Error(`这个域名不归 ${zone} 管，只能在它下面开子域名`);
+      const zhit = zoneOfHost(zs, hostname);
+      if (!zhit) throw new Error('这个域名不在 token 能看到的 zone 里：' + (zs.map((z) => z.name).filter(Boolean).join(' / ') || '无'));
+      const zone = zhit.name;
+      const zoneId = zhit.id;
+      zidForRollback = zoneId;
 
       const upstream = String(body.upstream || '').trim().replace(/\/+$/, '');
       if (!UPSTREAM_RE.test(upstream)) throw new Error('上游要写成 http://192.168.1.10:8080 这样带协议的完整地址');
@@ -100,7 +103,7 @@ async function handle(p, req, res, url) {
       }
 
       // ① DNS
-      const same = await listDns(hostname);
+      const same = await listDns(hostname, zoneId);
       const mine = same.find((r) => r.type === 'CNAME' && new RegExp('^' + tid + '\\.cfargotunnel\\.com$', 'i').test(String(r.content || '')));
       if (mine) {
         created.dns = { id: mine.id, action: 'reuse' };
@@ -110,7 +113,7 @@ async function handle(p, req, res, url) {
           throw new Error(`${hostname} 已经有一条 ${other[0].type} 记录指向 ${other[0].content}，先手动处理掉再加`);
         }
         stage = 'dns';
-        const rec = await cfApi(`/zones/${cf.zoneId}/dns_records`, {
+        const rec = await cfApi(`/zones/${zoneId}/dns_records`, {
           method: 'POST',
           body: { type: 'CNAME', name: hostname, content: tid + '.cfargotunnel.com', proxied: true, comment: 'created by cf-tunnel-panel' },
         });
@@ -157,8 +160,8 @@ async function handle(p, req, res, url) {
       // 只在「DNS 是这一步刚建的」时才回收，避免把用户原有的记录删掉
       let rollback = null;
       if (stage !== 'dns' && created.dns && created.dns.action === 'create') {
-        const cf = state.settings.cf || {};
-        rollback = await cfApi(`/zones/${cf.zoneId}/dns_records/${created.dns.id}`, { method: 'DELETE' }).catch((x) => ({ error: x.message }));
+        const zid = zidForRollback || (state.settings.cf || {}).zoneId;
+        rollback = await cfApi(`/zones/${zid}/dns_records/${created.dns.id}`, { method: 'DELETE' }).catch((x) => ({ error: x.message }));
       }
       return sendJson(res, 400, { ok: false, error: e.message, stage, rollback });
     }
@@ -191,12 +194,16 @@ async function handle(p, req, res, url) {
       }
 
       if (host && body.removeDns !== false) {
-        const same = await listDns(host);
-        const cfarg = same.filter((r) => r.type === 'CNAME' && /cfargotunnel\.com$/i.test(String(r.content || '')));
-        for (const r of cfarg) {
-          await cfApi(`/zones/${(state.settings.cf || {}).zoneId}/dns_records/${r.id}`, { method: 'DELETE' }).catch(() => null);
+        let zid = '';
+        try { zid = await zoneIdForHost(host); } catch { zid = ''; }
+        if (zid) {
+          const same = await listDns(host, zid);
+          const cfarg = same.filter((r) => r.type === 'CNAME' && /cfargotunnel\.com$/i.test(String(r.content || '')));
+          for (const r of cfarg) {
+            await cfApi(`/zones/${zid}/dns_records/${r.id}`, { method: 'DELETE' }).catch(() => null);
+          }
+          out.dns = cfarg.length ? 'delete' : 'none';
         }
-        out.dns = cfarg.length ? 'delete' : 'none';
       }
 
       log(`一键删域名：${host || routeId}（${JSON.stringify(out)}）`, 'panel');

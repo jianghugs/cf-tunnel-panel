@@ -148,6 +148,22 @@ async function showShareStat(token) {
   }
 }
 
+/** 给「建隧道 / DNS 管理」的域名下拉填上 token 能看到的全部 zone（多 zone，v0.29.166） */
+async function loadZoneOpts() {
+  try {
+    const d = await api('/api/domains/zone');
+    const zs = (d && d.zones) || [];
+    const opts = zs.map((z) => `<option value="${esc(z.name)}">${esc(z.name)}</option>`).join('');
+    for (const sel of ['#newTunZone', '#cfDnsZone']) {
+      const el = $(sel);
+      if (!el) continue;
+      const keep = el.value;
+      el.innerHTML = opts;
+      if ([...el.options].some((o) => o.value === keep)) el.value = keep;
+    }
+  } catch (e) { /* 拿不到就留空 */ }
+}
+
 async function loadCf() {
   const box = $('#cfList');
   $('#cfMsg').textContent = '';
@@ -332,16 +348,21 @@ document.addEventListener('DOMContentLoaded', () => {
         const sel = $('#cfDnsTunnel');
         const tid = (sel && sel.value) || '';
         const content = tid ? `${tid.trim()}.cfargotunnel.com` : '';
-        const d = await api('/api/cf/dns', { method: 'POST', body: { type: 'CNAME', name, content } });
+        const dz = $('#cfDnsZone');
+        const d = await api('/api/cf/dns', { method: 'POST', body: { type: 'CNAME', name, content, zone: dz ? dz.value : '' } });
         toast('已创建 CNAME ' + d.record.name, 'ok');
       }
       const q = ($('#cfDnsName').value || '').trim();
-      const r = await api('/api/cf/dns' + (q ? '?name=' + encodeURIComponent(q) : ''));
+      const dz2 = $('#cfDnsZone');
+      const qs = [];
+      if (q) qs.push('name=' + encodeURIComponent(q));
+      if (dz2 && dz2.value) qs.push('zone=' + encodeURIComponent(dz2.value));
+      const r = await api('/api/cf/dns' + (qs.length ? '?' + qs.join('&') : ''));
       const rows = (r.records || []);
       $('#cfDnsList').innerHTML = rows.length
         ? '<div class="tbl-wrap"><table><thead><tr><th>类型</th><th>名字</th><th>内容</th><th>代理</th><th></th></tr></thead><tbody>' +
           rows.map((x) => `<tr><td>${esc(x.type)}</td><td>${esc(x.name)}</td><td class="mono">${esc(x.content)}</td><td>${x.proxied ? '是' : '否'}</td>
-            <td><button class="mini" data-cfdnsdel="${esc(x.id)}">删除</button></td></tr>`).join('') + '</tbody></table></div>'
+            <td><button class="mini" data-cfdnsdel="${esc(x.id)}" data-zone="${esc(r.zoneId || '')}">删除</button></td></tr>`).join('') + '</tbody></table></div>'
         : '<div class="hint">没有匹配的记录</div>';
     } catch (e) { msg.textContent = 'DNS 操作失败：' + e.message; }
   }
@@ -475,7 +496,7 @@ function bindHostnames() {
     const del = e.target.closest('[data-cfdnsdel]');
     if (del) {
       if (!confirm('删掉这条 DNS 记录？')) return;
-      try { await api('/api/cf/dns/' + del.dataset.cfdnsdel + '/delete', { method: 'POST' }); cfDns(false); }
+      try { await api('/api/cf/dns/' + del.dataset.cfdnsdel + '/delete' + (del.dataset.zone ? '?zone=' + encodeURIComponent(del.dataset.zone) : ''), { method: 'POST' }); cfDns(false); }
       catch (err) { toast(err.message, 'err'); }
     }
   });
@@ -495,7 +516,10 @@ function bindHostnames() {
   });
   $('#btnNewTunDo').addEventListener('click', async () => {
     const name = ($('#newTunName').value || '').trim();
-    const host = ($('#newTunHost').value || '').trim();
+    const rawHost = ($('#newTunHost').value || '').trim();
+    const zsel = $('#newTunZone');
+    const zname = zsel ? zsel.value : '';
+    const host = rawHost ? (rawHost.indexOf('.') >= 0 ? rawHost : (zname ? rawHost + '.' + zname : rawHost)) : '';
     const wantCname = $('#newTunCname').checked;
     const wantLocal = $('#newTunLocal').checked;
     if (!name) { $('#newTunMsg').textContent = '先给隧道起个名字'; return; }
@@ -632,6 +656,7 @@ async function runBench() {
     $('#cfAccount').value = cf.accountId || '';
     $('#cfZone').value = cf.zoneId || '';
     $('#cfToken').placeholder = cf.hasToken ? '已保存（留空不改）' : '粘贴 Cloudflare API Token';
+    loadZoneOpts();
   }).catch(() => {});
   $('#btnBenchAll').addEventListener('click', runBench);
   cfpEvery(20000, () => loadShares());

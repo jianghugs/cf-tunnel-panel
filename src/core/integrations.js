@@ -110,8 +110,49 @@ async function cfApi(pathname, { method = 'GET', body } = {}) {
   return j.result;
 }
 
+/** 多 zone（v0.29.166）：token 往往能看到多张 zone，建 DNS 前先用 hostname 反查它归哪张 zone，别再写死 cf.zoneId。 */
+let _zonesMemo = { at: 0, key: '', list: [] };
+async function cfZones(force = false) {
+  const cf = state.settings.cf || {};
+  const key = String(cf.token || '') + '|' + String(cf.zoneId || '');
+  if (!force && _zonesMemo.key === key && Date.now() - _zonesMemo.at < 10 * 60 * 1000) return _zonesMemo.list;
+  let list = [];
+  try {
+    const zs = await cfApi('/zones?per_page=50');
+    list = (Array.isArray(zs) ? zs : [])
+      .map((z) => ({ id: String(z.id || ''), name: String(z.name || '').toLowerCase(), status: String(z.status || '') }))
+      .filter((z) => z.id && z.name);
+  } catch { /* 列不出来就退回 cf.zoneId */ }
+  if (cf.zoneId && !list.some((z) => z.id === cf.zoneId)) {
+    list = list.concat([{ id: String(cf.zoneId), name: String(cf.zoneName || '').toLowerCase(), status: '' }]);
+  }
+  _zonesMemo = { at: Date.now(), key, list };
+  return list;
+}
+/** hostname 属于哪个 zone（最长后缀匹配）；找不到 null */
+function zoneOfHost(list, host) {
+  const h = String(host || '').trim().toLowerCase().replace(/\.$/, '');
+  if (!h) return null;
+  let best = null;
+  for (const z of (list || [])) {
+    if (!z || !z.name) continue;
+    if (h === z.name || h.endsWith('.' + z.name)) { if (!best || z.name.length > best.name.length) best = z; }
+  }
+  return best;
+}
+/** hostname → zone id（给建 CNAME / 查 DNS 用）；老 token 列不出 zone 时退回 cf.zoneId */
+async function zoneIdForHost(host) {
+  const list = await cfZones();
+  const z = zoneOfHost(list, host);
+  if (z) return z.id;
+  const cf = state.settings.cf || {};
+  const named = list.filter((x) => x.name);
+  if (!named.length && cf.zoneId) return cf.zoneId;
+  throw new Error('这个域名不在 token 能看到的 zone 里：' + (named.map((x) => x.name).join(' / ') || '（没有可用 zone）'));
+}
+
 const { getV4 } = require('./httpv4');
 const _state = require('./state');
 const state = _state.stateProxy;
 
-module.exports = { cfApi, dockerApi, dockerContainers, pickWebPort };
+module.exports = { cfApi, cfZones, zoneOfHost, zoneIdForHost, dockerApi, dockerContainers, pickWebPort };

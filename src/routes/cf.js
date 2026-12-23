@@ -27,6 +27,7 @@ const {
   authOf,
 } = require('./_deps');
 const certwatch = require('../core/certwatch');
+const { cfZones, zoneOfHost, zoneIdForHost } = require('../core/integrations');
 
 /**
  * CF 侧 ingress 的短缓存。
@@ -147,11 +148,14 @@ async function handle(p, req, res, url) {
       cfg.ingress = next;
       await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tid}/configurations`, { method: 'PUT', body: { config: cfg } });
       let dns = null;
-      if (body.addDns !== false && cf.zoneId) {
-        dns = await cfApi(`/zones/${cf.zoneId}/dns_records`, {
-          method: 'POST',
-          body: { type: 'CNAME', name: hostname, content: `${tid}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' },
-        }).catch((e) => ({ error: e.message }));
+      if (body.addDns !== false) {
+        try {
+          const zid = await zoneIdForHost(hostname);
+          dns = await cfApi(`/zones/${zid}/dns_records`, {
+            method: 'POST',
+            body: { type: 'CNAME', name: hostname, content: `${tid}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' },
+          }).catch((e) => ({ error: e.message }));
+        } catch (e) { dns = { error: e.message }; }
       }
       log(`隧道 ${tid.slice(0, 8)} 新增公共主机名 ${hostname} → ${service}`, 'panel');
       auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '新增隧道公共主机名', target: `${hostname} → ${service}` });
@@ -176,10 +180,13 @@ async function handle(p, req, res, url) {
       cfg.ingress = next.length ? next : [{ service: 'http_status:404' }];
       await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tid}/configurations`, { method: 'PUT', body: { config: cfg } });
       let dns = null;
-      if (body.removeDns !== false && cf.zoneId) {
-        const rec = await cfApi(`/zones/${cf.zoneId}/dns_records?name=${encodeURIComponent(hostname)}`).catch(() => null);
-        const hit = rec && Array.isArray(rec) ? rec.find((r) => r.type === 'CNAME' && /cfargotunnel\.com$/.test(r.content)) : null;
-        if (hit) dns = await cfApi(`/zones/${cf.zoneId}/dns_records/${hit.id}`, { method: 'DELETE' }).catch((e) => ({ error: e.message }));
+      if (body.removeDns !== false) {
+        try {
+          const zid = await zoneIdForHost(hostname);
+          const rec = await cfApi(`/zones/${zid}/dns_records?name=${encodeURIComponent(hostname)}`).catch(() => null);
+          const hit = rec && Array.isArray(rec) ? rec.find((r) => r.type === 'CNAME' && /cfargotunnel\.com$/.test(r.content)) : null;
+          if (hit) dns = await cfApi(`/zones/${zid}/dns_records/${hit.id}`, { method: 'DELETE' }).catch((e) => ({ error: e.message }));
+        } catch (e) { dns = { error: e.message }; }
       }
       log(`隧道 ${tid.slice(0, 8)} 删除公共主机名 ${hostname}`, 'panel');
       auditRecord({ actor: authOf(req).who, ip: clientIpOf(req), method: 'POST', path: p, status: 200, action: '删除隧道公共主机名', target: hostname });
@@ -213,11 +220,14 @@ async function handle(p, req, res, url) {
       const token = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${tun.id}/token`).catch(() => '');
       let dns = null;
       const hostname = String(body.hostname || '').trim();
-      if (hostname && cf.zoneId) {
-        dns = await cfApi(`/zones/${cf.zoneId}/dns_records`, {
-          method: 'POST',
-          body: { type: 'CNAME', name: hostname, content: `${tun.id}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' },
-        }).catch((e) => ({ error: e.message }));
+      if (hostname) {
+        try {
+          const zid = await zoneIdForHost(hostname);
+          dns = await cfApi(`/zones/${zid}/dns_records`, {
+            method: 'POST',
+            body: { type: 'CNAME', name: hostname, content: `${tun.id}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' },
+          }).catch((e) => ({ error: e.message }));
+        } catch (e) { dns = { error: e.message }; }
       }
       let localId = null;
       if (body.addLocal && token) {
@@ -256,7 +266,7 @@ async function handle(p, req, res, url) {
           { step: 1, api: `POST /accounts/${cf.accountId || '<账户>'}/cfd_tunnel`, note: `建隧道「${name}」（config_src=cloudflare）` },
           { step: 2, api: `GET /accounts/${cf.accountId || '<账户>'}/cfd_tunnel/<id>/token`, note: '拿隧道 token（写进本机出口）' },
           { step: 3, api: `PUT /accounts/${cf.accountId || '<账户>'}/cfd_tunnel/<id>/configurations`, note: `ingress: ${hostname} → ${service}，末尾留 http_status:404` },
-          { step: 4, api: `POST /zones/${cf.zoneId || '<域名>'}/dns_records`, note: `CNAME ${hostname} → <id>.cfargotunnel.com（proxied）` },
+          { step: 4, api: 'POST /zones/<按域名匹配的 zone>/dns_records', note: `CNAME ${hostname} → <id>.cfargotunnel.com（proxied）` },
           { step: 5, api: '(local)', note: body.addLocal ? '把这套写进本机出口并启动 cloudflared' : '只建云端，不动本机' },
         ],
       });
@@ -278,14 +288,11 @@ async function handle(p, req, res, url) {
         step('3. 写公共主机名', true, `${hostname} → ${service}（共 ${next.length} 条 ingress）`);
       } catch (e) { step('3. 写公共主机名', false, e.message); }
       let dnsId = null;
-      if (cf.zoneId) {
-        try {
-          const dns = await cfApi(`/zones/${cf.zoneId}/dns_records`, { method: 'POST', body: { type: 'CNAME', name: hostname, content: `${tun.id}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' } });
-          dnsId = dns.id; step('4. 建 CNAME', true, hostname);
-        } catch (e) { step('4. 建 CNAME', false, e.message); }
-      } else {
-        step('4. 建 CNAME', false, '没填 zoneId，CNAME 需要你在 Cloudflare 后台手建');
-      }
+      try {
+        const zid = await zoneIdForHost(hostname);
+        const dns = await cfApi(`/zones/${zid}/dns_records`, { method: 'POST', body: { type: 'CNAME', name: hostname, content: `${tun.id}.cfargotunnel.com`, proxied: true, comment: 'created by cf-tunnel-panel' } });
+        dnsId = dns.id; step('4. 建 CNAME', true, hostname);
+      } catch (e) { step('4. 建 CNAME', false, e.message); }
       let localId = null;
       if (body.addLocal !== false && token) {
         const t = applyTunnelFields(newTunnel(), { name, mode: 'named', token, publicHostname: hostname, origin: service.startsWith('http') ? 'http://127.0.0.1:8080' : 'http://127.0.0.1:8080' });
@@ -495,17 +502,25 @@ async function handle(p, req, res, url) {
   if (p === '/api/cf/dns' && req.method === 'GET') {
     try {
       const cf = state.settings.cf || {};
-      if (!cf.zoneId) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
       const name = url.searchParams.get('name') || '';
-      const q = `/zones/${cf.zoneId}/dns_records?per_page=100` + (name ? `&name=${encodeURIComponent(name)}` : '');
+      const zoneQ = url.searchParams.get('zone') || '';
+      let zid = '';
+      if (zoneQ) {
+        const zs = await cfZones();
+        const hit = zs.find((z) => z.id === zoneQ || z.name === zoneQ.toLowerCase());
+        if (hit) zid = hit.id;
+      }
+      if (!zid && name) { try { zid = await zoneIdForHost(name); } catch { zid = ''; } }
+      if (!zid) zid = String(cf.zoneId || '');
+      if (!zid) throw new Error('还没填 Zone ID（设置卡里点「验证 token」可以自动带出来）');
+      const q = `/zones/${zid}/dns_records?per_page=100` + (name ? `&name=${encodeURIComponent(name)}` : '');
       const list = await cfApi(q);
-      return sendJson(res, 200, { ok: true, records: (list || []).map((r) => ({ id: r.id, type: r.type, name: r.name, content: r.content, proxied: r.proxied, ttl: r.ttl })) });
+      return sendJson(res, 200, { ok: true, zoneId: zid, records: (list || []).map((r) => ({ id: r.id, type: r.type, name: r.name, content: r.content, proxied: r.proxied, ttl: r.ttl })) });
     } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
   }
   if (p === '/api/cf/dns' && req.method === 'POST') {
     try {
       const cf = state.settings.cf || {};
-      if (!cf.zoneId) throw new Error('还没填 Zone ID');
       const body = await readBody(req);
       const type = String(body.type || 'CNAME').toUpperCase();
       const name = String(body.name || '').trim();
@@ -513,12 +528,20 @@ async function handle(p, req, res, url) {
       if (!/^[A-Z]{1,6}$/.test(type)) throw new Error('记录类型不合法');
       if (!name) throw new Error('要填主机名（例如 panel.example.com）');
       if (!content) throw new Error('要填目标（隧道就是 <隧道ID>.cfargotunnel.com）');
-      const rec = await cfApi(`/zones/${cf.zoneId}/dns_records`, {
+      let zid = String(body.zoneId || '');
+      if (!zid && body.zone) {
+        const zs = await cfZones();
+        const hit = zs.find((z) => z.name === String(body.zone).toLowerCase() || z.id === String(body.zone));
+        if (hit) zid = hit.id;
+      }
+      if (!zid) zid = await zoneIdForHost(name);
+      if (!zid) throw new Error('还没填 Zone ID');
+      const rec = await cfApi(`/zones/${zid}/dns_records`, {
         method: 'POST',
         body: { type, name, content, proxied: body.proxied !== false, comment: 'created by cf-tunnel-panel' },
       });
       log(`已创建 DNS 记录 ${type} ${name} → ${content}`, 'panel');
-      return sendJson(res, 200, { ok: true, record: { id: rec.id, type: rec.type, name: rec.name, content: rec.content } });
+      return sendJson(res, 200, { ok: true, zoneId: zid, record: { id: rec.id, type: rec.type, name: rec.name, content: rec.content } });
     } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }
   }
   {
@@ -526,8 +549,16 @@ async function handle(p, req, res, url) {
     if (md && req.method === 'POST') {
       try {
         const cf = state.settings.cf || {};
-        if (!cf.zoneId) throw new Error('还没填 Zone ID');
-        await cfApi(`/zones/${cf.zoneId}/dns_records/${md[1]}`, { method: 'DELETE' });
+        const zq = url.searchParams.get('zone') || '';
+        let zid = '';
+        if (zq) {
+          const zs = await cfZones();
+          const hit = zs.find((z) => z.id === zq || z.name === zq.toLowerCase());
+          if (hit) zid = hit.id;
+        }
+        if (!zid) zid = String(cf.zoneId || '');
+        if (!zid) throw new Error('还没填 Zone ID');
+        await cfApi(`/zones/${zid}/dns_records/${md[1]}`, { method: 'DELETE' });
         log(`已删除 DNS 记录 ${md[1]}`, 'panel');
         return sendJson(res, 200, { ok: true });
       } catch (e) { return sendJson(res, 400, { ok: false, error: e.message }); }

@@ -726,6 +726,10 @@ function showSection(id, opts = {}) {
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
   });
+  // 左栏分组（<details>）：当前项在折叠组里就把它展开
+  [...document.querySelectorAll('.subnav details')].forEach((d) => {
+    if (d.querySelector('a.active')) d.open = true;
+  });
   if (!opts.silent) { try { localStorage.setItem(SEC_KEY, want); } catch {} }
   if (!opts.noScroll) window.scrollTo(0, 0);
 }

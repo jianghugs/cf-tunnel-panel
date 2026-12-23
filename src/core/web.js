@@ -36,8 +36,8 @@ const NAV_ICO = {
 };
 const ICO_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>';
 const SIDE_SUB = [
-  ['站点', '/settings#sec-site'], ['安全', '/settings#sec-security'], ['通知', '/settings#sec-notify'],
-  ['登录与用户', '/settings#sec-users'], ['备份', '/settings#sec-backup'], ['集成', '/settings#sec-tokens'],
+  ['站点', '/settings#sec-site', '⚙️'], ['安全', '/settings#sec-security', '🛡'], ['通知', '/settings#sec-notify', '🔔'],
+  ['登录与用户', '/settings#sec-users', '👤'], ['备份', '/settings#sec-backup', '💾'], ['集成', '/settings#sec-tokens', '🔌'],
 ];
 // 左栏的小 HTML 转义（用户名 / 面板标题都是用户可填的）
 const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -92,7 +92,9 @@ function pageShell(active, body, lang = 'zh') {
   const known = ['/', '/rules', '/observe', '/monitor', '/tools', '/settings'];
   const extra = pages.filter((pg) => !known.includes(pg.path)).map(linkOf).join('');
   const navMain = `<nav class="nav" aria-label="页面导航">${groupOf(i18n.t(lang, '面板'), ['/', '/rules', '/observe', '/monitor'])}${groupOf(i18n.t(lang, '工具'), ['/tools'])}${extra ? `<div class="grp"><span>${i18n.t(lang, '其它')}</span>${extra}</div>` : ''}</nav>`;
-  const navSystem = `<nav class="nav nav-system" aria-label="${i18n.t(lang, '系统')}">${groupOf(i18n.t(lang, '系统'), ['/settings'])}</nav>`;
+  const sysQuick = SIDE_SUB.map(([label, href, ico]) =>
+    `<a href="${href}"><span class="ico" aria-hidden="true">${ico}</span><span>${i18n.t(lang, label)}</span></a>`).join('');
+  const navSystem = `<nav class="nav nav-system" aria-label="${i18n.t(lang, '系统')}">${groupOf(i18n.t(lang, '系统'), ['/settings'])}<div class="grp grp-extra"><span>${i18n.t(lang, '设置快捷')}</span>${sysQuick}</div></nav>`;
 
   const sd = sideData();
   const hot = sd.hot.length
@@ -101,7 +103,6 @@ function pageShell(active, body, lang = 'zh') {
         return `<a href="/rules" title="${escHtml(label)}"><span>${escHtml(label)}</span><b>${fmtNum(g.total)}</b></a>`;
       }).join('')
     : `<div class="rules-empty">${i18n.t(lang, '24 小时暂无命中')}</div>`;
-  const subgrid = `<div class="subgrid">${SIDE_SUB.map(([label, href]) => `<a href="${href}">${i18n.t(lang, label)}</a>`).join('')}</div>`;
   const uname = String((state.panel && state.panel.user) || 'admin');
   const avatar = (uname.trim()[0] || 'A').toUpperCase();
   const activePage = PAGES.find((x) => x.path === active) || PAGES[0];
@@ -142,7 +143,6 @@ ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
     <div class="side-hot"><span>${i18n.t(lang, '热门规则')} · 24h</span><div class="rules">${hot}</div></div>
 
     ${navSystem}
-    ${subgrid}
 
     <div class="foot">
       <div class="who">

@@ -108,7 +108,12 @@
       <div id="newTunBox" class="hidden" style="border:1px solid var(--line);border-radius:10px;padding:12px">
         <div class="form-grid">
           <div class="field"><label>隧道名字</label><input id="newTunName" placeholder="home-nas" /></div>
-          <div class="field"><label>绑定的域名（可留空）</label><input id="newTunHost" placeholder="nas.example.com" /></div>
+          <div class="field"><label>绑定的域名（可留空）</label>
+            <div class="row" style="gap:4px;align-items:center;flex-wrap:nowrap">
+              <input id="newTunHost" placeholder="子域名，如 nas" style="flex:1 1 auto;width:auto" aria-label="子域名前缀" />
+              <select id="newTunZone" aria-label="域名" style="flex:0 0 auto;width:auto"></select>
+            </div>
+          </div>
           <div class="field"><label class="inline"><input class="chk" type="checkbox" id="newTunCname" checked /> 顺带建 CNAME</label></div>
           <div class="field"><label class="inline"><input class="chk" type="checkbox" id="newTunLocal" checked /> 顺带在本机加一条出口</label></div>
         </div>
@@ -177,6 +182,7 @@
       </div>
       <div class="sechd">DNS 记录（只建 CNAME）</div>
       <div class="row" style="margin-top:6px">
+        <div class="field" style="flex:0 0 auto"><label>域</label><select id="cfDnsZone" aria-label="域名"></select></div>
         <div class="field" style="flex:1"><label>域名</label><input id="cfDnsName" placeholder="panel.example.com" /></div>
         <div class="field" style="flex:1"><label>指向哪条隧道</label><select id="cfDnsTunnel"><option value="">最近创建的那条</option></select></div>
         <button class="sm" id="btnCfDnsAdd">建 CNAME</button>

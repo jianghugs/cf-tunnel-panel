@@ -102,9 +102,10 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
   {
     const { doc, errors, win } = await open('/');
     const nav = [...doc.querySelectorAll('.side .nav a')].map((a) => a.getAttribute('href'));
-    // v0.29.84：隧道出口页并进概览，导航从 7 项变 6 项
+    // v0.29.84：隧道出口页并进概览，导航从 7 项变 6 项；v0.29.166：系统组加了 6 个设置快捷（原 subgrid 挪进 .nav）
     chk('总览: 侧栏导航齐全（含 /monitor，无 /tunnels）',
-      nav.length === 6 && nav.includes('/monitor') && !nav.includes('/tunnels'), nav.join(','));
+      nav.length === 12 && nav.includes('/monitor') && !nav.includes('/tunnels')
+      && nav.includes('/settings#sec-security') && nav.includes('/settings#sec-notify') && nav.includes('/settings#sec-backup'), nav.join(','));
     const firstLink = doc.querySelector('.side .nav a');
     chk('总览: 导航链接是 flex 行内布局', !!firstLink && doc.querySelectorAll('.side .nav a .ico').length === nav.length, '');
     chk('总览: 日志无 Invalid Date', !/Invalid Date/.test(doc.body.textContent), '');
