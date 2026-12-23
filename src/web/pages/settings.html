@@ -1,5 +1,5 @@
 <div class="topbar">
-  <div class="t"><h1>设置</h1><div class="sub">站点、维护、安全、通知、面板登录与备份</div></div>
+  <div class="t"><h1>设置</h1><div class="sub">外观、站点、维护、安全、通知、面板登录与备份</div></div>
   <div class="tools"><button class="sm primary" id="btnSave">保存设置</button></div>
 </div>
 
@@ -10,7 +10,7 @@
   </div>
   <nav class="subnav" aria-label="设置分区">
     <span class="sngrp">常用</span>
-    <a href="#sec-site">站点</a><a href="#sec-maint">维护</a><a href="#sec-domains">域名到期</a><a href="#sec-security">安全</a><a href="#sec-notify">通知</a>
+    <a href="#sec-appearance">外观</a><a href="#sec-site">站点</a><a href="#sec-maint">维护</a><a href="#sec-domains">域名到期</a><a href="#sec-security">安全</a><a href="#sec-notify">通知</a>
     <a href="#sec-login">登录</a><a href="#sec-sessions">会话</a><a href="#sec-users">用户与权限</a><a href="#sec-tokens">API 令牌</a><a href="#sec-totp">双因子</a>
     <a href="#sec-nhist">通知记录</a>
     <span class="sngrp">进阶</span>
@@ -26,6 +26,28 @@
         <div class="field"><label>Caddy 监听地址</label><input id="caddyListen" placeholder=":8080" /><span class="hint">改成别的端口后，隧道的上游也要一起改</span></div>
       </div>
       <div class="field"><label>未命中规则的 404 文案</label><textarea id="notFoundBody" rows="3" aria-label="未命中规则的 404 文案"></textarea></div>
+    </div>
+  </div>
+
+  <div id="sec-appearance" class="card">
+    <div class="hd"><h2>外观</h2><div class="sub">配色与深浅只存在这台浏览器里（localStorage），点了立刻生效，不用点保存</div></div>
+    <div class="bd stack">
+      <div class="field"><label>配色</label>
+        <div class="row" role="group" aria-label="配色">
+          <button class="sm primary" type="button" data-appearance-palette="qinghua" aria-pressed="true">青花（默认）</button>
+          <button class="sm ghost" type="button" data-appearance-palette="shuimo" aria-pressed="false">水墨</button>
+          <button class="sm ghost" type="button" data-appearance-palette="songci" aria-pressed="false">宋瓷</button>
+        </div>
+        <span class="hint">青花 = 雪白底 + 群青；水墨 = 鱼肚白底 + 银朱；宋瓷 = 月白底 + 霁青；三套各含深浅</span>
+      </div>
+      <div class="field"><label>深浅</label>
+        <div class="row" role="group" aria-label="深浅">
+          <button class="sm primary" type="button" data-appearance-theme="light" aria-pressed="true">浅色</button>
+          <button class="sm ghost" type="button" data-appearance-theme="dark" aria-pressed="false">深色</button>
+        </div>
+        <span class="hint">默认浅色；侧栏上的 ☀️ / 🌙 按钮和这里是同一个设置</span>
+      </div>
+      <div class="hint" id="appearanceMsg">三套配色各含深浅两种，共 6 种组合。</div>
     </div>
   </div>
 

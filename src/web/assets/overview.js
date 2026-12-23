@@ -4,9 +4,20 @@
 let logEl;
 let logCount = 0;
 
+// 「3d 4h」式的运行时长（tunnels.js 里的 fmtDur 在 IIFE 里拿不到，这里自己写一个）
+function fmtUp(sec) {
+  const n = Math.max(0, Math.floor(Number(sec) || 0));
+  if (!n) return '';
+  const d = Math.floor(n / 86400);
+  const h = Math.floor((n % 86400) / 3600);
+  const m = Math.floor((n % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
 function paintExits(d) {
   const box = $('#exitMini');
-  // v0.29.84：出口列表已并入概览（#tunnelList 由 tunnels.js 渲染），旧的 mini 卡不再存在
   if (!box) return;
   const list = (d.state.tunnels || []);
   if (!list.length) { box.innerHTML = '<div class="empty">还没有隧道出口</div>'; return; }
@@ -15,13 +26,42 @@ function paintExits(d) {
   box.innerHTML = list.map((t) => {
     const rt = rtOf(t.id, d);
     const url = rt.publicUrl || rt.url || '';
+    const up = fmtUp(rt.uptimeSec);
     return `<div class="exit">
       <div class="grow">
         <div class="nm">${esc(t.name)} ${mixedMode ? `<span class="tag">${t.mode === 'named' ? '命名' : '快速'}</span>` : ''}${statusPill(rt.status)}</div>
         ${url ? `<div class="url mono">${esc(url)}</div>` : '<div class="meta">还没有公网地址</div>'}
       </div>
+      ${up ? `<div class="rt"><b>${up}</b><span>已运行</span></div>` : ''}
     </div>`;
   }).join('');
+}
+
+// 路由表的 24h 流量列：/api/routes/stats 的计数（和 /rules 页同一口径）。
+// 先渲染成「—」，数据回来后再就地更新单元格 —— 5 秒轮询重绘会再用缓存填上，不会闪空。
+let routeHits = null;
+let routeHitsAt = 0;
+
+function hitText(id) {
+  if (!id) return '—';
+  const v = routeHits && routeHits[id];
+  return v && Number(v.count) ? Number(v.count).toLocaleString('en-US') : '—';
+}
+
+async function loadRouteHits() {
+  // 5 秒轮询没必要每轮都翻一遍访问日志的统计：拿到一次管 60 秒
+  if (routeHits && Date.now() - routeHitsAt < 60000) return;
+  routeHitsAt = Date.now();
+  try {
+    const d = await api('/api/routes/stats?limit=4000&hours=24');
+    const by = {};
+    (d.routes || []).forEach((r) => { if (r.id) by[r.id] = r; });
+    routeHits = by;
+    $$('#ruleMini [data-rt]').forEach((el) => {
+      const v = by[el.getAttribute('data-rt')];
+      el.textContent = v && Number(v.count) ? Number(v.count).toLocaleString('en-US') : '—';
+    });
+  } catch (_) { /* 统计拿不到就不显示，不影响路由表 */ }
 }
 
 function paintRules(d) {
@@ -57,12 +97,22 @@ function paintRules(d) {
       ? '<span class="tag">按域名直接匹配，从任一出口进来的请求都生效</span>'
       : statusPill(g.status);
     return `<div class="grp"><div class="grp-h"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${head}</div>`
-      + '<div class="tbl-wrap" style="max-height:none"><table><thead><tr><th>路径</th><th>主机</th><th>上游</th></tr></thead><tbody>'
-      + g.items.map((r) => `<tr>
-          <td class="mono">${esc(r.path || '/')}</td>
-          <td class="mono">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="muted">任意主机</span>'}</td>
-          <td class="mono muted">${esc(r.upstream || '')}</td>
-        </tr>`).join('')
+      + '<div class="tbl-wrap" style="max-height:none"><table class="ov-rt"><thead><tr>'
+      + '<th>域名 / 路径</th><th>名称</th><th>主机</th><th>上游</th><th>限流</th><th class="n">24h</th>'
+      + '</tr></thead><tbody>'
+      + g.items.map((r) => {
+        const rl = r.rateLimit && r.rateLimit.enabled ? `${Number(r.rateLimit.rps) || 10}/s` : '';
+        const path = (r.path && r.path !== '/') ? `<span class="p">${esc(r.path)}</span>` : '';
+        const off = r.enabled === false;
+        return `<tr${off ? ' class="muted-row"' : ''}>`
+          + `<td class="hp">${esc(r.host || '*')}${path}</td>`
+          + `<td class="nm2">${esc(r.name || '—')}${off ? ' <span class="tag warn">已停用</span>' : ''}</td>`
+          + `<td class="mono">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="muted">任意主机</span>'}</td>`
+          + `<td class="up muted">${esc(r.upstream || '')}</td>`
+          + `<td class="${rl ? 'lim' : 'muted'}">${rl || '—'}</td>`
+          + `<td class="n" data-rt="${esc(r.id || '')}">${hitText(r.id)}</td>`
+          + '</tr>';
+      }).join('')
       + '</tbody></table></div></div>';
   }).join('');
   const c = d.runtime.caddy || {};
@@ -208,24 +258,58 @@ function barsSvg(keys, series, max, label) {
   return { svg, labels: chartLabels(keys) };
 }
 
+// v6 的流量趋势：面积图（折线 + 半透明渐变面积），错误点用红色竖线标出。
+// 桶中心与 chartLabels 的刻度位置一致（都按 i + 0.5 居中）。
+function areaSvg(keys, values, errs, name) {
+  const n = Math.max(1, keys.length);
+  const max = Math.max(1, ...values) * 1.08;
+  const bw = 100 / n;
+  const cx = (i) => (i + 0.5) * bw;
+  const cy = (v) => CH - (Math.max(0, Math.min(v, max)) / max) * CH;
+  const pts = values.map((v, i) => `${cx(i).toFixed(2)},${cy(v).toFixed(2)}`).join(' ');
+  const area = `0,${CH} ${pts} 100,${CH}`;
+  let marks = '';
+  errs.forEach((e, i) => {
+    if (!e) return;
+    const y0 = cy(values[i]);
+    const y1 = cy(e);
+    marks += `<rect x="${(cx(i) - 0.35).toFixed(2)}" y="${Math.min(y0, y1).toFixed(2)}" width="0.7" height="${Math.max(1.2, Math.abs(y1 - y0)).toFixed(2)}" fill="var(--err)" opacity="0.85"></rect>`;
+  });
+  // 透明命中带 + <title>：鼠标移到某一段就能看到那一个小时的合计与错误数
+  let tips = '';
+  keys.forEach((k, i) => {
+    const hh = `${String(new Date(k).getHours()).padStart(2, '0')}:00`;
+    tips += `<g><title>${hh} · 共 ${values[i]} 次${errs[i] ? ` · 其中错误 ${errs[i]} 次` : ''}</title>`
+      + `<rect x="${(i * bw).toFixed(2)}" y="0" width="${bw.toFixed(2)}" height="${CH}" fill="transparent"></rect></g>`;
+  });
+  return `<svg class="chart" viewBox="0 0 100 ${CH}" preserveAspectRatio="none" role="img" aria-label="${name}">`
+    + `<title>${name}</title><desc>${name}；鼠标悬停可看每个小时的数值</desc>`
+    + '<defs><linearGradient id="ovTrendFill" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0" stop-color="var(--acc)" stop-opacity=".26"></stop>'
+    + '<stop offset="1" stop-color="var(--acc)" stop-opacity="0"></stop></linearGradient></defs>'
+    + gridLines()
+    + `<polygon points="${area}" fill="url(#ovTrendFill)"></polygon>`
+    + `<polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="1.8" stroke-linejoin="round" vector-effect="non-scaling-stroke"></polyline>`
+    + marks + tips
+    + '</svg>';
+}
+
 function drawTrend(buckets) {
   const box = $('#trendBox');
   const n = buckets.length;
   if (!n) { box.innerHTML = '<div class="empty">还没有流量数据（有访问后这里会自动出现）</div>'; return; }
-  const max = Math.max(1, ...buckets.map((b) => b.total)) * 1.08;
   const keys = buckets.map((b) => b.t);
-  const total = buckets.reduce((a, b) => a + b.total, 0);
-  const err = buckets.reduce((a, b) => a + b.err, 0);
-  const peak = Math.max(0, ...buckets.map((b) => b.total));
-  const c = barsSvg(keys, [
-    { values: buckets.map((b) => b.total), color: 'var(--acc)', opacity: 0.85, name: '合计', unit: ' 次' },
-    { values: buckets.map((b) => b.err), color: 'var(--err)', opacity: 0.95, name: '其中错误' },
-  ], max, `最近 ${n} 小时访问量柱状图：合计 ${total} 次，其中错误 ${err} 次，峰值 ${peak} 次/小时`);
-  box.innerHTML = `${c.svg}${c.labels}
+  const vals = buckets.map((b) => Number(b.total) || 0);
+  const errs = buckets.map((b) => Number(b.err) || 0);
+  const total = vals.reduce((a, b) => a + b, 0);
+  const err = errs.reduce((a, b) => a + b, 0);
+  const peak = Math.max(0, ...vals);
+  const name = `最近 ${n} 小时访问量面积图：合计 ${total} 次，其中错误 ${err} 次，峰值 ${peak} 次/小时`;
+  box.innerHTML = `${areaSvg(keys, vals, errs, name)}${chartLabels(keys)}
     <div class="chart-sum">
       <span class="tag">合计 <b>${total}</b> 次</span>
       <span class="tag ${err ? 'err' : ''}">错误 <b>${err}</b> 次${total ? `（${Math.round((err / total) * 100)}%）` : ''}</span>
-      <span class="tag">峰值 <b>${Math.max(0, ...buckets.map((b) => b.total))}</b>/小时</span>
+      <span class="tag">峰值 <b>${peak}</b>/小时</span>
     </div>`;
 }
 
@@ -721,6 +805,7 @@ async function refresh() {
     paintHealth(d);
     paintExits(d);
     paintRules(d);
+    loadRouteHits();
     await paintStats(d);
     paintStandbyBar(d);
     paintRecoverBar(d);

@@ -7,16 +7,27 @@
  * CSP 不允许内联脚本，所以这十几行只能走外部文件。
  *
  * 内容三件事：
- *   1. 读 localStorage 的 cfp-theme，没有就跟系统偏好（prefers-color-scheme）；
+ *   1. 读 localStorage 的 cfp-theme / cfp-palette（v6 三配色），没有就给默认：
+ *      浅色 + 青花。**不跟 prefers-color-scheme**——面板默认就是浅色青花，
+ *      系统开暗色不该把首访页面翻黑；
  *   2. 写 window.__CFP_LANG（当前语言）；
  *   3. 写 window.__CFP_DICT（前端字典，供 app.js 的 dictLookup 查表）。
  */
 const zlib = require('zlib');
 
 const THEME_BOOT =
-  'try{var t=localStorage.getItem("cfp-theme");'
-  + 'if(!t)t=(window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";'
-  + 'document.documentElement.setAttribute("data-theme",t)}catch(e){}';
+  'try{var d=document.documentElement;'
+  + 'var t=localStorage.getItem("cfp-theme");'
+  + 'if(t!=="light"&&t!=="dark")t="light";'
+  + 'd.setAttribute("data-theme",t);'
+  + 'var p=localStorage.getItem("cfp-palette");'
+  + 'if(p!=="shuimo"&&p!=="songci")p="qinghua";'
+  + 'd.setAttribute("data-palette",p);'
+  // 浏览器地址栏颜色跟当前配色/深浅走（三套配色的浅/深 --bg 值）
+  + 'var mc={qinghua:{light:"#fffef9",dark:"#0f1423"},shuimo:{light:"#f7f4ed",dark:"#36282b"},songci:{light:"#eef7f2",dark:"#15231b"}};'
+  + 'var m=document.querySelector(\'meta[name="theme-color"]\');'
+  + 'if(m)m.setAttribute("content",(mc[p]||mc.qinghua)[t]);'
+  + '}catch(e){}';
 
 /**
  * @param {import('http').IncomingMessage} req

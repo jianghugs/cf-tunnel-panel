@@ -1,28 +1,103 @@
-<div class="topbar">
-  <div class="t"><h1>域名映射</h1><div class="sub">一行 = 一个域名指向一个服务；没登记过域名的访问一律 404</div></div>
-  <div class="tools">
-    <button class="sm primary" id="btnQuickDomain" title="自动建 DNS、加隧道、建规则，一步到位">＋ 添加域名</button>
-    <button class="sm ghost" id="btnSim">模拟匹配</button>
-    <button class="sm primary" id="btnSave">保存映射</button>
-  </div>
-</div>
+<style>
+/* v6 规则页：一张表 + 选中行详情 + 模拟匹配（只作用于本页 .rl-page） */
+.rl-page .ph{margin-bottom:2px}
+.rl-page .fbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px 10px}
+.rl-page .srch{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel3);color:var(--dim);width:280px;max-width:100%}
+.rl-page .srch svg{width:14px;height:14px;flex:none}
+.rl-page .srch input{border:0;background:transparent;padding:0;height:auto;min-height:0;font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-xs);box-shadow:none;width:100%}
+.rl-page .srch input:focus{box-shadow:none}
+.rl-page .rl-seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:var(--fs-2xs);padding:0;background:transparent;gap:0}
+.rl-page .rl-seg button{border:0;background:transparent;border-radius:0;min-height:30px;padding:3px 9px;font-size:var(--fs-2xs);color:var(--dim);gap:4px;font-weight:500}
+.rl-page .rl-seg button:hover:not(:disabled){background:var(--panel2);border-color:transparent;color:var(--fg)}
+.rl-page .rl-seg button.on{background:var(--acc-soft);color:var(--acc);font-weight:600}
+.rl-page .rl-seg b{font-family:ui-monospace,Menlo,monospace;font-weight:500}
+.rl-page .stamp{font-size:var(--fs-2xs);color:var(--dim);font-family:ui-monospace,Menlo,monospace;margin-left:auto}
+.rl-page #ruleCard{overflow:visible}
+.rl-page .rl-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.rl-page .rl-table thead th{position:static;background:transparent;padding:6px 10px 8px;font-weight:500;font-size:var(--fs-2xs);color:var(--dim);border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+.rl-page .rl-table thead th.rl-idx{width:46px}
+.rl-page .rl-table thead th:first-child,.rl-page .rl-table tbody td:first-child{padding-left:16px}
+.rl-page .rl-table thead th:last-child,.rl-page .rl-table tbody td:last-child{padding-right:16px}
+.rl-page .rl-table tbody.grp{display:table-row-group}
+.rl-page .rl-table .grp + .grp{margin-top:0}
+.rl-page .rl-table tr.grp-h{display:table-row}
+.rl-page .rl-table tr.grp-h td{padding:14px 16px 5px;border-bottom:0;background:transparent;font-size:var(--fs-xs);color:var(--dim)}
+.rl-page .rl-table tr.grp-h td b{font-size:var(--fs-md);color:var(--fg);font-weight:600;margin-right:6px}
+.rl-page .rl-table tr.grp-h td .tag{margin-left:6px}
+.rl-page .rl-table tr.rule{cursor:pointer;border:0;margin:0;border-radius:0;background:transparent;transition:none}
+.rl-page .rl-table tr.rule:hover{border-color:transparent}
+.rl-page .rl-table tr.rule > td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:middle;background:transparent;white-space:nowrap}
+.rl-page .rl-table tr.rule:hover > td{background:var(--panel2)}
+.rl-page .rl-table tr.rule.cur > td{background:var(--acc-soft)}
+.rl-page .rl-table tr.rule[data-focused] > td{background:var(--acc-soft)}
+.rl-page .rl-table tr.rule[data-focused] > td:first-child{box-shadow:inset 3px 0 0 var(--acc)}
+.rl-page .rl-table tr.rule.off{opacity:.66}
+.rl-page .rl-table tr.rule.off .badge-host{text-decoration:line-through}
+.rl-page .rl-table tr.rule-b{display:none}
+.rl-page .rl-table tr.rule.open + tr.rule-b{display:table-row}
+.rl-page .rl-table tr.rule-b > td{padding:0;border-bottom:1px solid var(--line);background:var(--panel2)}
+.rl-page .rule-b-in{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.rl-page .rl-idx{white-space:nowrap}
+.rl-page .rl-idx .n{font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-2xs);color:var(--dim);margin-left:4px;font-variant-numeric:tabular-nums}
+.rl-page .rl-table .badge-host{font-size:var(--fs-sm);font-weight:600;color:var(--fg);background:transparent;border:0;padding:0;max-width:360px}
+.rl-page .rl-name input{border-color:transparent;background:transparent;padding:4px 6px;min-height:28px;font-size:var(--fs-sm);max-width:280px}
+.rl-page .rl-name input:hover{border-color:var(--line)}
+.rl-page .rl-name input:focus{border-color:var(--acc);background:var(--panel)}
+.rl-page .rl-up .mono{font-size:var(--fs-xs);color:var(--fg-2)}
+.rl-page .rl-lim .lim{font:600 var(--fs-xs) ui-monospace,Menlo,monospace;color:var(--warn)}
+.rl-page .rl-st .st-on{color:var(--ok);font-size:var(--fs-xs);font-weight:600}
+.rl-page .rl-st .hits{display:inline-flex;margin-left:6px;font-size:var(--fs-2xs)}
+.rl-page .rl-act{width:1%;white-space:nowrap}
+.rl-page .rl-acts{display:flex;align-items:center;gap:4px;justify-content:flex-end}
+.rl-page .rl-acts .sm,.rl-page .rl-acts .btn{min-height:26px;padding:3px 7px;font-size:var(--fs-2xs);gap:3px}
+.rl-page .fhint{padding:9px 16px 12px;font-size:var(--fs-2xs);color:var(--dim);border-top:1px solid var(--line);line-height:1.7}
+.rl-page .fhint code{font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-2xs)}
+.rl-page .rl-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1000px){.rl-page .rl-two{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){.rl-page .rl-scroll{overflow-x:auto}.rl-page .rl-table{min-width:780px}}
+.rl-page .h2m{font-size:var(--fs-xs);color:var(--dim);font-weight:400;margin-left:2px}
+.rl-page .kv{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px dotted var(--line2);font-size:var(--fs-xs);color:var(--dim)}
+.rl-page .kv:last-child{border-bottom:0}
+.rl-page .kv b{font-weight:500;color:var(--fg);font-family:ui-monospace,Menlo,monospace;font-size:var(--fs-xs);text-align:right;word-break:break-all}
+.rl-page .fld{margin:0 0 10px}
+.rl-page .fld label{display:block;font-size:var(--fs-2xs);color:var(--dim);margin-bottom:4px}
+.rl-page .res{margin-top:10px;border-left:2px solid var(--acc);background:var(--acc-soft);padding:8px 10px;border-radius:0 8px 8px 0;font-size:var(--fs-xs)}
+.rl-page .rl-dact .sm,.rl-page .rl-dact .btn{min-height:28px;padding:3px 9px;font-size:var(--fs-xs)}
+</style>
 
-<div class="content stack">
+<div class="content stack rl-page">
+  <div class="ph">
+    <div>
+      <h1>代理规则</h1>
+      <div class="sub">域名 + 路径 → 上游，越靠上越先匹配 · <span id="scopeTag">—</span></div>
+    </div>
+    <div class="r">
+      <button class="btn ghost" id="btnSim">模拟匹配</button>
+      <button class="btn" id="btnSave">保存映射</button>
+      <button class="btn primary" id="btnQuickDomain" title="自动建 DNS、加隧道、建规则，一步到位">＋ 新建规则</button>
+    </div>
+  </div>
+
   <div id="warns" class="stack"></div>
 
-  <div class="card flush">
-    <div class="hd">
-      <h2>域名列表</h2>
-      <span class="sub" id="scopeTag"></span>
-      <div class="right">
-        <input id="ruleFilter" placeholder="搜域名 / 上游 / 名字" style="width:190px" aria-label="过滤规则" />
-        <button class="sm ghost" id="btnMore" aria-expanded="false" aria-controls="moreBox" title="命中统计时间窗、粘贴导入、批量工具">更多 ▾</button>
-        <span class="tag warn hidden" id="rulesDirty">有未保存的改动</span>
+  <div class="card flush" id="ruleCard">
+    <div class="fbar">
+      <label class="srch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="ruleFilter" placeholder="搜索域名、上游、端口" aria-label="过滤规则" />
+      </label>
+      <div class="rl-seg" id="ruleSeg" role="group" aria-label="快速筛选">
+        <button type="button" class="on" data-seg="all">全部 <b id="segAll">0</b></button>
+        <button type="button" data-seg="rate">带限流 <b id="segRate">0</b></button>
+        <button type="button" data-seg="unbound">未绑定隧道 <b id="segUnbound">0</b></button>
       </div>
+      <span class="tag warn hidden" id="rulesDirty">有未保存的改动</span>
+      <span class="stamp" id="rulesSaved"></span>
+      <button class="sm ghost" id="btnMore" aria-expanded="false" aria-controls="moreBox" title="命中统计时间窗、粘贴导入、批量工具">更多 ▾</button>
     </div>
     <div id="moreBox" class="more-box hidden">
       <span class="sub">命中统计</span>
-      <select id="hitHours" aria-label="命中统计时间窗" title="规则卡上的命中/错误/p95 按这个时间窗统计">
+      <select id="hitHours" aria-label="命中统计时间窗" title="规则表上的命中/错误/p95 按这个时间窗统计">
         <option value="1">最近 1 小时</option>
         <option value="6" selected>最近 6 小时</option>
         <option value="24">最近 24 小时</option>
@@ -31,7 +106,7 @@
       <button class="sm ghost" id="btnExportAll" title="把当前所有映射复制成 JSON（口令不入剪贴板）">复制全部</button>
     </div>
     <div class="bd">
-      <div id="importBox" class="hidden" style="margin-bottom:10px">
+      <div id="importBox" class="hidden" style="margin:10px 16px">
         <textarea id="importText" rows="5" placeholder='粘贴一条映射的 JSON，例如 {"name":"相册","host":"photo.jianghugs.shop","upstream":"http://127.0.0.1:2283"}' aria-label="规则 JSON"></textarea>
         <div class="row" style="margin-top:8px">
           <button class="sm primary" id="btnDoImport">导入</button>
@@ -48,7 +123,34 @@
         <button class="sm danger" data-batch="del">删除</button>
         <button class="sm ghost" data-batch="clear">取消选择</button>
       </div>
-      <div id="ruleList"></div>
+      <div class="rl-scroll" id="ruleList"></div>
+      <div class="fhint">
+        序号 = 优先级：一条请求从上往下找第一条命中的规则，越靠上越先匹配。点一行看详情，点 <code>▸</code> 展开编辑；改完记得「保存映射」。
+      </div>
+    </div>
+  </div>
+
+  <div class="rl-two">
+    <div class="card" id="ruleDetailCard">
+      <div class="hd">
+        <div><h2 id="ruleDetailTitle">选中行</h2><div class="sub" id="ruleDetailSub">点表格里的一行查看这条规则的详情</div></div>
+        <div class="right rl-dact">
+          <button class="sm ghost" id="btnDetailEdit" title="展开这条规则的编辑区">编辑</button>
+          <button class="sm ghost" id="btnDetailDup" title="复制这条规则">复制</button>
+          <button class="sm danger" id="btnDetailDel" title="删除这条规则">删除</button>
+        </div>
+      </div>
+      <div class="bd" id="ruleDetailBody"><div class="empty">点表格里的一行查看这条规则的详情</div></div>
+    </div>
+
+    <div class="card" id="simCard">
+      <div class="hd"><h2>模拟匹配</h2><div class="sub">不改配置，先看这个域名会被哪条规则接住</div></div>
+      <div class="bd">
+        <div class="fld"><label for="simHost">域名（可留空）</label><input id="simHost" placeholder="dsh.example.com" /></div>
+        <div class="fld"><label for="simMethod">方法</label><input id="simMethod" value="GET" aria-label="请求方法" /></div>
+        <div class="row"><button class="sm primary" id="btnSimRun">看命中哪条</button></div>
+        <div id="simOut"></div>
+      </div>
     </div>
   </div>
 
@@ -71,18 +173,6 @@
         <div class="hint err hidden" id="qdErr" role="alert"></div>
         <div class="row"><button class="primary" id="qdGo">创建</button><button class="ghost" id="qdCancel">取消</button></div>
       </div>
-    </div>
-  </div>
-
-  <div class="card" id="simCard">
-    <div class="hd"><h2>模拟匹配</h2><div class="sub">不改配置，先看这个域名会被哪条规则接住</div></div>
-    <div class="bd stack">
-      <div class="form-grid">
-        <div class="field"><label>域名（可留空）</label><input id="simHost" placeholder="dsh.example.com" /></div>
-        <div class="field"><label>方法</label><input id="simMethod" value="GET" aria-label="请求方法" /></div>
-      </div>
-      <div class="row"><button class="sm" id="btnSimRun">看命中哪条</button></div>
-      <div id="simOut"></div>
     </div>
   </div>
 </div>

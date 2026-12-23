@@ -6,8 +6,18 @@ let ST = null;
 let rules = [];
 let filterText = '';
 let dirty = false;
+let quickFilter = 'all';   // all | rate | unbound（表格上方分段筛选）
+let selectedIdx = -1;      // 表格里选中的行（详情卡跟着它变）
+let hitMap = {};           // 规则 id → 命中统计（/api/routes/stats）
+let savedAt = '';          // 最近一次保存的 HH:MM
 const openRules = new Set(); // 展开中的规则（默认全部收起）
 const selectedRules = new Set(); // 批量操作勾选中的规则下标
+
+function hitHours() {
+  const sel = $('#hitHours');
+  const v = Number(sel && sel.value);
+  return v || 6;
+}
 
 const NEW_RULE = () => ({
   id: '', name: '', enabled: true, tunnelId: '', host: '', path: '/', matchMethod: '',
@@ -53,39 +63,43 @@ function exitInfoOf(r) {
 }
 
 function ruleHtml(r, i) {
-  // 出口不再画在卡片里 —— 列表已经按出口分组，组头写着呢，卡片上重复一遍只是挤宽度
+  // v6：一行一条规则（表格）。序号 = 优先级（rules 数组下标 + 1）；
+  // 展开的编辑区是紧跟其后的 <tr class="rule-b">，两行用同一个 data-i 对上。
   const auth = r.basicAuth || {};
   const off = r.enabled === false;
   const openKey = r.id || ('i' + i);
   const open = openRules.has(openKey);
   const isInner = /^(127\.0\.0\.1|localhost|::1)$/i.test(String(r.host || '').trim());
   const openUrl = r.host && !isInner ? `https://${r.host}` : '';
-  return `<div class="rule${off ? ' off' : ''}${open ? ' open' : ''}${isInner ? ' rule-inner' : ''}" data-i="${i}">
-    <div class="rule-h">
-      <label class="sel" title="勾选这条规则，配合上方批量操作"><input class="chk ruleSel" type="checkbox" data-sel="${i}" ${selectedRules.has(i) ? 'checked' : ''} /></label>
+  const rl = r.rateLimit || {};
+  const lim = rl.enabled ? `<span class="lim">${esc(rl.rps || 0)}/s</span>` : '<span class="muted">—</span>';
+  const stTag = off
+    ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>'
+    : '<span class="st-on">启用</span>';
+  return `<tr class="rule${off ? ' off' : ''}${open ? ' open' : ''}${isInner ? ' rule-inner' : ''}${selectedIdx === i ? ' cur' : ''}" data-i="${i}">
+    <td class="rl-idx"><label class="sel" title="勾选这条规则，配合上方批量操作"><input class="chk ruleSel" type="checkbox" data-sel="${i}" ${selectedRules.has(i) ? 'checked' : ''} /></label><span class="n" title="优先级：越靠上越先匹配">${i + 1}</span></td>
+    <td class="rl-hp">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}</td>
+    <td class="rl-name"><input data-k="name" value="${esc(r.name || '')}" placeholder="备注名（可留空）" title="${esc(r.name || '')}" aria-label="规则名称" /></td>
+    <td class="rl-up"><span class="mono">${esc(r.upstream || '未填上游')}</span>${upDot(r.upstream)}</td>
+    <td class="rl-lim">${lim}</td>
+    <td class="rl-st">${stTag}${isInner ? ' <span class="tag mono" title="内部用途，删了 Prometheus 会抓不到指标">内部</span>' : ''}<span class="tag mono hits hidden" data-hits="${esc(r.id || '')}" title="最近访问日志里命中这条规则的次数（含 p95 耗时）"></span></td>
+    <td class="rl-act"><div class="rl-acts">
       <button class="sm ghost rule-tg" data-act="tg" aria-expanded="${open ? 'true' : 'false'}" title="展开 / 收起这条规则的详细设置">${open ? '▾' : '▸'}</button>
-      ${off ? '<span class="tag warn" title="这条规则已停用，访客不会命中，但它还留在列表里">已停用</span>' : ''}
-      ${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="tag mono" title="不绑域名：匹配任意 Host（Prometheus 抓 /metrics 就靠这条）">*</span>'}
-      <input data-k="name" value="${esc(r.name || '')}" placeholder="备注名（可留空）" title="${esc(r.name || '')}" style="max-width:150px" />
-      ${isInner ? '<span class="tag mono" title="内部用途，删了 Prometheus 会抓不到指标">内部</span>' : ''}
-      <span class="mono muted" style="font-size:11.5px">→ ${esc(r.upstream || '未填上游')}${upDot(r.upstream)}</span>
-      <span class="tag mono hits hidden" data-hits="${esc(r.id || '')}" title="最近访问日志里命中这条规则的次数（含 p95 耗时）"></span>
-      <div class="right row">
-        ${openUrl ? `<a class="sm ghost" href="${esc(openUrl)}" target="_blank" rel="noopener" title="在新标签打开 ${esc(r.host)}">打开 ↗</a>` : '<span class="sm ghost ph-invis" aria-hidden="true">打开 ↗</span>'}
-        <div class="menu">
-          <button class="sm ghost" data-menu="1" aria-haspopup="true" aria-expanded="false" title="测上游 / 复制 / 导出">操作 ⋯</button>
-          <div class="menu-pop hidden">
-            <button type="button" data-act="test">测上游连通性</button>
-            <button type="button" data-act="dup">复制这条规则</button>
-            <button type="button" data-act="exp">导出这条规则</button>
-            <button type="button" data-act="scope1">换出口 ⋯</button>
-            <button type="button" data-act="toggle">${r.enabled !== false ? '禁用这条规则' : '启用这条规则'}</button>
-          </div>
+      ${openUrl ? `<a class="sm ghost" href="${esc(openUrl)}" target="_blank" rel="noopener" title="在新标签打开 ${esc(r.host)}">打开 ↗</a>` : '<span class="sm ghost ph-invis" aria-hidden="true">打开 ↗</span>'}
+      <div class="menu">
+        <button class="sm ghost" data-menu="1" aria-haspopup="true" aria-expanded="false" title="测上游 / 复制 / 导出">操作 ⋯</button>
+        <div class="menu-pop hidden">
+          <button type="button" data-act="test">测上游连通性</button>
+          <button type="button" data-act="dup">复制这条规则</button>
+          <button type="button" data-act="exp">导出这条规则</button>
+          <button type="button" data-act="scope1">换出口 ⋯</button>
+          <button type="button" data-act="toggle">${r.enabled !== false ? '禁用这条规则' : '启用这条规则'}</button>
         </div>
-        <button class="sm danger" data-act="del" title="删除">删</button>
       </div>
-    </div>
-    <div class="rule-b">
+      <button class="sm danger" data-act="del" title="删除">删</button>
+    </div></td>
+  </tr>
+  <tr class="rule-b" data-i="${i}"><td colspan="7"><div class="rule-b-in">
       <div class="form-grid">
         <div class="field"><label>域名</label><input data-k="host" value="${esc(r.host || '')}" placeholder="app.example.com（必填；留空只给 Prometheus 那类内部抓取用）" /></div>
         <div class="field"><label>上游</label><input data-k="upstream" value="${esc(r.upstream || '')}" placeholder="http://127.0.0.1:8080" /></div>
@@ -124,8 +138,7 @@ function ruleHtml(r, i) {
         </div>
       </details>
       <div class="hint probe hidden"></div>
-    </div>
-  </div>`;
+    </div></td></tr>`;
 }
 
 // 最近 1 小时（实际上是「当前访问日志窗口」）每条规则命中次数 + p95
@@ -147,6 +160,7 @@ async function loadHits() {
     const d = await api(`/api/routes/stats?limit=4000&hours=${hitHours()}`);
     const by = {};
     (d.routes || []).forEach((r) => { if (r.id) by[r.id] = r; });
+    hitMap = by;
     document.querySelectorAll('#ruleList [data-hits]').forEach((el) => {
       const id = el.getAttribute('data-hits');
       const v = by[id];
@@ -156,10 +170,13 @@ async function loadHits() {
       el.className = `tag mono hits ${bad ? 'warn' : 'ok'}`;
       el.classList.remove('hidden');
     });
+    paintDetailHits();
   } catch (_) { /* 统计拿不到就不显示，不影响规则编辑 */ }
 }
 
 function matchFilter(r) {
+  if (quickFilter === 'rate' && !(r.rateLimit && r.rateLimit.enabled)) return false;
+  if (quickFilter === 'unbound' && exitInfoOf(r)) return false;
   const q = filterText.trim().toLowerCase();
   if (!q) return true;
   const hay = [r.name, r.path, r.upstream, r.host, r.note, (r.backupUpstream || '')].join(' ').toLowerCase();
@@ -186,6 +203,52 @@ function groupOf(list) {
   return out;
 }
 
+function selectRule(i) {
+  if (!(i >= 0 && i < rules.length)) return;
+  selectedIdx = i;
+  $$('#ruleList .rule').forEach((row) => row.classList.toggle('cur', parseInt(row.dataset.i, 10) === i));
+  renderDetail();
+}
+
+function paintDetailHits() {
+  const el = $('#ruleDetailHits');
+  if (!el) return;
+  const r = rules[selectedIdx];
+  const v = r && hitMap[r.id];
+  if (!v || !v.count) { el.textContent = '—'; return; }
+  const bad = (v.s5 || 0) + (v.s4 || 0);
+  el.textContent = `命中 ${v.count} 次${bad ? ` · 错误 ${bad}` : ''} · p95 ${v.p95 || 0}ms`;
+}
+
+// 选中行详情卡：点表格一行（或 ?focus 定位）时跟着变
+function renderDetail() {
+  const box = $('#ruleDetailBody');
+  const title = $('#ruleDetailTitle');
+  const sub = $('#ruleDetailSub');
+  if (!box || !title) return;
+  if (selectedIdx < 0 || selectedIdx >= rules.length) {
+    title.textContent = '选中行';
+    if (sub) sub.textContent = '点表格里的一行查看这条规则的详情';
+    box.innerHTML = '<div class="empty">点表格里的一行查看这条规则的详情</div>';
+    return;
+  }
+  const r = rules[selectedIdx];
+  const host = String(r.host || '').trim() || '*';
+  const ei = exitInfoOf(r);
+  const rl = r.rateLimit || {};
+  title.textContent = `第 ${selectedIdx + 1} 条 · ${host}`;
+  if (sub) sub.textContent = '选中行 · 点「编辑」展开完整设置';
+  box.innerHTML = `
+    <div class="kv"><span>规则 ID</span><b>${esc(r.id || '（保存后生成）')}</b></div>
+    <div class="kv"><span>Caddy 匹配</span><b>host=${esc(host)} · path=/</b></div>
+    <div class="kv"><span>上游</span><b>${esc(r.upstream || '未填')}</b></div>
+    <div class="kv"><span>限流</span><b>${rl.enabled ? `${esc(rl.rps || 0)} 次/秒` : '未开启'}</b></div>
+    <div class="kv"><span>所属出口</span><b>${ei ? esc(ei.name) : '全局（所有出口）'}</b></div>
+    <div class="kv"><span>状态</span><b>${r.enabled === false ? '已停用' : '启用'}</b></div>
+    <div class="kv"><span>最近 ${hitHours()} 小时</span><b id="ruleDetailHits">—</b></div>`;
+  paintDetailHits();
+}
+
 function render() {
   const shown = [];
   let total = 0;
@@ -194,27 +257,49 @@ function render() {
     if (matchFilter(r)) shown.push({ r, i });
   });
   const groups = shown.length ? groupOf(shown) : [];
-  $('#ruleList').innerHTML = shown.length
-    ? groups.map((g) => {
-      const stTag = g.unbound
-        ? '<span class="muted grp-note">按域名直接匹配，从任一出口进来的请求都生效</span>'
-        : (g.status === 'running'
-          ? '<span class="tag ok">运行中</span>'
-          : `<span class="tag warn">${g.status === 'stopped' ? '未启动' : esc(g.status || '未知')}</span>`);
-      return `<div class="grp"><div class="grp-h"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${stTag}</div>`
-        + g.items.map((it) => ruleHtml(it.r, it.i)).join('') + '</div>';
-    }).join('')
-    : (total
-      ? `<div class="empty"><span class="big">🔍</span>没有匹配「${esc(filterText)}」的规则（共 ${total} 条）</div>`
-      : `<div class="empty"><span class="big">⌘</span>还没有映射，点右上角「＋ 添加域名」加一个</div>`);
+  // 分段筛选的计数（全部 / 带限流 / 未绑定隧道）
+  const segN = {
+    all: rules.length,
+    rate: rules.filter((r) => r.rateLimit && r.rateLimit.enabled).length,
+    unbound: rules.filter((r) => !exitInfoOf(r)).length,
+  };
+  $$('#ruleSeg [data-seg]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.seg === quickFilter);
+    const n = b.querySelector('b');
+    if (n) n.textContent = String(segN[b.dataset.seg] || 0);
+  });
+  if (selectedIdx >= rules.length) selectedIdx = rules.length - 1;
+  if (selectedIdx < 0 && rules.length) selectedIdx = 0;
+  let focusAt = -1;
   if (stickyFocus) {
     const at = rules.findIndex((r) => r.id === stickyFocus);
-    const el = at >= 0 ? document.querySelector(`#ruleList .rule[data-i="${at}"]`) : null;
-    if (el) el.setAttribute('data-focused', '1');
-    else stickyFocus = '';   // 规则被删了或换了作用域
+    if (at >= 0) { focusAt = at; selectedIdx = at; } else stickyFocus = '';   // 规则被删了或换了作用域
   }
-  $('#scopeTag').textContent = `共 ${rules.length} 条映射`;
+  $('#ruleList').innerHTML = shown.length
+    ? `<table class="rt rl-table"><thead><tr>
+        <th class="rl-idx" title="优先级：越靠上越先匹配">#</th>
+        <th>域名 / 路径</th><th>名称</th><th>上游</th><th>限流</th><th>状态</th><th><span class="sr-only">操作</span></th>
+      </tr></thead>`
+      + groups.map((g) => {
+        const stTag = g.unbound
+          ? '<span class="muted grp-note">按域名直接匹配，从任一出口进来的请求都生效</span>'
+          : (g.status === 'running'
+            ? '<span class="tag ok">运行中</span>'
+            : `<span class="tag warn">${g.status === 'stopped' ? '未启动' : esc(g.status || '未知')}</span>`);
+        return `<tbody class="grp"><tr class="grp-h"><td colspan="7"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${stTag}</td></tr>`
+          + g.items.map((it) => ruleHtml(it.r, it.i)).join('') + '</tbody>';
+      }).join('')
+      + '</table>'
+    : (total
+      ? `<div class="empty"><span class="big">🔍</span>没有匹配${filterText.trim() ? `「${esc(filterText)}」` : ''}的规则（共 ${total} 条）</div>`
+      : `<div class="empty"><span class="big">⌘</span>还没有映射，点右上角「＋ 新建规则」加一个</div>`);
+  if (focusAt >= 0) {
+    const el = document.querySelector(`#ruleList .rule[data-i="${focusAt}"]`);
+    if (el) el.setAttribute('data-focused', '1');
+  }
+  $('#scopeTag').textContent = `共 ${rules.length} 条映射` + (rules.length ? ` · 启用 ${rules.filter((r) => r.enabled !== false).length} 条` : '');
   renderWarns();
+  renderDetail();
   loadHits();
   syncBatchBar();
 }
@@ -231,6 +316,7 @@ function focusRule() {
   // 不再有作用域切换：这条规则一定在列表里
   const el = document.querySelector(`#ruleList .rule[data-i="${idx}"]`);
   if (el) {
+    selectRule(idx);
     if (el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.setAttribute('data-focused', '1');
     stickyFocus = focusId;
@@ -292,9 +378,17 @@ function markDirty() {
   $('#rulesDirty').classList.remove('hidden');
 }
 
+function paintSaved() {
+  const el = $('#rulesSaved');
+  if (el) el.textContent = savedAt ? ('最近保存 ' + savedAt) : '';
+}
+
 function collectRule(el, i) {
-  const g = (k) => { const n = el.querySelector('[data-k="' + k + '"]'); return n ? n.value : ''; };
-  const chk = (k) => { const n = el.querySelector('[data-k="' + k + '"]'); return n ? n.checked : false; };
+  // v6 表格：主行（.rule）只放名称输入框，其余字段在紧跟着的展开行（.rule-b）里
+  const b = (el.nextElementSibling && el.nextElementSibling.classList.contains('rule-b')) ? el.nextElementSibling : null;
+  const node = (k) => el.querySelector('[data-k="' + k + '"]') || (b ? b.querySelector('[data-k="' + k + '"]') : null);
+  const g = (k) => { const n = node(k); return n ? n.value : ''; };
+  const chk = (k) => { const n = node(k); return n ? n.checked : false; };
   const r = rules[i] || NEW_RULE();
   const pass = g('authPass');
   return {
@@ -342,6 +436,8 @@ async function save(force) {
     dirty = false;
     if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('rules', false);
     $('#rulesDirty').classList.add('hidden');
+    savedAt = new Date().toTimeString().slice(0, 5);
+    paintSaved();
     toast(`已保存 ${rules.length} 条规则` + (d.caddy && d.caddy.ok ? '' : '（Caddy 下发失败，看日志）'), d.caddy && d.caddy.ok ? 'ok' : 'err');
     await refresh(true);
   } catch (e) {
@@ -381,12 +477,13 @@ function addRule(tpl) {
   }
   rules.push(r);
   openRules.add(r.id);
+  selectedIdx = rules.length - 1;
   markDirty();
   render();
   const el = $('#ruleList .rule[data-i="' + (rules.length - 1) + '"]');
   if (el) {
     if (el.scrollIntoView) el.scrollIntoView({ block: 'center' });
-    const inp = el.querySelector('[data-k="path"]');
+    const inp = el.querySelector('[data-k="name"]');
     if (inp) inp.focus();
   }
   if (tpl && tpl.sensitive) toast('已添加。这条会暴露敏感服务，记得填认证或 IP 白名单', 'ok');
@@ -394,6 +491,15 @@ function addRule(tpl) {
 
 document.addEventListener('DOMContentLoaded', () => {
   $('#ruleFilter').addEventListener('input', (e) => { filterText = e.target.value; render(); });
+
+  // 表格上方的分段筛选：全部 / 带限流 / 未绑定隧道
+  const seg = $('#ruleSeg');
+  if (seg) seg.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-seg]');
+    if (!b) return;
+    quickFilter = b.dataset.seg;
+    render();
+  });
 
   // 模板下拉已随「＋ 添加规则」一起撤掉（模板都是路径类的，现在的模型是一条域名对一条）
   // 入口统一收在「＋ 添加域名」里：手动加一条没有 DNS 的域名只会得到打不开的配置
@@ -448,9 +554,23 @@ document.addEventListener('DOMContentLoaded', () => {
       render();
     });
   }
-  $('#ruleList').addEventListener('input', (e) => { if (e.target.closest('.rule')) markDirty(); });
+  // v6 表格：编辑区（.rule-b）是主行（.rule）的下一行兄弟，两处输入都归同一条规则
+  const rowOf = (t) => {
+    if (!t || !t.closest) return null;
+    const r0 = t.closest('.rule');
+    if (r0) return r0;
+    const b0 = t.closest('.rule-b');
+    return b0 ? b0.previousElementSibling : null;
+  };
+  $('#ruleList').addEventListener('input', (e) => {
+    const row = rowOf(e.target);
+    if (!row) return;
+    markDirty();
+    const ri = parseInt(row.dataset.i, 10);
+    if (ri !== selectedIdx) selectRule(ri);
+  });
   $('#ruleList').addEventListener('change', (e) => {
-    const el = e.target.closest('.rule');
+    const el = rowOf(e.target);
     if (!el) return;
     if (e.target.dataset.k === 'tunnelId') {
       const i = parseInt(el.dataset.i, 10);
@@ -498,14 +618,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const b = e.target.closest('[data-act]');
     if (!b) {
-      const hd = e.target.closest('.rule-h');
-      if (hd && !e.target.closest('input,select,textarea,a,[data-menu]')) toggleRule(hd.parentNode);
+      const row = e.target.closest('.rule');
+      if (row && !e.target.closest('input,select,textarea,a,button,label,[data-menu]')) {
+        selectRule(parseInt(row.dataset.i, 10));
+      }
       return;
     }
     const card = b.closest('.rule');
     const i = parseInt(card.dataset.i, 10);
     const action = b.dataset.act;
     if (action === 'tg') {
+      selectRule(i);
       toggleRule(card);
       return;
     }
@@ -673,13 +796,37 @@ document.addEventListener('DOMContentLoaded', () => {
     syncFromDom();
     try {
       const d = await api('/api/match', { method: 'POST', body: { path: '/', host: $('#simHost').value.trim(), method: $('#simMethod').value.trim() || 'GET' } });
-      $('#simOut').innerHTML = d.matched
-        ? `<div class="hint ok">命中第 ${d.index + 1} 条「${esc(d.matched.name || d.matched.path)}」 → <span class="mono">${esc(d.matched.upstream)}</span>${d.matched.strip ? '（会去掉前缀）' : ''}</div>`
+      const m = d.rule || d.matched || null;   // /api/match 返回的命中规则在 d.rule 里
+      $('#simOut').innerHTML = d.matched && m
+        ? `<div class="hint ok">命中第 ${(d.ofIndex != null ? d.ofIndex + 1 : d.index)} 条：<b>${esc(m.name || m.path || '')}</b> → <span class="mono">${esc(m.upstream)}</span>${m.strip ? '（会去掉前缀）' : ''}${d.scope ? ` · ${esc(d.scope)}` : ''}</div>`
         : `<div class="hint warn">${esc(d.note || '没有命中任何规则，会返回 404')}</div>`;
     } catch (e) {
       $('#simOut').innerHTML = `<div class="hint err">${esc(e.message)}</div>`;
     }
   });
+
+  // 选中行详情卡上的三个按钮：编辑 = 展开该行；复制 / 删除 = 触发同一行菜单里的对应动作
+  const bindDetail = (id, kind) => {
+    const btn = $(id);
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+      const row = $('#ruleList .rule[data-i="' + selectedIdx + '"]');
+      if (!row) return;
+      if (kind === 'edit') {
+        toggleRule(row, true);
+        if (row.scrollIntoView) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        const inp = $('#ruleList .rule-b[data-i="' + selectedIdx + '"] [data-k="host"]');
+        if (inp) { try { inp.focus(); } catch (_) {} }
+        return;
+      }
+      const b = row.querySelector('[data-act="' + kind + '"]');
+      if (b) b.click();
+    });
+  };
+  bindDetail('#btnDetailEdit', 'edit');
+  bindDetail('#btnDetailDup', 'dup');
+  bindDetail('#btnDetailDel', 'del');
+  paintSaved();
 
   // 从「按规则看流量」点过来时带着 ?focus=<规则id>，首屏渲染完就定位过去
   try { focusId = new URLSearchParams(location.search).get('focus') || ''; } catch { focusId = ''; }

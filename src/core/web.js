@@ -25,23 +25,93 @@ function readPage(file) {
   }
 }
 
-// 整页外壳：左侧导航 + 顶部标题栏 + 页面主体
+// v6 左栏图标（线性 SVG，和 ui-design/v6-aside.html 同一套语汇；没配到的页面退回 PAGES 里的 ico 字符）
+const NAV_ICO = {
+  '/': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.6"/><rect x="14" y="3" width="7" height="7" rx="1.6"/><rect x="3" y="14" width="7" height="7" rx="1.6"/><rect x="14" y="14" width="7" height="7" rx="1.6"/></svg>',
+  '/rules': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1-1"/></svg>',
+  '/tools': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5 5L4 17l3 3 5.7-5.7a4 4 0 0 0 5-5l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
+  '/observe': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  '/monitor': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg>',
+  '/settings': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>',
+};
+const ICO_SHIELD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>';
+const SIDE_SUB = [
+  ['站点', '/settings#sec-site'], ['安全', '/settings#sec-security'], ['通知', '/settings#sec-notify'],
+  ['登录与用户', '/settings#sec-users'], ['备份', '/settings#sec-backup'], ['集成', '/settings#sec-tokens'],
+];
+// 左栏的小 HTML 转义（用户名 / 面板标题都是用户可填的）
+const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const fmtNum = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/** 左栏 v6 的实时数据：出口在线 / Caddy 下发 / 体检 / 24h 热门规则（全部容错，拿不到就显示占位符） */
+function sideData() {
+  const out = { tunnels: '—', caddy: '—', check: '—', pct: 0, hot: [] };
+  try {
+    const list = Array.isArray(state.tunnels) ? state.tunnels : [];
+    let running = 0;
+    try {
+      const { runtimes } = require('./registry');
+      for (const t of list) { const rt = runtimes.get(t.id); if (rt && rt.status === 'running') running += 1; }
+    } catch { /* 注册表没加载就当 0 在线 */ }
+    out.tunnels = list.length ? `${running}/${list.length} 在线` : '无出口';
+  } catch { /* ignore */ }
+  try {
+    const { caddy } = require('./caddy');
+    out.caddy = caddy && caddy.ok ? `已下发 ${caddy.routeCount || 0} 条` : (caddy && caddy.error ? '下发失败' : '未下发');
+  } catch { /* ignore */ }
+  try {
+    const sc = require('./selfcheck').lastResult();
+    if (sc && sc.total) {
+      const pass = Math.max(0, sc.total - (sc.fail || 0));
+      out.check = `${pass}/${sc.total}`;
+      out.pct = Math.max(0, Math.min(100, Math.round((pass / sc.total) * 100)));
+    }
+  } catch { /* ignore */ }
+  try {
+    const pg = require('./hitstats').pathGroups(24, 4);
+    out.hot = (pg && Array.isArray(pg.groups)) ? pg.groups : [];
+  } catch { /* ignore */ }
+  return out;
+}
+
+// 整页外壳：v6 群青左栏（品牌 / 搜索 / 系统状态 / 分组导航 / 热门规则 / 设置分组 / 账号区）+ 页面主体
 function pageShell(active, body, lang = 'zh') {
   // 备份实例的页面也要显示「另一个实例刚改过的」配置
   try { require('./state').maybeReloadState(1000); } catch {}
   const title = state.settings.panelTitle || 'Cloudflare 隧道面板';
-  const nav = PAGES.filter((pg) => !pg.hidden).map((pg) => {
-    const on = pg.path === active ? ' active' : '';
-    return `<a class="${on ? 'active' : ''}" href="${pg.path}"><span class="ico">${pg.ico}</span><span>${i18n.t(lang, pg.title)}</span></a>`;
-  }).join('');
+  const pages = PAGES.filter((pg) => !pg.hidden);
+  const byPath = new Map(pages.map((pg) => [pg.path, pg]));
+  const linkOf = (pg) => {
+    const on = pg.path === active;
+    return `<a class="${on ? 'active' : ''}" href="${pg.path}"><span class="ico">${NAV_ICO[pg.path] || escHtml(pg.ico)}</span><span>${i18n.t(lang, pg.title)}</span></a>`;
+  };
+  const groupOf = (label, paths) => {
+    const links = paths.map((p) => byPath.get(p)).filter(Boolean).map(linkOf).join('');
+    return links ? `<div class="grp"><span>${label}</span>${links}</div>` : '';
+  };
+  const known = ['/', '/rules', '/observe', '/monitor', '/tools', '/settings'];
+  const extra = pages.filter((pg) => !known.includes(pg.path)).map(linkOf).join('');
+  const navMain = `<nav class="nav" aria-label="页面导航">${groupOf(i18n.t(lang, '面板'), ['/', '/rules', '/observe', '/monitor'])}${groupOf(i18n.t(lang, '工具'), ['/tools'])}${extra ? `<div class="grp"><span>${i18n.t(lang, '其它')}</span>${extra}</div>` : ''}</nav>`;
+  const navSystem = `<nav class="nav nav-system" aria-label="${i18n.t(lang, '系统')}">${groupOf(i18n.t(lang, '系统'), ['/settings'])}</nav>`;
+
+  const sd = sideData();
+  const hot = sd.hot.length
+    ? sd.hot.map((g) => {
+        const label = String(g.name || g.path || '规则');
+        return `<a href="/rules" title="${escHtml(label)}"><span>${escHtml(label)}</span><b>${fmtNum(g.total)}</b></a>`;
+      }).join('')
+    : `<div class="rules-empty">${i18n.t(lang, '24 小时暂无命中')}</div>`;
+  const subgrid = `<div class="subgrid">${SIDE_SUB.map(([label, href]) => `<a href="${href}">${i18n.t(lang, label)}</a>`).join('')}</div>`;
+  const uname = String((state.panel && state.panel.user) || 'admin');
+  const avatar = (uname.trim()[0] || 'A').toUpperCase();
   const activePage = PAGES.find((x) => x.path === active) || PAGES[0];
   return `<!doctype html>
-<html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="dark">
+<html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="light" data-palette="qinghua">
 <head>
 <meta charset="utf-8">
 <link rel="manifest" href="/assets/manifest.webmanifest" />
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
-  <meta name="theme-color" content="#1b7f5a" />
+  <meta name="theme-color" content="#fffef9" />
   <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${i18n.t(lang, activePage.title)} · ${title}</title>
 <meta name="cfp-code" content="${ASSET_V}">
@@ -54,20 +124,40 @@ ${lang === 'en' ? `<script src="/dict.js?v=${ASSET_V}"></script>` : ''}
 <a class="skip-link" href="#main">${i18n.t(lang, '跳到主内容')}</a>
 <div class="shell">
   <aside class="side" aria-label="侧边导航">
-    <div class="brand"><span class="logo" aria-hidden="true">CF</span><div><div class="nm">${title}</div><div class="ver">v${VERSION}</div></div></div>
-    <div class="side-tools">
-      <button class="sm ghost" id="btnTheme" title="切换深色 / 浅色" aria-label="切换深色或浅色主题">🌙</button>
-      <button class="sm ghost" id="btnPalette" title="命令面板（Ctrl+K）" aria-label="打开命令面板">⌘K</button>
-      <button class="sm ghost" id="btnLang" title="${i18n.t(lang, '切换语言')}" aria-label="${i18n.t(lang, '切换语言')}">${lang === 'en' ? '中文' : 'EN'}</button>
+    <div class="brand"><span class="logo" aria-hidden="true">CF</span><div><div class="nm">${escHtml(title)}</div><div class="ver">v${VERSION}</div></div></div>
+    <button type="button" class="side-search" id="btnPalette" title="${i18n.t(lang, '命令面板（Ctrl+K）')}" aria-label="${i18n.t(lang, '打开命令面板')}"><span>${i18n.t(lang, '搜索页面、规则…')}</span><kbd>⌘K</kbd></button>
+
+    <div class="side-health" aria-label="${i18n.t(lang, '系统状态')}">
+      <div class="ht"><span class="lft"><span class="dot" id="healthDot" aria-hidden="true"></span>${i18n.t(lang, '系统状态')}</span><b id="healthText" role="status">${i18n.t(lang, '检测中…')}</b></div>
+      <div class="r"><span>${i18n.t(lang, '出口')}</span><b>${sd.tunnels}</b></div>
+      <div class="r"><span>Caddy ${i18n.t(lang, '分流')}</span><b>${sd.caddy}</b></div>
+      <div class="r"><span>${i18n.t(lang, '体检')}</span><b>${sd.check}</b></div>
+      <div class="bar"><i style="width:${sd.pct}%"></i></div>
     </div>
-    <nav class="nav" aria-label="页面导航">${nav}</nav>
-    <a class="nav-quick" href="/monitor#check" title="${i18n.t(lang, '一键体检：12 项检查一次跑完')}"><span class="ico" aria-hidden="true">🩺</span><span>${i18n.t(lang, '一键体检')}</span></a>
-    <div class="side-foot">
-      <div class="row"><span class="dot" id="healthDot" aria-hidden="true"></span><span class="muted" id="healthText" role="status">${i18n.t(lang, '检测中…')}</span></div>
-      <div class="row"><span class="tag warn hidden" id="unsaved" title="有改动还没保存">未保存</span>
-      <span class="tag hidden" id="roleTag" aria-live="polite"></span>
-      <button class="sm ghost" id="btnLogout" title="${i18n.t(lang, '退出登录')}" aria-label="${i18n.t(lang, '退出登录')}">${i18n.t(lang, '退出')}</button></div>
-      <div class="muted" style="font-size:11px">© <span id="year"></span> cf-tunnel-panel</div>
+
+    ${navMain}
+
+    <a class="nav-quick" href="/monitor#check" title="${i18n.t(lang, '一键体检：12 项检查一次跑完')}"><span class="ico" aria-hidden="true">${ICO_SHIELD}</span><span>${i18n.t(lang, '一键体检')}</span><b class="n">${sd.check !== '—' ? sd.check : ''}</b></a>
+
+    <div class="side-hot"><span>${i18n.t(lang, '热门规则')} · 24h</span><div class="rules">${hot}</div></div>
+
+    ${navSystem}
+    ${subgrid}
+
+    <div class="foot">
+      <div class="who">
+        <span class="av" aria-hidden="true">${escHtml(avatar)}</span>
+        <div class="wi"><div class="n">${escHtml(uname)}</div><div class="r2"><span class="tag hidden" id="roleTag" aria-live="polite"></span><span class="role-default">${i18n.t(lang, '管理员')}</span></div></div>
+        <button class="sm ghost" id="btnLogout" title="${i18n.t(lang, '退出登录')}" aria-label="${i18n.t(lang, '退出登录')}">${i18n.t(lang, '退出')}</button>
+      </div>
+      <div class="foot-row">
+        <span class="tag warn hidden" id="unsaved" title="${i18n.t(lang, '有改动还没保存')}">${i18n.t(lang, '未保存')}</span>
+        <div class="side-tools tgs">
+          <button class="sm ghost" id="btnTheme" title="切换深色 / 浅色" aria-label="切换深色或浅色主题">☀️</button>
+          <button class="sm ghost" id="btnLang" title="${i18n.t(lang, '切换语言')}" aria-label="${i18n.t(lang, '切换语言')}">${lang === 'en' ? '中文' : 'EN'}</button>
+        </div>
+      </div>
+      <div class="foot-year">© <span id="year"></span> cf-tunnel-panel</div>
     </div>
   </aside>
   <main class="main" id="main">
@@ -91,7 +181,7 @@ function loginPage({ next = '/', error = '', lang = 'zh' } = {}) {
     ? nextRaw : '/';
   const t = (k) => i18n.t(lang, k);
   return `<!doctype html>
-<html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="dark">
+<html lang="${lang === 'en' ? 'en' : 'zh-CN'}" data-theme="light" data-palette="qinghua">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

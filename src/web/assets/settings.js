@@ -486,7 +486,50 @@ function bindSessions() {
 }
 
 
+/* 外观（配色 / 深浅）：只存浏览器 localStorage，和 app.js 的 initTheme 共用同一对键。
+   切换立刻写 document.documentElement.dataset 与 localStorage，不走服务端设置。 */
+function bindAppearance() {
+  const root = document.documentElement;
+  const pickPalette = (p) => (p === 'shuimo' || p === 'songci' ? p : 'qinghua');
+  const paletteBtns = [...document.querySelectorAll('[data-appearance-palette]')];
+  const themeBtns = [...document.querySelectorAll('[data-appearance-theme]')];
+  const sync = () => {
+    const palette = pickPalette(root.dataset.palette);
+    const theme = root.dataset.theme === 'dark' ? 'dark' : 'light';
+    paletteBtns.forEach((b) => {
+      const on = b.getAttribute('data-appearance-palette') === palette;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('primary', on);
+      b.classList.toggle('ghost', !on);
+    });
+    themeBtns.forEach((b) => {
+      const on = b.getAttribute('data-appearance-theme') === theme;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.classList.toggle('primary', on);
+      b.classList.toggle('ghost', !on);
+    });
+  };
+  paletteBtns.forEach((b) => b.addEventListener('click', () => {
+    const p = pickPalette(b.getAttribute('data-appearance-palette'));
+    try { localStorage.setItem('cfp-palette', p); } catch (e) { /* ignore */ }
+    if (typeof applyPalette === 'function') applyPalette(p);   // app.js 全局：写 data-palette + meta theme-color
+    else root.dataset.palette = p;
+    sync();
+  }));
+  themeBtns.forEach((b) => b.addEventListener('click', () => {
+    const t = b.getAttribute('data-appearance-theme') === 'dark' ? 'dark' : 'light';
+    try { localStorage.setItem('cfp-theme', t); } catch (e) { /* ignore */ }
+    if (typeof applyTheme === 'function') applyTheme(t);
+    else root.dataset.theme = t;
+    sync();
+  }));
+  window.addEventListener('cfp-appearance', sync);
+  window.addEventListener('storage', (e) => { if (e.key === 'cfp-theme' || e.key === 'cfp-palette') sync(); });
+  sync();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  bindAppearance();
   // 设置页：任何输入都标记「未保存」，保存成功后清掉
   document.addEventListener('input', (e) => {
     if (e.target.closest && e.target.closest('#settingsForm, .card') && e.target.matches('input,select,textarea')) {
@@ -691,4 +734,3 @@ document.addEventListener('DOMContentLoaded', () => {
   const box = $('#cardSearch');
   if (box) box.addEventListener('input', applyCardSearch);
 });
-

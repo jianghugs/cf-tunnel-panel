@@ -3,6 +3,15 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.160
+
+- **UI 改版（v6 设计）**：三层配色 token —— 青花（默认）/ 水墨 / 宋瓷，每套含浅色与深色（`html[data-theme=dark]` + `html[data-palette=shuimo|songci]`）；默认浅色（不再跟系统暗色）。
+- **左栏重做**：群青底 v6 侧栏（品牌 / 搜索 / 系统状态块 / 面板·工具·系统分组 / 热门规则 24h / 设置分组 / 账号区 / 主题·语言）；`<html data-theme="light" data-palette="qinghua">`。
+- **总览**：KPI 四卡带图标、流量趋势改面积图、新增紧凑出口卡、路由表 v6 化（域名/路径/名称/主机/上游/限流/24h）。
+- **代理规则**：v6 表格 + 搜索/分段筛选 + 选中行详情卡 + 模拟匹配卡；修复命中徽标与 /api/match 结果读取。
+- **设置**：新增「外观」小节 —— 三套配色 + 浅/深切换（localStorage，即时生效）。
+- 登录页 / 监控 / 观测 / 工具箱 / 首次配置页头统一为新外壳。
+
 ## v0.29.159
 
 - **修复证书到期指标误报**：`cf_cert_days_left` / `cf_domain_days_left` 在 `daysLeft` 为 `null`（Cloudflare 不返回 expires_on 且 TLS 实测失败）时，`Number(null) === 0` 会被当成「0 天后到期」，导致 16:10 的 CertExpiringSoon(critical) 误报。现在 null 直接跳过，指标回到 `-1`。

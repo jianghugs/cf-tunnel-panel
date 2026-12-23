@@ -1,12 +1,12 @@
-<div class="topbar">
-  <div class="t"><h1>监控</h1><div class="sub">Prometheus 的 targets 与告警、Grafana 的图，都在这页看</div></div>
-  <div class="tools">
-    <button class="sm ghost" id="btnMonRefresh">刷新</button>
-    <a class="btn sm ghost" id="btnMonOpen" target="_blank" rel="noopener">打开 Grafana ↗</a>
-  </div>
-</div>
-
 <div class="content stack">
+  <div class="ph">
+    <div><h1>监控</h1><div class="sub">Prometheus 的 targets 与告警、Grafana 的图，都在这页看</div></div>
+    <div class="r">
+      <button class="btn" id="btnMonRefresh">刷新</button>
+      <a class="btn" id="btnMonOpen" target="_blank" rel="noopener">打开 Grafana ↗</a>
+    </div>
+  </div>
+
   <div class="card" id="checkCard">
     <div class="hd"><h2>一键体检</h2>
       <div class="sub">面板 / Caddy / 出口 / Prometheus / Grafana / 磁盘，一次查完，每条都给结论和怎么办</div>

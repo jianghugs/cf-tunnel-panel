@@ -250,12 +250,38 @@ async function openPalette() {
   });
 }
 
-/* ---------------- 主题 ---------------- */
+/* ---------------- 主题 / 配色（v6：青花默认 / 水墨 / 宋瓷，各含深浅） ---------------- */
 const THEME_KEY = 'cfp-theme';
+const PALETTE_KEY = 'cfp-palette';
+const PALETTE_DEFAULT = 'qinghua';
+const PALETTE_IDS = ['qinghua', 'shuimo', 'songci'];
+const THEME_COLORS = {
+  qinghua: { light: '#fffef9', dark: '#0f1423' },
+  shuimo: { light: '#f7f4ed', dark: '#36282b' },
+  songci: { light: '#eef7f2', dark: '#15231b' },
+};
+function normPalette(v) { return PALETTE_IDS.indexOf(v) >= 0 ? v : PALETTE_DEFAULT; }
+function updateMetaThemeColor() {
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (!m) return;
+  const p = normPalette(document.documentElement.dataset.palette);
+  const t = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  m.setAttribute('content', (THEME_COLORS[p] || THEME_COLORS[PALETTE_DEFAULT])[t]);
+}
+function notifyAppearance() {
+  try { window.dispatchEvent(new CustomEvent('cfp-appearance')); } catch (e) { /* ignore */ }
+}
 function applyTheme(v) {
   if (v === 'light' || v === 'dark') document.documentElement.dataset.theme = v;
   const b = $('#btnTheme');
   if (b) b.textContent = document.documentElement.dataset.theme === 'light' ? '☀️' : '🌙';
+  updateMetaThemeColor();
+  notifyAppearance();
+}
+function applyPalette(v) {
+  document.documentElement.dataset.palette = normPalette(v);
+  updateMetaThemeColor();
+  notifyAppearance();
 }
 /** 退出登录：清掉服务端会话再回登录页。 */
 async function doLogout() {
@@ -536,8 +562,9 @@ function initLang() {
 
 function initTheme() {
   const saved = localStorage.getItem(THEME_KEY);
-  if (saved) applyTheme(saved);
-  else applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+  // 默认浅色：不跟 prefers-color-scheme（v6 默认是浅色青花）
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+  applyPalette(localStorage.getItem(PALETTE_KEY) || PALETTE_DEFAULT);
   initLang();
   const lo = $('#btnLogout');
   if (lo) lo.addEventListener('click', doLogout);
@@ -551,7 +578,10 @@ function initTheme() {
     applyTheme(next);
     localStorage.setItem(THEME_KEY, next);
   });
-  window.addEventListener('storage', (e) => { if (e.key === THEME_KEY) applyTheme(e.newValue); });
+  window.addEventListener('storage', (e) => {
+    if (e.key === THEME_KEY) applyTheme(e.newValue === 'dark' ? 'dark' : 'light');
+    else if (e.key === PALETTE_KEY) applyPalette(e.newValue);
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); }
   });

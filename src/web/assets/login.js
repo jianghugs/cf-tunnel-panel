@@ -17,11 +17,10 @@
   var submit = f.querySelector('button[type="submit"]');
   if (err.textContent) err.classList.remove('hidden');
 
-  /* 深浅色：跟侧栏那个按钮共用 localStorage 的 cfp-theme */
+  /* 深浅色：跟侧栏那个按钮共用 localStorage 的 cfp-theme；v6 默认浅色，不跟系统暗色 */
   try {
     var saved = localStorage.getItem('cfp-theme');
-    var sysLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-    document.documentElement.setAttribute('data-theme', saved || (sysLight ? 'light' : 'dark'));
+    document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
   } catch (e) { /* 隐私模式下 localStorage 会抛错，忽略 */ }
   var btnTheme = document.getElementById('btnTheme');
   if (btnTheme) {
