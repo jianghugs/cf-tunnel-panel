@@ -3,6 +3,17 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.171
+
+**命令面板（Ctrl+K）修复**
+- 点击条目没反应：click 处理里用了 `renderPalette()` 的局部变量 `box` → `ReferenceError`。改为渲染时写 `data-i`、点击按 `Number(it.dataset.i)` 走 `go()`。
+- 「重启全部出口」永远滤空：`t.mode === 'token'` 是旧名 → 改成 `'named'`。
+- 「新建规则」只是跳到 /rules：改为 `/rules?new=1`，落地后自动打开「添加域名」弹窗。
+
+**设置页 · Grafana 卡 UI**
+- 「开启嵌入」把 `.chk` 加在了 `<label>` 上（被压成 18px，文字竖排）；改成 `<input class="chk">` + `<label class="inline">`。
+- 该卡 14 个字段的 `<label class="field"><span>…</span>` 统一成 `<div class="field"><label>…</label>`。
+
 ## v0.29.170
 
 **前端：设置页「有还没保存的改动」误报**

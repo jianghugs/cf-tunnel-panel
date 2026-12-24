@@ -324,32 +324,32 @@
         以及让面板能匿名只读（<code>auth.anonymous</code> 打开、org_role = Viewer）—— 否则 iframe 里会是登录页。
       </div>
       <div class="form-grid" style="margin-top:10px">
-        <label class="field"><span>开启嵌入</span>
-          <label class="chk"><input type="checkbox" id="grafEnabled" /> 在首页显示监控图</label></label>
-        <label class="field"><span>Grafana 地址</span>
-          <input id="grafUrl" placeholder="http://192.168.1.55:3000" /></label>
-        <label class="field"><span>局域网直连地址（可选）</span>
+        <div class="field"><label>开启嵌入</label>
+          <label class="inline"><input class="chk" type="checkbox" id="grafEnabled" /> 在首页显示监控图</label></div>
+        <div class="field"><label>Grafana 地址</label>
+          <input id="grafUrl" placeholder="http://192.168.1.55:3000" /></div>
+        <div class="field"><label>局域网直连地址（可选）</label>
           <input id="grafLan" placeholder="http://192.168.1.55:3000" />
           <span class="hint">建议填。面板自己用 <code>http://192.168.x.x:8090</code> 打开时优先走这个地址，
             嵌入图几乎立刻出来；而经 Cloudflare 隧道（https 页面）首次加载要 40 秒以上，那时会自动退回上面的 Grafana 地址。
-            https 页面里不会用这个 http 地址（会被浏览器当混合内容拦掉）。</span></label>
-        <label class="field"><span>仪表盘 uid/slug</span>
-          <input id="grafDash" placeholder="cfp-main/cf-tunnel-panel" /></label>
-        <label class="field"><span>主题</span>
+            https 页面里不会用这个 http 地址（会被浏览器当混合内容拦掉）。</span></div>
+        <div class="field"><label>仪表盘 uid/slug</label>
+          <input id="grafDash" placeholder="cfp-main/cf-tunnel-panel" /></div>
+        <div class="field"><label>主题</label>
           <select id="grafTheme"><option value="">跟随面板（推荐）</option><option value="dark">固定深色</option><option value="light">固定浅色</option></select>
-          <span class="hint">「跟随面板」会按当前页面主题给嵌入图传 <code>theme=</code>，浅色页面里就不会出现一整块黑底。</span></label>
+          <span class="hint">「跟随面板」会按当前页面主题给嵌入图传 <code>theme=</code>，浅色页面里就不会出现一整块黑底。</span></div>
       </div>
       <div class="sub" style="margin:12px 0 6px">要显示的图（panelId 在 Grafana 里「查看 → Inspect → Panel JSON」的 id 字段；最多 3 个）</div>
       <div class="form-grid">
-        <label class="field"><span>#1 panelId</span><input id="grafPid1" placeholder="1" /></label>
-        <label class="field"><span>#1 标题（可选）</span><input id="grafTitle1" placeholder="集群角色" /></label>
-        <label class="field"><span>#1 高度</span><input id="grafH1" placeholder="220" /></label>
-        <label class="field"><span>#2 panelId</span><input id="grafPid2" placeholder="" /></label>
-        <label class="field"><span>#2 标题（可选）</span><input id="grafTitle2" placeholder="" /></label>
-        <label class="field"><span>#2 高度</span><input id="grafH2" placeholder="220" /></label>
-        <label class="field"><span>#3 panelId</span><input id="grafPid3" placeholder="" /></label>
-        <label class="field"><span>#3 标题（可选）</span><input id="grafTitle3" placeholder="" /></label>
-        <label class="field"><span>#3 高度</span><input id="grafH3" placeholder="220" /></label>
+        <div class="field"><label>#1 panelId</label><input id="grafPid1" placeholder="1" /></div>
+        <div class="field"><label>#1 标题（可选）</label><input id="grafTitle1" placeholder="集群角色" /></div>
+        <div class="field"><label>#1 高度</label><input id="grafH1" placeholder="220" /></div>
+        <div class="field"><label>#2 panelId</label><input id="grafPid2" placeholder="" /></div>
+        <div class="field"><label>#2 标题（可选）</label><input id="grafTitle2" placeholder="" /></div>
+        <div class="field"><label>#2 高度</label><input id="grafH2" placeholder="220" /></div>
+        <div class="field"><label>#3 panelId</label><input id="grafPid3" placeholder="" /></div>
+        <div class="field"><label>#3 标题（可选）</label><input id="grafTitle3" placeholder="" /></div>
+        <div class="field"><label>#3 高度</label><input id="grafH3" placeholder="220" /></div>
       </div>
       <div class="row" style="margin-top:10px">
         <a class="sm ghost" id="btnGrafTest" target="_blank" rel="noopener noreferrer">在 Grafana 打开仪表盘 ↗</a>

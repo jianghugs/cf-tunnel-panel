@@ -937,3 +937,7 @@ function qdInit() {
   });
 }
 document.addEventListener('DOMContentLoaded', qdInit);
+// 命令面板「新建规则」带 ?new=1 过来：直接把「添加域名」弹窗叫起来
+document.addEventListener('DOMContentLoaded', () => {
+  if (/[?&]new=1/.test(location.search)) setTimeout(() => qdOpen(), 300);
+});

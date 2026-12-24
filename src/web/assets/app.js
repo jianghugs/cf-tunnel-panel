@@ -145,7 +145,7 @@ const CMDS = [
   { t: '重启全部出口', s: '重启 restart 出口 隧道 cloudflared', h: '', act: 'restartTunnels' },
   // 概览页原来的「快捷动作」按钮，统一收进这里
   { t: '新建出口', s: '新建 出口 tunnels cloudflared 隧道', h: '/?newtunnel=1' },
-  { t: '新建规则', s: '新建 规则 rules 分流', h: '/rules' },
+  { t: '新建规则', s: '新建 规则 rules 分流', h: '/rules?new=1' },
   { t: '一次性分享链接', s: '一次性 分享 share tools', h: '/tools' },
   { t: '访问统计', s: '访问 统计 observe 日志', h: '/observe' },
   { t: '维护模式 / 备份', s: '维护 maintenance 备份 backup settings', h: '/settings' },
@@ -170,7 +170,7 @@ async function runPaletteAction(act) {
   }
   if (act === 'restartTunnels') {
     const d = await loadState(true);
-    const ids = (d.state.tunnels || []).filter((t) => t.mode === 'token' && t.token).map((t) => t.id);
+    const ids = (d.state.tunnels || []).filter((t) => t.mode === 'named' && t.token).map((t) => t.id);
     if (!ids.length) return '没有可重启的命名隧道出口';
     for (const id of ids) await api('/api/tunnels/' + encodeURIComponent(id) + '/restart', { method: 'POST', body: {} });
     return `已重启 ${ids.length} 个出口`;
@@ -190,7 +190,7 @@ function paletteItems(extra) {
 function renderPalette(extra, active) {
   const items = paletteItems(extra);
   const box = $('#palList');
-  box.innerHTML = items.map((it, i) => `<div class="pal-item${i === active ? ' on' : ''}" data-h="${esc(it.h)}" role="option" aria-selected="${i === active ? 'true' : 'false'}">
+  box.innerHTML = items.map((it, i) => `<div class="pal-item${i === active ? ' on' : ''}" data-i="${i}" data-h="${esc(it.h)}" role="option" aria-selected="${i === active ? 'true' : 'false'}">
       <span class="ico">${it.act === 'check' ? '🩺' : it.act === 'warm' ? '♨️' : it.act === 'restartTunnels' ? '↻' : it.h === '/tunnels' ? '🛰' : it.h === '/rules' ? '⑃' : it.h === '/tools' ? '🧰' : it.h === '/observe' ? '📈' : it.h === '/settings' ? '⚙️' : it.h === '/monitor' ? '📊' : '▦'}</span>
       <span class="t">${esc(it.t)}</span><span class="s">${esc(it.s || '')}</span></div>`).join('')
     || '<div class="empty">没有匹配项</div>';
@@ -245,8 +245,10 @@ async function openPalette() {
     if (e.target === wrap) { wrap.remove(); return; }
     const it = e.target.closest('.pal-item');
     if (!it) return;
-    const idx = [...box.children].indexOf(it);   // 动作项也要走 go()，不能直接跳
-    go(idx >= 0 ? idx : 0);
+    // 这里原来写的是 [...box.children].indexOf(it) —— box 只在 renderPalette() 里是局部变量，
+    // 到这个闭包里根本没定义 → 每次点条目都 ReferenceError（鼠标点没反应）。改用渲染时写进去的 data-i。
+    const idx = Number(it.dataset.i);
+    go(Number.isFinite(idx) ? idx : 0);
   });
 }
 
