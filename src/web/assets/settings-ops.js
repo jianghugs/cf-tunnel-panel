@@ -35,6 +35,7 @@ async function loadDomains() {
     domainList = d.domains || [];
     renderDomains();
   } catch (e) { /* 域名卡读不到不该影响其它设置 */ }
+  if (window.__cfpSettingsBase) window.__cfpSettingsBase();
 }
 async function saveDomains() {
   const msg = $('#domainMsg');
@@ -52,6 +53,7 @@ async function saveDomains() {
     renderDomains();
     if (msg) msg.textContent = `已保存 ${domainList.length} 个域名`;
     toast('域名到期表已保存', 'ok');
+    if (window.__cfpSettingsBase) window.__cfpSettingsBase();   // 这张卡单独保存 → 清掉「未保存」
   } catch (e) {
     if (msg) msg.textContent = '保存失败：' + e.message;
     toast('保存失败：' + e.message, 'err');
@@ -325,6 +327,7 @@ async function loadRemoteBackup() {
     tag.textContent = '读不到';
     tag.className = 'tag err';
   }
+  if (window.__cfpSettingsBase) window.__cfpSettingsBase();
 }
 
 function rbBody() {

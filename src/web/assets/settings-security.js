@@ -73,6 +73,7 @@ async function loadUsers() {
   if (!d || d.ok === false) throw new Error((d && d.error) || '读不到用户列表');
   UD = d;
   renderUsers();
+  if (window.__cfpSettingsBase) window.__cfpSettingsBase();
 }
 
 function permLabel(key) {
@@ -203,6 +204,7 @@ async function loadTokens() {
     }
     if (!TOK.length) {
       box.innerHTML = '<tr><td colspan="5"><div class="empty">还没有令牌。上面填个名字、勾几个权限点就能生成。</div></td></tr>';
+      if (window.__cfpSettingsBase) window.__cfpSettingsBase();
       return;
     }
     box.innerHTML = TOK.map((t) => '<tr>' +
@@ -216,6 +218,7 @@ async function loadTokens() {
   } catch (e) {
     box.innerHTML = '<tr><td colspan="5"><div class="empty">读不到令牌：' + esc(e.message) + '</div></td></tr>';
   }
+  if (window.__cfpSettingsBase) window.__cfpSettingsBase();
 }
 document.addEventListener('DOMContentLoaded', () => {
   const body = $('#tokenBody');
@@ -293,8 +296,11 @@ $('#togRequireTotp').addEventListener('change', async (e) => {
   try {
     await api('/api/settings', { method: 'POST', body: { security: { requireTotp: on } } });
     toast(on ? '已要求管理员必须开启二次验证' : '已取消强制二次验证', 'ok');
+    // 这个开关是「点一下就生效」的（不走整页保存）→ 成功后重拍基线，别报「未保存」
+    if (window.__cfpSettingsBase) window.__cfpSettingsBase();
   } catch (err) {
     e.target.checked = !on;
+    if (window.__cfpSettingsBase) window.__cfpSettingsBase();
     toast(err.message, 'err', 9000);
   }
 });

@@ -3,6 +3,20 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.170
+
+**前端：设置页「有还没保存的改动」误报**
+- 「未保存」不再是一声 input 就标脏，改为和基线快照比较（`settingsSnap()`）：`fill()` / 各卡片加载完后拍基线，
+  只有当前值 ≠ 基线才算脏。改了又改回去、卡片级单独保存（域名到期表 / 异地备份 / 用户 / 令牌）后都不再误报。
+- 密码框与 `#panelUser` 不进快照：浏览器（Edge）把登录时保存的凭据自动填进「面板登录」那两个框会触发 input，
+  以前一进设置页就被标成「未保存」→ 点左边切换分区就弹确认。现在不会了。
+- 「强制二次验证」这个点一下即生效的开关：保存成功 / 失败回滚后重拍基线。
+
+**自检：长期 `warn 1` 的误报**
+- 「规则数一致」拿「业务规则条数」跟 `caddy.routeCount`（含 ipDeny / 全局限流 / loginLimit / loginAllow 4 条全局防护）比，
+  永远差几条 → 一直 warn。改成用 `buildCaddyConfig().routes.length - 1` 算期望值。
+- 顺带：本地条数改用 `enabled !== false`（原来写的 `!x.disabled` 字段根本不存在）。
+
 ## v0.29.169
 
 **安全加固（两轮代码审查）**

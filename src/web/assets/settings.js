@@ -359,6 +359,7 @@ function fill() {
   fillNotifyChannels();
   fillMonitoring();
   fillGrafana();
+  takeSettingsBase();   // 填完才算「干净」：之后任何输入都跟这份快照比
 }
 
 function parsePeersBox() {
@@ -559,19 +560,48 @@ function bindAppearance() {
   sync();
 }
 
+/* 「未保存」不再是一声 input 就标脏，而是跟基线比（v0.29.170）：
+   进入页面 / 每次保存成功后给设置页所有字段拍一份快照，只有「当前值 !== 快照」才算脏。
+   这样 —— 改了又改回去、浏览器把登录账号自动填进 #panelUser / #panelOldPass、
+   以及「域名到期表 / 异地备份 / 用户与权限」这些单独保存的卡（不走底部「保存设置」）
+   —— 都不会再误报「有还没保存的改动」。 */
+let settingsBase = null;
+function settingsSnap() {
+  const els = document.querySelectorAll('.card input, .card select, .card textarea');
+  return Array.prototype.map.call(els, (el) => {
+    if (el.type === 'file' || el.readOnly || el.disabled) return '';
+    // 密码框 / 面板用户名：浏览器（Edge 会拿登录时保存的凭据）自动填充会改它们 → 立刻把
+    // 「未保存」点亮，而且值跟配置里不一样（密码本来就是空的）。它们本来也是「面板登录」
+    // 这张卡自己的按钮（#btnPanelAuth）单独保存的，不算整页「保存设置」的草稿 → 不进快照。
+    if (el.type === 'password' || el.id === 'panelUser') return '';
+    return (el.type === 'checkbox' || el.type === 'radio') ? (el.checked ? '1' : '0') : String(el.value);
+  }).join('\u0001');
+}
+function refreshSettingsUnsaved() {
+  if (settingsBase === null) settingsBase = settingsSnap();
+  if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', settingsSnap() !== settingsBase);
+}
+function takeSettingsBase() {
+  settingsBase = settingsSnap();
+  if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', false);
+}
+window.__cfpSettingsBase = takeSettingsBase;   // 卡片级保存成功 / 异步加载完之后 → 重新拍基线
+
 document.addEventListener('DOMContentLoaded', () => {
   bindAppearance();
-  // 设置页：任何输入都标记「未保存」，保存成功后清掉
+  // 设置页：只有和基线不一样才算「未保存」（基线在 fill() 和各个加载器结束时取）
   document.addEventListener('input', (e) => {
-    if (e.target.closest && e.target.closest('#settingsForm, .card') && e.target.matches('input,select,textarea')) {
-      if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', true);
-    }
+    if (e.target.closest && e.target.closest('#settingsForm, .card') && e.target.matches('input,select,textarea')) refreshSettingsUnsaved();
+  });
+  // select / checkbox 有的浏览器只发 change；两个都听
+  document.addEventListener('change', (e) => {
+    if (e.target.closest && e.target.closest('#settingsForm, .card') && e.target.matches('input,select,textarea')) refreshSettingsUnsaved();
   });
   $('#btnSave').addEventListener('click', save);
   if ($('#btnSave2')) $('#btnSave2').addEventListener('click', save);
   for (const id of ['#grafUrl', '#grafDash']) {
     const el = $(id);
-    if (el) el.addEventListener('input', () => { syncGrafanaOpen(); if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('settings', true); });
+    if (el) el.addEventListener('input', () => { syncGrafanaOpen(); refreshSettingsUnsaved(); });
   }
   $('#btnBackupRefresh').addEventListener('click', loadBackups);
   $('#backupList').addEventListener('click', async (e) => {

@@ -118,7 +118,14 @@ async function runChecks(state, ctx = {}, opts = {}) {
   // 4) 已载入的路由数
   push('routes', '规则数一致', async () => {
     const loaded = runtime.caddy ? runtime.caddy.routeCount : null;
-    const local = (s.routes || []).filter((x) => !x.disabled).length;
+    // 路由上的是 enabled（不是 disabled）；原写法 filter(x => !x.disabled) 永远是全量，
+    // 停用一条规则之后就会一直误报。
+    const local = (s.routes || []).filter((x) => x.enabled !== false).length;
+    // routeCount = buildCaddyConfig() 的总路由数 - 1，里面含 ipDeny / 全局限流 / loginLimit /
+    // loginAllow 这些全局防护路由。原以为「业务规则条数 === routeCount」，一有全局路由就永远差几
+    // 条 → 自检从此天天 warn（长期 1 条 warn 就是这么来的）。期望值改成构建器实际产出的条数。
+    let expect = local;
+    try { expect = require('./caddy').buildCaddyConfig().apps.http.servers.main.routes.length - 1; } catch { /* 回退业务条数 */ }
     const caddyOk = !!(runtime.caddy && runtime.caddy.ok);
     // 备份实例从不推 Caddy 配置，lastPush 天然是空的 —— 拿它当「下发失败」会让人以为坏了
     if ((ctx.role || 'leader') === 'standby') {
@@ -127,9 +134,9 @@ async function runChecks(state, ctx = {}, opts = {}) {
     if (!caddyOk) return { status: 'fail', detail: '最后一次下发失败', hint: (runtime.caddy && runtime.caddy.error) || '看「规则」页顶部提示' };
     if (loaded === null || loaded === undefined) return { status: 'warn', detail: '拿不到 Caddy 的规则数' };
     return {
-      status: loaded === local ? 'ok' : 'warn',
-      detail: `本地 ${local} 条 · Caddy 里 ${loaded} 条`,
-      hint: loaded === local ? '' : '两边不一致说明最后一次下发没完全生效；点「规则」页的「下发到 Caddy」重试。',
+      status: loaded === expect ? 'ok' : 'warn',
+      detail: `本地 ${local} 条规则 · 期望下发 ${expect} 条（含全局防护）· Caddy 里 ${loaded} 条`,
+      hint: loaded === expect ? '' : '两边不一致说明最后一次下发没完全生效；点「规则」页的「下发到 Caddy」重试。',
     };
   });
 
