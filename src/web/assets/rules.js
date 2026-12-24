@@ -243,7 +243,7 @@ function renderDetail() {
     <div class="kv"><span>Caddy 匹配</span><b>host=${esc(host)} · path=/</b></div>
     <div class="kv"><span>上游</span><b>${esc(r.upstream || '未填')}</b></div>
     <div class="kv"><span>限流</span><b>${rl.enabled ? `${esc(rl.rps || 0)} 次/秒` : '未开启'}</b></div>
-    <div class="kv"><span>所属出口</span><b>${ei ? esc(ei.name) : '全局（所有出口）'}</b></div>
+    <div class="kv"><span>所属出口</span><b>${!ei ? '全局（所有出口）' : (ei.bound ? esc(ei.name) + '（已绑定）' : '全局（按域名归到 ' + esc(ei.name) + '）')}</b></div>
     <div class="kv"><span>状态</span><b>${r.enabled === false ? '已停用' : '启用'}</b></div>
     <div class="kv"><span>最近 ${hitHours()} 小时</span><b id="ruleDetailHits">—</b></div>`;
   paintDetailHits();
@@ -286,7 +286,16 @@ function render() {
           : (g.status === 'running'
             ? '<span class="tag ok">运行中</span>'
             : `<span class="tag warn">${g.status === 'stopped' ? '未启动' : esc(g.status || '未知')}</span>`);
-        return `<tbody class="grp"><tr class="grp-h"><td colspan="7"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${stTag}</td></tr>`
+        // 组是按「绑定出口 → 没有就按域名反查」分的；没绑定 tunnelId 的规则其实是全局的，
+        // 只在组头写个隧道名会让人以为规则只属于那条隧道 → 这里把真实归属说清楚。
+        let grpNote = '';
+        if (!g.unbound) {
+          const boundN = g.items.filter((it) => it.r.tunnelId === g.key).length;
+          const inferN = g.items.length - boundN;
+          if (inferN && !boundN) grpNote = '<span class="muted grp-note" title="规则的 tunnelId 为空：对所有出口都生效；这里只是按域名归到该隧道下">按域名归属 · 规则本身是全局的</span>';
+          else if (inferN) grpNote = `<span class="muted grp-note">${boundN} 条绑定此出口 · ${inferN} 条按域名归属（全局）</span>`;
+        }
+        return `<tbody class="grp"><tr class="grp-h"><td colspan="7"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${stTag}${grpNote}</td></tr>`
           + g.items.map((it) => ruleHtml(it.r, it.i)).join('') + '</tbody>';
       }).join('')
       + '</table>'

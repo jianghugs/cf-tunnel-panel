@@ -1841,4 +1841,14 @@ const EN_V1720 = {
 };
 Object.assign(EN, EN_V1720);
 
+// v0.29.173：概览精简 / 规则分组口径说明
+const EN_V1730 = {
+  '路由（前 3 条预览）': 'Routes (top 3 preview)',
+  '域名 + 路径 → 上游，越靠上越先匹配；完整列表在「代理规则」页': 'Host + path → upstream; the higher, the earlier it matches. Full list on the Proxy rules page',
+  '查看全部规则 →': 'View all rules →',
+  '按优先级只列前 3 条': 'Only the top 3 by priority are listed',
+  '按域名归属 · 规则本身是全局的': 'Grouped by hostname · the rule itself is global',
+};
+Object.assign(EN, EN_V1730);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

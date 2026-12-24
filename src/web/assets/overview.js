@@ -68,53 +68,26 @@ function paintRules(d) {
   const box = $('#ruleMini');
   const list = d.state.routes || [];
   if (!list.length) { box.innerHTML = '<div class="empty">还没有规则，所有请求都会 404</div>'; return; }
-  // 和 /rules 页同一套口径：先看规则绑定的出口；没绑就按公网域名反查是哪条隧道的入口
-  const tunnels = d.state.tunnels || [];
-  const groups = tunnels.map((t) => ({ id: t.id, name: t.name || t.id, status: (rtOf(t.id, d) || {}).status || '', items: [] }));
-  const unbound = { id: '', name: '未绑定隧道', status: '', items: [], unbound: true };
-  const exitOf = (r) => {
-    if (r.tunnelId) {
-      const t = tunnels.find((x) => x.id === r.tunnelId);
-      if (t) return t;
-    }
-    const host = String(r.host || '').trim().toLowerCase();
-    if (!host) return null;
-    return tunnels.find((x) => {
-      const main = String(x.publicHostname || '').trim().toLowerCase();
-      if (main && main === host) return true;
-      return (Array.isArray(x.extraHostnames) ? x.extraHostnames : []).some((h) => String(h || '').trim().toLowerCase() === host);
-    }) || null;
-  };
-  list.forEach((r) => {
-    const tun = exitOf(r);
-    const g = tun ? groups.find((x) => x.id === tun.id) : null;
-    (g || unbound).items.push(r);
-  });
-  const out = groups.filter((g) => g.items.length);
-  if (unbound.items.length) out.push(unbound);
-  const body = out.map((g) => {
-    const head = g.unbound
-      ? '<span class="tag">按域名直接匹配，从任一出口进来的请求都生效</span>'
-      : statusPill(g.status);
-    return `<div class="grp"><div class="grp-h"><b>${esc(g.name)}</b><span class="muted">${g.items.length} 条</span>${head}</div>`
-      + '<div class="tbl-wrap" style="max-height:none"><table class="ov-rt"><thead><tr>'
-      + '<th>域名 / 路径</th><th>名称</th><th>主机</th><th>上游</th><th>限流</th><th class="n">24h</th>'
-      + '</tr></thead><tbody>'
-      + g.items.map((r) => {
-        const rl = r.rateLimit && r.rateLimit.enabled ? `${Number(r.rateLimit.rps) || 10}/s` : '';
-        const path = (r.path && r.path !== '/') ? `<span class="p">${esc(r.path)}</span>` : '';
-        const off = r.enabled === false;
-        return `<tr${off ? ' class="muted-row"' : ''}>`
-          + `<td class="hp">${esc(r.host || '*')}${path}</td>`
-          + `<td class="nm2">${esc(r.name || '—')}${off ? ' <span class="tag warn">已停用</span>' : ''}</td>`
-          + `<td class="mono">${r.host ? `<span class="badge-host" title="只对 ${esc(r.host)} 生效">${esc(r.host)}</span>` : '<span class="muted">任意主机</span>'}</td>`
-          + `<td class="up muted">${esc(r.upstream || '')}</td>`
-          + `<td class="${rl ? 'lim' : 'muted'}">${rl || '—'}</td>`
-          + `<td class="n" data-rt="${esc(r.id || '')}">${hitText(r.id)}</td>`
-          + '</tr>';
-      }).join('')
-      + '</tbody></table></div></div>';
-  }).join('');
+  // 概览只放前 3 条做预览，完整表在「代理规则」页（之前把 9 条整表按出口分组复刻一遍 → 两页看着像同一件事）。
+  // 也不再画「按域名反查出口」的分组：没绑定 tunnelId 的规则本来就是全局的，分组只会让人误以为属于某条隧道。
+  const shown = list.slice(0, 3);
+  const body = '<div class="tbl-wrap" style="max-height:none"><table class="ov-rt"><thead><tr>'
+    + '<th>域名 / 路径</th><th>名称</th><th>上游</th><th>限流</th><th class="n">24h</th>'
+    + '</tr></thead><tbody>'
+    + shown.map((r) => {
+      const rl = r.rateLimit && r.rateLimit.enabled ? `${Number(r.rateLimit.rps) || 10}/s` : '';
+      const path = (r.path && r.path !== '/') ? `<span class="p">${esc(r.path)}</span>` : '';
+      const off = r.enabled === false;
+      return `<tr${off ? ' class="muted-row"' : ''}>`
+        + `<td class="hp">${esc(r.host || '*')}${path}</td>`
+        + `<td class="nm2">${esc(r.name || '—')}${off ? ' <span class="tag warn">已停用</span>' : ''}</td>`
+        + `<td class="up muted">${esc(r.upstream || '')}</td>`
+        + `<td class="${rl ? 'lim' : 'muted'}">${rl || '—'}</td>`
+        + `<td class="n" data-rt="${esc(r.id || '')}">${hitText(r.id)}</td>`
+        + '</tr>';
+    }).join('')
+    + '</tbody></table></div>'
+    + `<div class="row" style="margin-top:8px;align-items:center"><a class="sm ghost" href="/rules">查看全部 ${list.length} 条规则 →</a><span class="muted">按优先级只列前 3 条</span></div>`;
   const c = d.runtime.caddy || {};
   const shadowed = c.shadowed || [];
   const dead = (d.runtime.upstreams || []).filter((u) => !u.ok);
@@ -142,7 +115,11 @@ async function paintStats(d) {
     : (running ? '有出口在线' : '当前没有出口在线');
 
   const routes = d.state.routes || [];
-  $('#statRules').textContent = (d.runtime.caddy && d.runtime.caddy.routeCount) || 0;
+  // 「生效规则」= 启用的业务规则数（9）。以前用的是 runtime.caddy.routeCount（13），
+  // 那个把 ipDeny / 全局限流 / loginLimit / loginAllow 4 条全局防护路由也算进去了，
+  // 和同一张卡的「共 9 条规则」、代理规则页的「共 9 条映射」对不上。
+  const activeRules = routes.filter((r) => r.enabled !== false && r.upstream).length;
+  $('#statRules').textContent = activeRules;
   const scoped = routes.filter((r) => r.tunnelId).length;
   $('#statRulesX').textContent = scoped
     ? `共 ${routes.length} 条规则，其中 ${scoped} 条仅限单出口`
@@ -155,9 +132,20 @@ async function paintStats(d) {
     : (ok ? '<span class="ok-hint">正常</span>' : '<span class="err-hint">异常</span>');
   // 备份实例按设计不推 Caddy：这里既不是「正常」也不是「异常」，给中性文案，
   // 顺带把兜底文案改准 —— 从没推过（lastPush=0）跟推了失败是两回事。
-  $('#statCaddyX').textContent = standby
-    ? '只读备份实例不下发配置'
-    : (ok ? `监听 ${c.listen || ''}` : (c.error || (c.lastPush ? '下发失败' : '还没推过')));
+  if (standby) {
+    $('#statCaddyX').textContent = '只读备份实例不下发配置';
+  } else if (ok) {
+    // 说清楚 13 是「Caddy 路由数」（9 条业务规则 + 全局防护 + 一次性分享），不是规则数
+    const shares = (d.state.shares || []).filter((x) => x && x.token && x.upstream && x.expiresAt > Date.now()).length;
+    const total = Number(c.routeCount) || 0;
+    const guards = Math.max(0, total - activeRules - shares);
+    const parts = [`${activeRules} 规则`];
+    if (guards) parts.push(`${guards} 全局防护`);
+    if (shares) parts.push(`${shares} 分享`);
+    $('#statCaddyX').textContent = `监听 ${c.listen || ''} · 已下发 ${total} 条路由（${parts.join(' + ')}）`;
+  } else {
+    $('#statCaddyX').textContent = c.error || (c.lastPush ? '下发失败' : '还没推过');
+  }
 
   try {
     // 和下面「流量趋势」图用同一个接口、同一个窗口（12 小时），两个数字才对得上；

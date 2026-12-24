@@ -127,12 +127,14 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
       const anyScoped = /仅限单出口/.test(doc.querySelector('#ruleMini').innerHTML);
       chk('总览: 无单出口规则时不显示作用域列', anyScoped ? ths.includes('作用域') : !ths.includes('作用域'), ths.join('/'));
     }
-    chk('总览: 并排卡按内容高度（align-items:start）',
-      /start/.test(win.getComputedStyle(doc.querySelector('.grid2.top')).alignItems || ''), '');
-    // v0.29.21：规则迷你表要带「主机」列（两条 / 规则靠主机区分）
+    // v0.29.173：概览只留一份出口列表（原来顶部迷你卡 + 下面完整列表重复），流量趋势单独整行
+    chk('总览: 顶部不再重复放出口迷你卡', !doc.querySelector('#exitMini') && !!doc.querySelector('#trendBox'), '');
+    // v0.29.173：概览路由卡只做前 3 条预览（完整表在代理规则页）；「主机」列和域名列重复，去掉
     {
       const th = [...doc.querySelectorAll('#ruleMini th')].map((x) => x.textContent.trim());
-      chk('总览: 规则表有主机列', th.includes('主机'), th.join(','));
+      const rows = doc.querySelectorAll('#ruleMini tbody tr').length;
+      chk('总览: 路由表是前 3 条预览且无重复主机列', rows > 0 && rows <= 3 && !th.includes('主机') && th.includes('上游'), th.join(',') + ' / rows=' + rows);
+      chk('总览: 路由预览带「查看全部」链接', /查看全部/.test(doc.querySelector('#ruleMini').textContent), '');
     }
     chk('总览: 有预热提醒位', !!doc.querySelector('#warmBar'), '');
     // v0.29.90：版本指纹走 head 的 meta（不再额外打一次 /healthz），横幅出现时必须带「立即预热」

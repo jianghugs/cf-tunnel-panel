@@ -57,7 +57,8 @@ function sideData() {
   } catch { /* ignore */ }
   try {
     const { caddy } = require('./caddy');
-    out.caddy = caddy && caddy.ok ? `已下发 ${caddy.routeCount || 0} 条` : (caddy && caddy.error ? '下发失败' : '未下发');
+    // 写「条路由」而不是「条」：这个数含全局防护路由（ipDeny/限流/登录口），不是代理规则条数
+    out.caddy = caddy && caddy.ok ? `已下发 ${caddy.routeCount || 0} 条路由` : (caddy && caddy.error ? '下发失败' : '未下发');
   } catch { /* ignore */ }
   try {
     const sc = require('./selfcheck').lastResult();
