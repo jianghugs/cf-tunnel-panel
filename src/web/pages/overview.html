@@ -178,9 +178,11 @@ table.ov-rt{width:100%;border-collapse:collapse;font-size:12.5px}
         <div class="field"><label>上游地址</label><input id="newOrigin" placeholder="http://127.0.0.1:8080" /></div>
       </div>
       <div class="form-grid hidden" id="newNamedBox">
-        <div class="field"><label>Tunnel Token</label><input id="newToken" type="password" placeholder="eyJhIjoi..." autocomplete="off" /></div>
+        <div class="field"><label>Tunnel Token</label><input id="newToken" type="text" class="mono" placeholder="eyJhIjoi...（184 位）" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" /></div>
         <div class="field"><label>公网域名</label><input id="newHost" placeholder="dsh.example.com" /></div>
       </div>
+      <div class="hint hidden" id="newNamedHint">命名隧道要用 Cloudflare 里<strong>已经存在</strong>的隧道 token（不是 Tunnel ID）；这里只挂本机连接器，不会替你建新隧道。还没有隧道？<a id="lnkQuickExit" href="/tools?quick=1">去「一键新建出口」自动建一条 →</a></div>
+      <div class="hint hidden" id="newTokenHint" role="status"></div>
       <div class="row">
         <button class="primary" id="btnCreate">创建并启动</button>
         <span class="muted" id="newMsg"></span>

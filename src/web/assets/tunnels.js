@@ -350,9 +350,53 @@ function boot() {
       if (window.__cfpSetUnsaved) window.__cfpSetUnsaved('tunnels', true);
     }
   });
-  $('#newMode').addEventListener('change', (e) => {
-    $('#newNamedBox').classList.toggle('hidden', e.target.value !== 'named');
-  });
+  // 命名隧道：把 token 框从 password 改成普通文本框（v0.29.172）—— 之前 Edge 的密码管理器会把
+  // 保存的面板密码自动填进这个 password 框，把粘贴的 token 覆盖掉，提交时变成 400。
+  // 前端先解一遍 token（base64 JSON {a,t,s}），把隧道 ID 显示出来，粘错了一眼能看见。
+  function parseTunnelToken(raw) {
+    const src = String(raw || '').trim();
+    if (!src) return { ok: false, error: '命名隧道需要填 Tunnel Token' };
+    const m = src.match(/eyJ[A-Za-z0-9_\-+/=]{20,}/);
+    if (!m) {
+      return { ok: false, error: '这看起来不是隧道 token：应是以 eyJ 开头的 184 位长串（现在只有 ' + src.length + ' 位）。在 Cloudflare → 网络 → Tunnels → 该隧道 → 配置 里复制 --token 后面那一串' };
+    }
+    try {
+      let b64 = m[0].replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+      while (b64.length % 4) b64 += '=';
+      const obj = JSON.parse(atob(b64));
+      if (!obj || typeof obj.a !== 'string' || typeof obj.t !== 'string' || typeof obj.s !== 'string') {
+        return { ok: false, error: 'token 解出来缺 a / t / s 字段，不像是 Cloudflare 隧道 token' };
+      }
+      return { ok: true, token: m[0], accountId: obj.a, tunnelId: obj.t, stripped: src !== m[0] };
+    } catch (e) {
+      return { ok: false, error: 'token 解析失败：不是合法的 base64 JSON（可能复制时断了）' };
+    }
+  }
+  const syncNamedBox = () => {
+    const named = $('#newMode').value === 'named';
+    $('#newNamedBox').classList.toggle('hidden', !named);
+    const nh = $('#newNamedHint');
+    if (nh) nh.classList.toggle('hidden', !named);
+    if (!named) {
+      const th = $('#newTokenHint');
+      if (th) { th.textContent = ''; th.className = 'hint hidden'; }
+    }
+  };
+  const showTokenHint = () => {
+    const box = $('#newTokenHint');
+    if (!box) return;
+    const raw = ($('#newToken').value || '').trim();
+    if (!raw) { box.textContent = ''; box.className = 'hint hidden'; return; }
+    const r = parseTunnelToken(raw);
+    box.className = 'hint ' + (r.ok ? 'ok' : 'err');
+    box.textContent = r.ok
+      ? '✓ 格式正确：将接入隧道 ' + r.tunnelId + '（账户 ' + r.accountId.slice(0, 8) + '…）' + (r.stripped ? '，已从粘贴内容里自动提取' : '')
+      : r.error;
+  };
+  $('#newMode').addEventListener('change', syncNamedBox);
+  if ($('#newToken')) $('#newToken').addEventListener('input', showTokenHint);
+  if ($('#newToken')) $('#newToken').addEventListener('change', showTokenHint);
+  syncNamedBox();
   $('#btnCreate').addEventListener('click', async () => {
     const mode = $('#newMode').value;
     const body = {
@@ -361,15 +405,21 @@ function boot() {
       origin: $('#newOrigin').value.trim() || 'http://127.0.0.1:8080',
     };
     if (mode === 'named') {
-      body.token = $('#newToken').value.trim();
+      const tk = parseTunnelToken($('#newToken').value);
       body.publicHostname = $('#newHost').value.trim();
-      if (!body.token) return toast('命名隧道需要填 Tunnel Token', 'err');
+      if (!tk.ok) {
+        $('#newMsg').textContent = tk.error;
+        showTokenHint();
+        return toast(tk.error, 'err');
+      }
+      body.token = tk.token;
     }
     try {
       $('#newMsg').textContent = '创建中…';
       await api('/api/tunnels', { method: 'POST', body });
       $('#newMsg').textContent = '';
       $('#newName').value = ''; $('#newToken').value = ''; $('#newHost').value = '';
+      showTokenHint();
       toast('已创建，正在启动', 'ok');
       await refresh(true);
     } catch (e) {

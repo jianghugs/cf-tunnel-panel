@@ -437,6 +437,17 @@ function bindHostnames() {
     $('#btnQuick').setAttribute('aria-expanded', box.classList.contains('hidden') ? 'false' : 'true');
     if (!box.classList.contains('hidden')) $('#qkHost').focus();
   });
+  // 概览页「新建出口」命名隧道的提示里链过来（/tools?quick=1）：直接展开「一键新建出口」
+  if (new URLSearchParams(location.search).get('quick') === '1') {
+    const qb = $('#quickBox');
+    if (qb) {
+      qb.classList.remove('hidden');
+      $('#btnQuick').setAttribute('aria-expanded', 'true');
+      const card = qb.closest('.card');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: 'start' });
+      if ($('#qkHost')) $('#qkHost').focus();
+    }
+  }
   $('#btnQkClose').addEventListener('click', () => {
     $('#quickBox').classList.add('hidden');
     $('#btnQuick').setAttribute('aria-expanded', 'false');

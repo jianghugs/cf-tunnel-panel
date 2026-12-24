@@ -3,6 +3,13 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.172
+
+**新建出口 · 命名隧道表单**
+- 「Tunnel Token」输入框从 password 改成普通文本框（等宽字体、禁用拼写/自动纠正）—— 之前 Edge 密码管理器会把保存的面板密码自动填进这个框，覆盖粘贴的 token。
+- 前端先校验 token（base64 JSON `{a,t,s}`）并实时显示结果：格式不对给出原因；格式正确显示「将接入隧道 <id>（账户 …）」，粘贴整条 `--token` 命令会自动提取。
+- 命名隧道模式加提示：这里只给已有隧道挂本机连接器、不会建新隧道；附链接 `/tools?quick=1` 自动展开「一键新建出口」。
+
 ## v0.29.171
 
 **命令面板（Ctrl+K）修复**

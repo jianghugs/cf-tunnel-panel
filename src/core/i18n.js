@@ -1826,4 +1826,19 @@ const EN_V1490 = {
 };
 Object.assign(EN, EN_V1490);
 
+// v0.29.172：新建出口 · 命名隧道 token 输入（改文本框 + 前端校验 + 引导去一键新建出口）
+const EN_V1720 = {
+  '命名隧道要用 Cloudflare 里已经存在的隧道 token（不是 Tunnel ID）；这里只挂本机连接器，不会替你建新隧道。还没有隧道？': 'A named tunnel needs the token of an existing Cloudflare tunnel (not the Tunnel ID); this only attaches a local connector, it does not create a tunnel. No tunnel yet?',
+  '去「一键新建出口」自动建一条 →': 'Use "Create exit in one step" to create one →',
+  '命名隧道需要填 Tunnel Token': 'A named tunnel needs a Tunnel Token',
+  '这看起来不是隧道 token：应是以 eyJ 开头的 184 位长串（现在只有 ': 'This does not look like a tunnel token: it should be a 184-char string starting with eyJ (got ',
+  ' 位）。在 Cloudflare → 网络 → Tunnels → 该隧道 → 配置 里复制 --token 后面那一串': ' chars). Copy the string after --token in Cloudflare → Networks → Tunnels → that tunnel → Configure',
+  'token 解出来缺 a / t / s 字段，不像是 Cloudflare 隧道 token': 'The decoded token has no a/t/s fields — not a Cloudflare tunnel token',
+  'token 解析失败：不是合法的 base64 JSON（可能复制时断了）': 'Cannot parse the token: not valid base64 JSON (copy may be truncated)',
+  '✓ 格式正确：将接入隧道 ': '✓ Valid: will attach to tunnel ',
+  '（账户 ': ' (account ',
+  '，已从粘贴内容里自动提取': ', extracted from the pasted text',
+};
+Object.assign(EN, EN_V1720);
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };
