@@ -3,6 +3,12 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.174
+
+**隧道出口卡片：恢复「CF 侧」ingress 行 / 「改成 :8080」按钮**
+- 修复 `cfIngressRow()` 匹配：`/api/cf/ingress` 的 id 是 Cloudflare 隧道 UUID，而面板隧道是 8 位短 id；改为按 `t.tokenTunnelId` 匹配，CF 侧公共主机名 → 服务指向重新显示在每条隧道卡片上。
+- 「改成 :8080」按钮的 `data-cfset` 改传 CF 隧道 UUID（原来传短 id，调 `/api/cf/tunnels/<uuid>/ingress/service` 会 404）。
+
 ## v0.29.173
 
 **概览 / 代理规则 UI 精简与口径统一**

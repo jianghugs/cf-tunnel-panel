@@ -34,7 +34,10 @@ async function loadCfIngress(force) {
  */
 function cfIngressRow(t, d) {
   if (!CI || CI.error) return '';
-  const row = (CI.tunnels || []).find((x) => x.id === t.id);
+  // v0.29.174：/api/cf/ingress 的 id 是 Cloudflare 隧道 UUID，而这里的 t.id 是 8 位面板短 id
+  // （真正的关联字段是 t.tokenTunnelId）—— 以前拿 x.id === t.id 永远匹配不上，整行「CF 侧」都不显示。
+  const cfTid = String(t.tokenTunnelId || '');
+  const row = (CI.tunnels || []).find((x) => x.id === cfTid || x.id === t.id);
   if (!row || !(row.ingress || []).length) return '';
   const items = row.ingress.map((x) => {
     const toCaddy = /:(8080)$/.test(x.service);
@@ -43,7 +46,8 @@ function cfIngressRow(t, d) {
     const body = `<span class="tag ${toCaddy ? '' : (hasRule ? 'warn' : '')}" title="${esc(tip)}">${esc(x.hostname)} → ${esc(x.service || '—')}</span>`;
     if (toCaddy) return body;
     if (!hasRule) return body + '<span class="tag" title="这条域名没有对应的面板规则，Cloudflare 直接打到该端口、不经过面板 Caddy">直连端口</span>';
-    return body + `<button class="sm ghost" data-cfset="${esc(t.id)}|${esc(x.hostname)}" title="把 Cloudflare 侧这条改成指向本机 Caddy :8080，交给面板规则处理">改成 :8080</button>`;
+    // 改 ingress 的接口只认 36 位 CF 隧道 UUID（row.id），传面板短 id 会 404 —— 以前这里传的是 t.id
+    return body + `<button class="sm ghost" data-cfset="${esc(row.id)}|${esc(x.hostname)}" title="把 Cloudflare 侧这条改成指向本机 Caddy :8080，交给面板规则处理">改成 :8080</button>`;
   }).join(' ');
   return `<div class="row" data-live="cf"><span class="muted">CF 侧：</span>${items}</div>`;
 }
