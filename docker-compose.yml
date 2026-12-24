@@ -94,7 +94,9 @@ services:
     # admin 接口能应答才算真的起来了；滚动升级会等这个 healthy 再切流量。
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:20190/config/"]
-      interval: 10s
+      # 30s：10s 时 wget 每 10 秒打一次 /config/，在 caddy.log 的 admin.api 里 369 行/小时
+      # （占 caddy.log 的大头，把有用的行挤得飞快轮转）。30s 够及时发现「Caddy 不响应」。
+      interval: 30s
       timeout: 3s
       retries: 6
       start_period: 10s
