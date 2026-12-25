@@ -3,6 +3,23 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.175
+
+**安全**
+- 修复 IP 黑名单「粘连」隐患（高危）：autoBan 写 `ipDeny` 改用逗号分隔；设置页「全局 IP 黑名单」改 `<textarea>`，填/存时规整为逗号分隔；`parseCidrs` 改用 `net.isIP` + CIDR 段数与前缀范围真校验（粘连 IP / 非法 IP / 越界前缀在保存落盘前拦截）。
+- 登录口防护顺序：`loginAllow`（IP 白名单 403）移到 `loginLimit`（429）之前 —— 非白名单 IP 直接 403，不占用限流桶、也不产生大量 429 稀释封禁统计（真 Caddy 实测非白名单 15 连请求全 403，白名单前 10 到上游后 2 次 429）。
+- `autoBan` 可疑状态码纳入 **429**（通过 `include429` 仅 autoBan 开启；「可疑访问」页仍按 401/403 统计），撞库触发限流也会被自动封禁。
+
+**性能与体验**
+- `/api/cf/ingress`：默认只查面板在用的隧道（按 `tokenTunnelId`）并并发拉 configurations（冷请求由串行 9 条约 10–20 秒降到约 1–2 秒，修复隧道卡片「CF 侧」加载 499）；带 `?all=1` 可返回全量。
+- 命令面板「Prometheus 指标」改跳 `/monitor`（原 `/metrics` 仅回环可看，公网点击必 404）。
+
+**仓库与镜像维护**
+- 新增 `tools/prune-dockerhub.js` 与 `tools/prune-ghcr.js`：registry 只保留最新 3 个版本（含浮动别名与各自附属版本）。
+  - Docker Hub 清理已接入 release workflow（复用现有 DOCKERHUB_TOKEN，每次构建后自动执行）。
+  - GHCR 清理读 `secrets.GHCR_CLEANUP_TOKEN`（个人 packages 需 delete:packages PAT）；未配置时打印提示跳过，不影响发版。也可本地 `GH_TOKEN=... node tools/prune-ghcr.js` 手动执行。
+- `tools/release.sh` 旧镜像回收时顺手 `docker image prune -f` 清理本地悬空镜像。
+
 ## v0.29.174
 
 **隧道出口卡片：恢复「CF 侧」ingress 行 / 「改成 :8080」按钮**

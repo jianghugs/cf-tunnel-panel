@@ -294,7 +294,25 @@ function buildCaddyConfig() {
     }
   }
 
-  // ②b 登录口限速（v0.29.167）：撞库/爆破 /panel/login、/api/login 时按 IP 每分钟限次（同样需要 CADDY_RATELIMIT=1）
+  // ②b 登录口 IP 白名单（v0.29.167；v0.29.175 提到 loginLimit 前面）：不在名单里的 client_ip 访问这些 path 直接 403
+  const la = (state.settings.security || {}).loginAllow || {};
+  const laPaths = String(la.paths || '/panel/login').split(',').map((x) => x.trim()).filter(Boolean);
+  let laCidrs = [];
+  try { laCidrs = parseCidrs(la.ips || ''); } catch { laCidrs = []; }
+  if (la.enabled === true && laPaths.length && laCidrs.length) {
+    routes.push({
+      match: [{ path: laPaths, not: [{ client_ip: { ranges: laCidrs } }] }],
+      handle: [{
+        handler: 'static_response', status_code: 403,
+        headers: { 'Content-Type': ['text/plain; charset=utf-8'] },
+        body: '403 forbidden',
+      }],
+      terminal: true,
+    });
+  }
+  // 放在 loginLimit 之前：非白名单 IP 直接 403（计入 autoBan），不消耗限流桶、也不把请求变成 429 稀释封禁统计。
+
+  // ②c 登录口限速（v0.29.167）：撞库/爆破 /panel/login、/api/login 时按 IP 每分钟限次（同样需要 CADDY_RATELIMIT=1）
   const lg = (state.settings.security || {}).loginLimit || {};
   const lgPaths = String(lg.paths || '/panel/login,/api/login').split(',').map((x) => x.trim()).filter(Boolean);
   if (lg.enabled !== false && Number(lg.perMin) > 0 && lgPaths.length) {
@@ -317,23 +335,6 @@ function buildCaddyConfig() {
       global.__lgWarned = true;
       log('已勾选登录口限速，但当前 Caddy 不带 rate_limit 模块 —— 见 docs/RATELIMIT.md 换自定义镜像并设 CADDY_RATELIMIT=1', 'panel');
     }
-  }
-
-  // ②c 登录口 IP 白名单（v0.29.167）：不在名单里的 client_ip 访问这些 path 直接 403
-  const la = (state.settings.security || {}).loginAllow || {};
-  const laPaths = String(la.paths || '/panel/login').split(',').map((x) => x.trim()).filter(Boolean);
-  let laCidrs = [];
-  try { laCidrs = parseCidrs(la.ips || ''); } catch { laCidrs = []; }
-  if (la.enabled === true && laPaths.length && laCidrs.length) {
-    routes.push({
-      match: [{ path: laPaths, not: [{ client_ip: { ranges: laCidrs } }] }],
-      handle: [{
-        handler: 'static_response', status_code: 403,
-        headers: { 'Content-Type': ['text/plain; charset=utf-8'] },
-        body: '403 forbidden',
-      }],
-      terminal: true,
-    });
   }
 
   // ③ 维护模式：整站 503，隧道和出口不用动，关掉即恢复

@@ -156,3 +156,24 @@ jobs:
           body_path: release-notes.md
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: false
+
+      # 只保留最新 3 个版本的 registry 镜像 tag，避免每版多攒一套 tag / 附属层（v0.29.175 起）
+      - name: 清理 Docker Hub 旧版本 tag（只留最新 3 个）
+        if: steps.gate.outputs.build == 'true' && steps.hub.outputs.on == 'true'
+        continue-on-error: true
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME || 'jianghugs' }}
+        run: node tools/prune-dockerhub.js --keep=3
+
+      - name: 清理 GHCR 旧版本（配了 GHCR_CLEANUP_TOKEN 才跑，未配置自动跳过）
+        if: steps.gate.outputs.build == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GHCR_CLEANUP_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::未配置 secrets.GHCR_CLEANUP_TOKEN，跳过 GHCR 旧版本清理（个人 packages 需 delete:packages PAT）"
+            exit 0
+          fi
+          node tools/prune-ghcr.js --keep=3

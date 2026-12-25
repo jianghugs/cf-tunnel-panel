@@ -255,6 +255,8 @@ fi
       echo "$OLDIMG" | xargs -r docker rmi >/dev/null 2>&1 || true
       echo "已回收旧镜像：$(echo "$OLDIMG" | tr '\n' ' ')"
     fi
+    # 顺手清掉 build / 覆盖 tag 留下的 <none> 悬空镜像（只删无 tag 的，不动任何命名镜像）
+    docker image prune -f >/dev/null 2>&1 || true
   fi
 
 step "完成"

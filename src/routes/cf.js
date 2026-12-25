@@ -59,19 +59,25 @@ async function handle(p, req, res, url) {
     }
   }
 
-  // CF 侧全量 ingress：每条命名隧道各自指向哪些 hostname、指向哪个端口
+  // CF 侧 ingress：每条隧道各自指向哪些 hostname、指向哪个端口。
+  // v0.29.175：默认只拉「面板里在用的隧道」（tokenTunnelId），且并发拉 configurations ——
+  // 原来串行遍历账号下全部 9 条 CF 隧道（含 vps-01 上 6 条无关隧道），冷请求要 10~20 秒，
+  // 隧道页加载它时浏览器/用户等不及取消，access.log 里出现了 4 次 499。带 ?all=1 仍返回全量。
   if (p === '/api/cf/ingress' && req.method === 'GET') {
     try {
       const cf = state.settings.cf || {};
       if (!cf.accountId) throw new Error('还没填 Account ID（设置 → Cloudflare API）');
-      const nocache = url && url.searchParams && url.searchParams.get('nocache');
-      if (!nocache && _ingressMemo.data && Date.now() - _ingressMemo.at < INGRESS_TTL) {
+      const sp = url && url.searchParams;
+      const nocache = sp && sp.get('nocache');
+      const all = sp && sp.get('all') === '1';
+      const mineIds = new Set((state.tunnels || []).map((t) => String(t && t.tokenTunnelId || '')).filter(Boolean));
+      const memoKey = all ? 'all' : 'mine';
+      if (!nocache && _ingressMemo.data && _ingressMemo.key === memoKey && Date.now() - _ingressMemo.at < INGRESS_TTL) {
         return sendJson(res, 200, Object.assign({ ok: true, cached: true }, _ingressMemo.data));
       }
       const list = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel?is_deleted=false`);
-      const out = [];
-      for (const t of (list || [])) {
-        if (!t || !t.id) continue;
+      const targets = (list || []).filter((t) => t && t.id && (all || mineIds.has(t.id)));
+      const out = await Promise.all(targets.map(async (t) => {
         let ingress = [];
         try {
           const r = await cfApi(`/accounts/${cf.accountId}/cfd_tunnel/${t.id}/configurations`);
@@ -80,10 +86,10 @@ async function handle(p, req, res, url) {
             .filter((x) => x && x.hostname)
             .map((x) => ({ hostname: String(x.hostname).toLowerCase(), service: String(x.service || ''), path: String(x.path || '') }));
         } catch (e) { ingress = []; }
-        out.push({ id: t.id, name: t.name, status: t.status, ingress });
-      }
+        return { id: t.id, name: t.name, status: t.status, ingress };
+      }));
       const data = { tunnels: out };
-      _ingressMemo = { at: Date.now(), data };
+      _ingressMemo = { at: Date.now(), key: memoKey, data };
       return sendJson(res, 200, Object.assign({ ok: true }, data));
     } catch (e) {
       return sendJson(res, 400, { ok: false, error: e.message });

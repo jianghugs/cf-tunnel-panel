@@ -68,7 +68,7 @@ function applyAutoBans(hits, cfg) {
       try { audit.record({ action: '自动封禁来源 IP', target: entry, ok: true }); } catch { /* 审计失败不影响封禁 */ }
     }
     if (!n) return 0;
-    sec.ipDeny = list.join('\n');
+    sec.ipDeny = list.join(', ');
     saveState('auto-ban');
     pushCaddy().catch(() => {});
     return n;
@@ -92,7 +92,7 @@ function expireAutoBans() {
       delete bans[ip];
     }
     if (changed) {
-      sec.ipDeny = list.join('\n');
+      sec.ipDeny = list.join(', ');
       saveState('auto-unban');
       pushCaddy().catch(() => {});
       try { audit.record({ action: '自动解封来源 IP', target: dead.join(', '), ok: true }); } catch { /* ignore */ }
@@ -133,14 +133,14 @@ function startMonitor() {
           alertOnlyLeader('errorSpike', '面板：5 分钟内 5xx 比例偏高',
             `${bad.length}/${recent.length} 个请求是 5xx（${Math.round((bad.length / recent.length) * 100)}%）\n主机：${os.hostname()}`);
         }
-        // 公网有人扫 /db /term 这类服务：单 IP 窗口内 401/403 超阈值 → 自动封禁（v0.29.162，可关）或只告警
+        // 公网有人扫 /db /term 这类服务：单 IP 窗口内 401/403/429 超阈值 → 自动封禁（v0.29.162，可关）或只告警
         const abCfg = (state.settings.security && state.settings.security.autoBan) || {};
         const abThr = Math.max(1, Number(abCfg.threshold) || 20);
         const abWin = Math.max(1, Number(abCfg.windowMin) || 10);
         const abHours = Math.max(1, Number(abCfg.banHours) || 24);
         const abExcl = String(abCfg.excludePaths == null ? '/v1' : abCfg.excludePaths)
           .split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
-        const sec = securityAttempts(abWin / 60, 2000, { excludePaths: abExcl });
+        const sec = securityAttempts(abWin / 60, 2000, { excludePaths: abExcl, include429: true });
         const worst = (sec.byIp || [])[0];
         let bannedNow = 0;
         if (abCfg.enabled !== false && safeLeader() && worst && worst.count >= abThr) {
@@ -151,7 +151,7 @@ function startMonitor() {
           if (bannedNow) {
             lastScanAlert = now;
             alertOnlyLeader('authScan', `面板：已自动封禁 ${bannedNow} 个 IP`,
-              `窗口 ${abWin} 分钟、阈值 ${abThr} 次 401/403（排除：${abExcl.join('、') || '无'}）\n封 ${abHours} 小时后自动解封；在「观测 → 可疑访问」里可看可解封。`);
+              `窗口 ${abWin} 分钟、阈值 ${abThr} 次 401/403/429（排除：${abExcl.join('、') || '无'}）\n封 ${abHours} 小时后自动解封；在「观测 → 可疑访问」里可看可解封。`);
           } else if (worst && worst.count >= abThr) {
             lastScanAlert = now;
             alertOnlyLeader('authScan', '面板：有 IP 在反复试探受保护服务',

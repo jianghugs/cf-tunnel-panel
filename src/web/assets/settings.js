@@ -314,7 +314,7 @@ function fill() {
   $('#maintBody').value = m.body || '';
   $('#maintRetry').value = m.retryAfter || 300;
   const sec = s.security || {};
-  $('#ipDeny').value = sec.ipDeny || '';
+  $('#ipDeny').value = String(sec.ipDeny || '').split(/[,\s]+/).filter(Boolean).join(', ');
   const ab = sec.autoBan || {};
   if ($('#abOn')) $('#abOn').checked = ab.enabled !== false;
   if ($('#abThr')) $('#abThr').value = ab.threshold || 20;
@@ -385,7 +385,7 @@ async function save() {
     notFoundBody: $('#notFoundBody').value,
     peers: parsePeersBox(),
     security: {
-      ipDeny: $('#ipDeny').value.trim(),
+      ipDeny: String($('#ipDeny').value || '').split(/[,\s]+/).filter(Boolean).join(', '),
       rateLimit: { enabled: $('#rlOn').checked, rps: Number($('#rlRps').value) || 20, burst: Number($('#rlBurst').value) || 40 },
       requireTotp: !!$('#togRequireTotp').checked,
       loginLimit: {

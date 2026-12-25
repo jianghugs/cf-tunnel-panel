@@ -99,12 +99,25 @@ function readBody(req, limit = 512 * 1024) {
 }
 
 function parseCidrs(text) {
+  const net = require('net');
   const list = String(text || '')
     .split(/[,\s]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+  // v0.29.175：原来只查字符集，两个 IP 粘连（如 1.2.3.4/32104.234.172.5/32）或 999.1.1.1 都能过，
+  // 落进 state.json 后推给 Caddy 才 400（而 settings 是先 saveState 后 pushCaddy，坏值已经写盘）。
+  // 这里用 net.isIP + 前缀范围做真校验，在保存前拦住。
   for (const c of list) {
     if (!/^[0-9a-fA-F:.\/]+$/.test(c)) throw new Error(`IP/CIDR 不合法: ${c}`);
+    const parts = c.split('/');
+    if (parts.length > 2) throw new Error(`IP/CIDR 不合法（多段粘连）: ${c}`);
+    const ver = net.isIP(parts[0]);
+    if (!ver) throw new Error(`IP/CIDR 不合法（地址无效）: ${c}`);
+    if (parts.length === 2) {
+      const pre = parts[1];
+      const maxPre = ver === 4 ? 32 : 128;
+      if (!/^\d{1,3}$/.test(pre) || Number(pre) > maxPre) throw new Error(`CIDR 前缀不合法（${ver === 4 ? '0-32' : '0-128'}）: ${c}`);
+    }
   }
   return list;
 }

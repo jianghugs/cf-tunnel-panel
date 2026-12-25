@@ -812,15 +812,18 @@ function securityAttempts(hours = 24, limit = 3000, opts = {}) {
   const cap0 = Math.max(50, Math.min(8000, Number(limit) || 3000));
   // v0.29.162：自动封禁要排除 API 路径（demo.jianghugs.shop/v1 的 401 是正常协议行为）
   const excl = (Array.isArray(opts.excludePaths) ? opts.excludePaths : []).map((x) => String(x).trim()).filter(Boolean);
-  const key = 'sec|' + hh + '|' + cap0 + '|' + excl.join(',');
+  // include429：autoBan 用 —— 登录限流/白名单排在前面时攻击者多拿 429；429 也计入可疑。
+  // 「可疑访问」页不传此参数，口径保持 401/403 不变。缓存 key 必须区分两种口径。
+  const inc429 = !!opts.include429;
+  const key = 'sec|' + hh + '|' + cap0 + '|' + (inc429 ? '429|' : '') + excl.join(',');
   const sig = _accSig();
   const hit = _memoGet(key, sig, 60000);
   if (hit !== undefined) return hit;
-  const result = _securityAttemptsUncached(hours, limit, excl);
+  const result = _securityAttemptsUncached(hours, limit, excl, inc429);
   _memoSet(key, sig, result);
   return result;
 }
-function _securityAttemptsUncached(hours = 24, limit = 3000, excl = []) {
+function _securityAttemptsUncached(hours = 24, limit = 3000, excl = [], inc429 = false) {
   const h = Math.max(0.1, Math.min(168, Number(hours) || 24));
   const cap = Math.max(50, Math.min(8000, Number(limit) || 3000));
   const now = Date.now();
@@ -859,7 +862,7 @@ function _securityAttemptsUncached(hours = 24, limit = 3000, excl = []) {
     const ts = typeof o.ts === 'number' ? o.ts * 1000 : Date.parse(String(o.ts || ''));
     if (!ts || ts < start) continue;
     const status = Number(o.status) || 0;
-    if (status !== 401 && status !== 403) continue;
+    if (status !== 401 && status !== 403 && !(inc429 && status === 429)) continue;
     const rq = o.request || {};
     const uri = o.uri || rq.uri || '/';
     const host = o.host || rq.host || '';

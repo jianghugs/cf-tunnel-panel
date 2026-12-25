@@ -149,7 +149,8 @@ const CMDS = [
   { t: '一次性分享链接', s: '一次性 分享 share tools', h: '/tools' },
   { t: '访问统计', s: '访问 统计 observe 日志', h: '/observe' },
   { t: '维护模式 / 备份', s: '维护 maintenance 备份 backup settings', h: '/settings' },
-  { t: 'Prometheus 指标', s: 'metrics prometheus 指标 抓取', h: '/metrics' },
+  // /metrics 只允许回环访问（浏览器经公网打开必 404），跳监控页看 Prometheus 状态与指标
+  { t: 'Prometheus 指标', s: 'metrics prometheus 指标 抓取', h: '/monitor' },
 ];
 
 /** 命令面板里的「动作项」：直接在面板里执行，不跳页面。返回一句提示。 */
