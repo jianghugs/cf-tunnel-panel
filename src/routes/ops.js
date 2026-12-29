@@ -20,6 +20,7 @@ const {
   http,
   net,
 } = require('./_deps');
+const { collectBanStats } = require('../core/banstats');
 
 async function handle(p, req, res, url) {
   if (p === '/api/bench/local' && req.method === 'POST') {
@@ -148,39 +149,15 @@ async function handle(p, req, res, url) {
           lastTs: 0,
         };
       });
-      // 近 24h 访问统计：只读 access.log 末尾最多 2MB，先用行包含 ip 预过滤（毫秒级）
+      // 近 24h 访问统计：流式扫描当前 access.log + 窗口内的轮转 .log.gz，
+      // 不再只读尾部 2MB（大日志下那只覆盖最近几小时）；结果在核心模块里短缓存。
       try {
-        const fs = require('fs');
-        const logFile = require('../core/paths').ACCESS_LOG_FILE;
-        const st = fs.statSync(logFile);
-        const maxBytes = 2 * 1024 * 1024;
-        const start = Math.max(0, st.size - maxBytes);
-        const len = st.size - start;
-        if (len > 0 && items.length) {
-          const fd = fs.openSync(logFile, 'r');
-          const buf = Buffer.alloc(len);
-          fs.readSync(fd, buf, 0, len, start);
-          fs.closeSync(fd);
-          const lines = buf.toString('utf8').split('\n');
-          const minTs = now - 24 * 3600 * 1000;
-          for (const line of lines) {
-            if (!line || line.length < 20) continue;
-            for (const it of items) {
-              if (!line.includes(it.ip)) continue;
-              try {
-                const o = JSON.parse(line);
-                if (!String(o.logger || '').includes('http.log.access')) continue;
-                const ts = (typeof o.ts === 'number' ? o.ts * 1000 : Date.parse(String(o.ts || ''))) || 0;
-                if (ts < minTs) continue;
-                const rq = o.request || {};
-                const cip = String(o.client_ip || rq.client_ip || rq.remote_ip || '').trim();
-                if (cip !== it.ip) continue;
-                it.total24h += 1;
-                if (ts > it.lastTs) it.lastTs = ts;
-              } catch { /* 半行忽略 */ }
-              break;
-            }
-          }
+        const stats = await collectBanStats(items.map((it) => it.ip), { now });
+        for (const it of items) {
+          const st = stats.get(it.ip);
+          if (!st) continue;
+          it.total24h = st.total24h;
+          it.lastTs = st.lastTs;
         }
       } catch { /* 日志暂不可读不影响封禁列表 */ }
       const ab = sec.autoBan || {};
