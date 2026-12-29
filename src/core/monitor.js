@@ -140,7 +140,10 @@ function startMonitor() {
         const abHours = Math.max(1, Number(abCfg.banHours) || 24);
         const abExcl = String(abCfg.excludePaths == null ? '/v1' : abCfg.excludePaths)
           .split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
-        const sec = securityAttempts(abWin / 60, 2000, { excludePaths: abExcl, include429: true });
+        // 429 只统计登录口路径（/api/login、/panel/login 等），避免网页批量加载触发全局 30/s 限流被误封
+        const lg429 = String(((state.settings.security || {}).loginLimit || {}).paths || '/panel/login,/api/login')
+          .split(',').map((x) => x.trim()).filter(Boolean);
+        const sec = securityAttempts(abWin / 60, 2000, { excludePaths: abExcl, include429: lg429 });
         const worst = (sec.byIp || [])[0];
         let bannedNow = 0;
         if (abCfg.enabled !== false && safeLeader() && worst && worst.count >= abThr) {

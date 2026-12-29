@@ -3,6 +3,15 @@
 按日期倒序。功能细节与实测数据见 [docs/ROADMAP.md](docs/ROADMAP.md)。
 本文只保留最近 40 个版本；更早的 262 个版本见 [docs/CHANGELOG-archive.md](docs/CHANGELOG-archive.md)。
 
+## v0.29.176
+
+**修复：autoBan 把正常网页限流的 429 误判为攻击封禁（误封）**
+- `autoBan` 的 429 统计改为**只针对登录口路径**（`loginLimit.paths`，如 `/panel/login`、`/api/login`）。普通网页/图片批量加载触发全局 30/s 限流产生的 429 不再计入可疑次数，避免正常用户被自动封禁 24 小时（2026-12-29 `14.104.24.74` 误封根因）。
+- 撞登录 API（`/api/login` 等）的 429 仍会正常计入并触发自动封禁；「可疑访问」页统计口径保持 401/403 不变。
+- 手动解封接口 `/api/security/allow` 现在会同步清除该 IP 在 `autoBans` 里的记录；手动封/解封写回 `ipDeny` 统一用逗号分隔（与设置页一致）。
+
+本次上线同时将线上全局 IP 黑名单 `ipDeny` 与 `autoBans` 清空。
+
 ## v0.29.175
 
 **安全**

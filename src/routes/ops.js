@@ -97,14 +97,20 @@ async function handle(p, req, res, url) {
       const cur = String((state.settings.security && state.settings.security.ipDeny) || '');
       let list = cur.split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
       if (denyMode) {
-        if (list.includes(entry)) return sendJson(res, 200, { ok: true, added: false, entry, ipDeny: list.join('\n') });
+        if (list.includes(entry)) return sendJson(res, 200, { ok: true, added: false, entry, ipDeny: list.join(', ') });
         if (list.length >= 200) return sendJson(res, 400, { ok: false, error: '黑名单最多 200 条，先清掉一些' });
         list.push(entry);
       } else {
-        if (!list.includes(entry)) return sendJson(res, 200, { ok: true, removed: false, entry, ipDeny: list.join('\n') });
+        const bans = state.settings.security && state.settings.security.autoBans;
+        const hadAuto = !!(bans && typeof bans === 'object' && bans[entry.split('/')[0]]);
+        if (hadAuto) delete bans[entry.split('/')[0]];
+        if (!list.includes(entry)) {
+          if (hadAuto) saveState('auto-ban-manual-clear');
+          return sendJson(res, 200, { ok: true, removed: false, entry, ipDeny: list.join(', ') });
+        }
         list = list.filter((x) => x !== entry);
       }
-      state.settings.security.ipDeny = list.join('\n');
+      state.settings.security.ipDeny = list.join(', ');
       saveState(denyMode ? 'ip-deny' : 'ip-allow');
       pushCaddy();
       auditRecord({ action: denyMode ? '封禁来源 IP' : '解封来源 IP', target: entry, ok: true });

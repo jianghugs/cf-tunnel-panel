@@ -812,10 +812,12 @@ function securityAttempts(hours = 24, limit = 3000, opts = {}) {
   const cap0 = Math.max(50, Math.min(8000, Number(limit) || 3000));
   // v0.29.162：自动封禁要排除 API 路径（demo.jianghugs.shop/v1 的 401 是正常协议行为）
   const excl = (Array.isArray(opts.excludePaths) ? opts.excludePaths : []).map((x) => String(x).trim()).filter(Boolean);
-  // include429：autoBan 用 —— 登录限流/白名单排在前面时攻击者多拿 429；429 也计入可疑。
-  // 「可疑访问」页不传此参数，口径保持 401/403 不变。缓存 key 必须区分两种口径。
-  const inc429 = !!opts.include429;
-  const key = 'sec|' + hh + '|' + cap0 + '|' + (inc429 ? '429|' : '') + excl.join(',');
+  // include429：autoBan 用。只统计「指定登录路径」上的 429（数组传路径；true = 全部 429，一般不用）。
+  // 为什么不能统计全部 429：富媒体页面（如 smml 批量加载图片）容易触发全局 30/s 限流拿到 429，
+  // 若全算攻击会把正常用户自动封禁（2026-12-29 14.104.24.74 误封实测）。「可疑访问」页不传，口径保持 401/403。
+  const inc429 = opts.include429 === true ? true : (Array.isArray(opts.include429) ? opts.include429.map(String).filter(Boolean) : false);
+  const incKey = inc429 === true ? 'all429' : (Array.isArray(inc429) ? inc429.join('+') : '');
+  const key = 'sec|' + hh + '|' + cap0 + '|' + (incKey ? incKey + '|' : '') + excl.join(',');
   const sig = _accSig();
   const hit = _memoGet(key, sig, 60000);
   if (hit !== undefined) return hit;
@@ -862,13 +864,18 @@ function _securityAttemptsUncached(hours = 24, limit = 3000, excl = [], inc429 =
     const ts = typeof o.ts === 'number' ? o.ts * 1000 : Date.parse(String(o.ts || ''));
     if (!ts || ts < start) continue;
     const status = Number(o.status) || 0;
-    if (status !== 401 && status !== 403 && !(inc429 && status === 429)) continue;
     const rq = o.request || {};
     const uri = o.uri || rq.uri || '/';
     const host = o.host || rq.host || '';
     const method = o.method || rq.method || 'GET';
     const pathOnly = String(uri).split('?')[0];
     if (excl.length && excl.some((p) => pathOnly === p || pathOnly.startsWith(p.endsWith('/') ? p : p + '/'))) continue;
+    if (status !== 401 && status !== 403) {
+      const inLoginPath = Array.isArray(inc429)
+        ? inc429.some((p) => pathOnly === p || pathOnly.startsWith(p.endsWith('/') ? p : p + '/'))
+        : inc429 === true;
+      if (!(status === 429 && inLoginPath)) continue;
+    }
     const ip = accessLogIp(o);
     const m = simulateMatch(pathOnly, host, method);
     const idx = m && m.matched ? (m.ofIndex != null ? m.ofIndex : m.index - 1) : -1;
