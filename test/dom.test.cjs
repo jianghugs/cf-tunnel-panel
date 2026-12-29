@@ -291,6 +291,9 @@ function chk(name, ok, extra = '') { results.push([ok, name, extra]); }
     chk('观测: 访问表每页 ≤5 行', rows <= 5, String(rows));
     chk('观测: 有分页控件', !!doc.querySelector('#accessBody .pager') || rows < 5, String(!!doc.querySelector('#accessBody .pager')));
     chk('观测: 日志容器存在', !!doc.querySelector('#logBox'), '');
+    await new Promise((r) => setTimeout(r, 500));
+    const bb = doc.querySelector('#banBody');
+    chk('观测: IP 封禁看板存在且已加载', !!doc.querySelector('#banBoard') && !!bb && !/读取中/.test(bb.textContent), bb ? bb.textContent.slice(0, 60) : 'no #banBody');
   }
 
   // 5) 设置页

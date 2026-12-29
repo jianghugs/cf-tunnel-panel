@@ -126,6 +126,97 @@ async function handle(p, req, res, url) {
     }
   }
 
+  // IP 封禁看板：列出当前生效的所有黑名单条目（手动 + 自动），附 24h 请求量和自动解封时间
+  if (p === '/api/security/bans' && req.method === 'GET') {
+    try {
+      const sec = state.settings.security || {};
+      const list = String(sec.ipDeny || '').split(/[,\s]+/).map((x) => x.trim()).filter(Boolean);
+      const bans = (sec.autoBans && typeof sec.autoBans === 'object') ? sec.autoBans : {};
+      const now = Date.now();
+      const items = list.map((entry) => {
+        const ip = entry.split('/')[0];
+        const ab = bans[ip] || null;
+        const activeAb = ab && Number(ab.until) > now ? ab : null;
+        return {
+          entry,
+          ip,
+          kind: activeAb ? 'auto' : 'manual',
+          at: activeAb ? Number(ab.at) || 0 : 0,
+          until: activeAb ? Number(activeAb.until) || 0 : 0,
+          triggerCount: activeAb ? Number(activeAb.count) || 0 : 0,
+          total24h: 0,
+          lastTs: 0,
+        };
+      });
+      // 近 24h 访问统计：只读 access.log 末尾最多 2MB，先用行包含 ip 预过滤（毫秒级）
+      try {
+        const fs = require('fs');
+        const logFile = require('../core/paths').ACCESS_LOG_FILE;
+        const st = fs.statSync(logFile);
+        const maxBytes = 2 * 1024 * 1024;
+        const start = Math.max(0, st.size - maxBytes);
+        const len = st.size - start;
+        if (len > 0 && items.length) {
+          const fd = fs.openSync(logFile, 'r');
+          const buf = Buffer.alloc(len);
+          fs.readSync(fd, buf, 0, len, start);
+          fs.closeSync(fd);
+          const lines = buf.toString('utf8').split('\n');
+          const minTs = now - 24 * 3600 * 1000;
+          for (const line of lines) {
+            if (!line || line.length < 20) continue;
+            for (const it of items) {
+              if (!line.includes(it.ip)) continue;
+              try {
+                const o = JSON.parse(line);
+                if (!String(o.logger || '').includes('http.log.access')) continue;
+                const ts = (typeof o.ts === 'number' ? o.ts * 1000 : Date.parse(String(o.ts || ''))) || 0;
+                if (ts < minTs) continue;
+                const rq = o.request || {};
+                const cip = String(o.client_ip || rq.client_ip || rq.remote_ip || '').trim();
+                if (cip !== it.ip) continue;
+                it.total24h += 1;
+                if (ts > it.lastTs) it.lastTs = ts;
+              } catch { /* 半行忽略 */ }
+              break;
+            }
+          }
+        }
+      } catch { /* 日志暂不可读不影响封禁列表 */ }
+      const ab = sec.autoBan || {};
+      return sendJson(res, 200, {
+        ok: true,
+        items,
+        manual: items.filter((x) => x.kind === 'manual').length,
+        auto: items.filter((x) => x.kind === 'auto').length,
+        autoBan: {
+          enabled: ab.enabled !== false,
+          threshold: Number(ab.threshold) || 20,
+          windowMin: Number(ab.windowMin) || 10,
+          banHours: Number(ab.banHours) || 24,
+        },
+      });
+    } catch (e) {
+      return sendJson(res, 500, { ok: false, error: e.message || String(e) });
+    }
+  }
+
+  // 一键解除全部封禁（手动黑名单 + 自动封禁记录一起清空）
+  if (p === '/api/security/clear-bans' && req.method === 'POST') {
+    try {
+      const sec = state.settings.security || {};
+      const n = String(sec.ipDeny || '').split(/[,\s]+/).filter(Boolean).length;
+      state.settings.security.ipDeny = '';
+      state.settings.security.autoBans = {};
+      saveState('ip-deny-clear');
+      await pushCaddy();
+      auditRecord({ action: '清空全部 IP 黑名单', target: `解除 ${n} 条`, ok: true });
+      return sendJson(res, 200, { ok: true, cleared: n });
+    } catch (e) {
+      return sendJson(res, 400, { ok: false, error: e.message || String(e) });
+    }
+  }
+
   if (p === '/api/security/attempts' && req.method === 'GET') {
     const hours = Math.min(Math.max(Number(url.searchParams.get('hours')) || 24, 0.1), 168);
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 3000, 100), 5000);

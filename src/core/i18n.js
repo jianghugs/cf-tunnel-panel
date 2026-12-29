@@ -1851,4 +1851,22 @@ const EN_V1730 = {
 };
 Object.assign(EN, EN_V1730);
 
+
+// v0.29.177 IP 封禁看板
+Object.assign(EN, {
+  "IP 封禁看板": "IP Ban Board",
+  "当前生效的全局 IP 黑名单（所有域名与出口统一拦截）": "Active global IP blocklist (applies to all domains and exits)",
+  "输入 IP 或 CIDR（如 1.2.3.4）": "Enter IP or CIDR (e.g. 1.2.3.4)",
+  "封禁 IP": "Ban IP",
+  "当前没有封禁任何 IP": "No IPs are currently banned",
+  "自动封禁当前已关闭（仅手动封禁生效）": "Auto-ban is off (manual bans only)",
+  "IP / CIDR": "IP / CIDR",
+  "封禁方式": "Ban type",
+  "封禁与解封时间": "Ban & unban time",
+  "近 24h 请求": "Requests (24h)",
+  "手动添加 · 不自动解封": "Manual · never expires",
+  "24h 内无请求": "No requests in 24h",
+  "当前没有封禁任何 IP —— 可在上方直接添加，或在下方「可疑访问」里一键封禁": "No IPs banned — add above, or use one-click ban in Suspicious access below"
+});
+
 module.exports = { COOKIE, LANGS, EN, langOf, t, clientDict };

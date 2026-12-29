@@ -39,6 +39,26 @@
   </div>
 
 
+  <div class="card" id="banBoard">
+    <div class="hd">
+      <h2>IP 封禁看板</h2>
+      <div class="sub" id="banMsg">当前生效的全局 IP 黑名单（所有域名与出口统一拦截）</div>
+      <div class="right">
+        <button class="sm ghost" id="btnBanRefresh">刷新</button>
+        <button class="sm danger" id="btnBanClear">全部解封</button>
+      </div>
+    </div>
+    <div class="bd stack">
+      <div class="row" style="flex-wrap:wrap;gap:8px">
+        <input id="banInput" placeholder="输入 IP 或 CIDR（如 1.2.3.4）" style="max-width:260px" aria-label="要封禁的 IP" />
+        <button class="sm danger" id="btnBanAdd">封禁 IP</button>
+        <span class="muted" id="banRuleHint" style="font-size:12px"></span>
+      </div>
+      <div id="banBody"><div class="empty">读取中…</div></div>
+    </div>
+  </div>
+
+
   <div class="grid2 obs-mid">
   <div class="card">
     <div class="hd">

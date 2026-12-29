@@ -316,6 +316,64 @@ async function loadRouteStats() {
 }
 
 
+async function loadBans() {
+  const box = $('#banBody');
+  if (!box) return;
+  try {
+    const d = await api('/api/security/bans');
+    if (!d || d.ok === false) throw new Error((d && d.error) || '读取失败');
+    const items = d.items || [];
+    const fmtTs = (ts) => {
+      if (!ts) return '—';
+      const dt = new Date(ts);
+      const p2 = (n) => String(n).padStart(2, '0');
+      return `${p2(dt.getMonth() + 1)}-${p2(dt.getDate())} ${p2(dt.getHours())}:${p2(dt.getMinutes())}`;
+    };
+    const remain = (until) => {
+      const ms = until - Date.now();
+      if (ms <= 0) return '即将到期解封';
+      const h = Math.floor(ms / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      return h > 0 ? `剩 ${h} 小时 ${m} 分` : `剩 ${m} 分钟`;
+    };
+    $('#banMsg').textContent = items.length
+      ? `当前共封禁 ${items.length} 个地址（手动 ${d.manual || 0} 个 · 自动 ${d.auto || 0} 个）`
+      : '当前没有封禁任何 IP';
+    const ab = d.autoBan || {};
+    $('#banRuleHint').textContent = ab.enabled
+      ? `自动封禁规则：登录路径 ${ab.windowMin} 分钟内 ${ab.threshold} 次被拒（401/403/429）→ 自动封 ${ab.banHours} 小时`
+      : '自动封禁当前已关闭（仅手动封禁生效）';
+    if (!items.length) {
+      box.innerHTML = `<div class="empty">当前没有封禁任何 IP —— 可在上方直接添加，或在下方「可疑访问」里一键封禁</div>`;
+      return;
+    }
+    const trs = items.map((it) => {
+      const isAuto = it.kind === 'auto';
+      const tag = isAuto
+        ? `<span class="tag warn">自动封禁${it.triggerCount ? ' ×' + it.triggerCount : ''}</span>`
+        : `<span class="tag">手动封禁</span>`;
+      const timeCell = isAuto && it.until
+        ? `封于 ${esc(fmtTs(it.at))}<br><span class="mono">${esc(remain(it.until))}后自动解封</span>`
+        : `<span class="muted">手动添加 · 不自动解封</span>`;
+      const last24 = it.total24h > 0
+        ? `${it.total24h} 次（最后 ${esc(fmtTs(it.lastTs).slice(6))}）`
+        : '24h 内无请求';
+      return `<tr>
+        <td class="mono" data-label="IP / CIDR">${esc(it.entry)}</td>
+        <td data-label="封禁方式">${tag}</td>
+        <td data-label="封禁与解封时间">${timeCell}</td>
+        <td class="mono muted" data-label="近 24h 请求">${esc(last24)}</td>
+        <td class="nowrap" data-label="操作"><button class="sm ghost" data-unban-entry="${esc(it.entry)}">解封</button></td>
+      </tr>`;
+    }).join('');
+    box.innerHTML = `<div class="tbl-wrap"><table class="stackable">
+      <thead><tr><th>IP / CIDR</th><th>封禁方式</th><th>封禁与解封时间</th><th>近 24h 请求</th><th class="nowrap">操作</th></tr></thead>
+      <tbody>${trs}</tbody></table></div>`;
+  } catch (e) {
+    box.innerHTML = `<div class="hint warn">读取失败：${esc(e.message)}</div>`;
+  }
+}
+
 async function loadSecurity() {
   const box = $('#secBody');
   if (!box) return;
@@ -378,6 +436,19 @@ async function loadSecurity() {
 
 // 一键封禁：把「可疑访问」里看到的 IP 直接写进 security.ipDeny，再顺带刷新
 document.addEventListener('click', async (e) => {
+  const ub = e.target.closest && e.target.closest('[data-unban-entry]');
+  if (ub) {
+    e.preventDefault();
+    const entry = ub.dataset.unbanEntry;
+    ub.disabled = true;
+    try {
+      await api('/api/security/allow', { method: 'POST', body: { ip: entry } });
+      toast(`已解封 ${entry}`, 'ok');
+      await loadBans();
+      await loadSecurity();
+    } catch (err) { toast(err.message, 'err'); ub.disabled = false; }
+    return;
+  }
   const b = e.target.closest && e.target.closest('[data-deny]');
   if (!b) return;
   e.preventDefault();
@@ -412,6 +483,31 @@ document.addEventListener('click', async (e) => {
   if ($('#btnSecRefresh')) $('#btnSecRefresh').addEventListener('click', () => loadSecurity().catch((e) => toast(e.message)));
   if ($('#secHours')) $('#secHours').addEventListener('change', () => loadSecurity().catch(() => {}));
   loadSecurity().catch(() => {});
+  loadBans().catch(() => {});
+  cfpEvery(20000, () => { loadBans().catch(() => {}); });
+  if ($('#btnBanRefresh')) $('#btnBanRefresh').addEventListener('click', () => loadBans().catch(() => {}));
+  if ($('#btnBanAdd')) $('#btnBanAdd').addEventListener('click', async () => {
+    const inp = $('#banInput');
+    const ip = String((inp && inp.value) || '').trim();
+    if (!ip) { toast('先输入要封禁的 IP 或 CIDR', 'warn'); return; }
+    try {
+      const r = await api('/api/security/deny', { method: 'POST', body: { ip } });
+      if (r.warning) toast(r.warning, 'warn', 8000);
+      else toast(`已封禁 ${ip}`, 'ok');
+      if (inp) inp.value = '';
+      await loadBans();
+    } catch (e) { toast(e.message, 'err'); }
+  });
+  if ($('#banInput')) $('#banInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && $('#btnBanAdd')) $('#btnBanAdd').click(); });
+  if ($('#btnBanClear')) $('#btnBanClear').addEventListener('click', async () => {
+    if (!confirm('确认解除全部 IP 黑名单封禁？（包含自动封禁的地址）')) return;
+    try {
+      await api('/api/security/clear-bans', { method: 'POST' });
+      toast('已解除全部 IP 封禁', 'ok');
+      await loadBans();
+      await loadSecurity();
+    } catch (e) { toast(e.message, 'err'); }
+  });
   if ($('#btnRstatRefresh')) $('#btnRstatRefresh').addEventListener('click', () => loadRouteStats().catch((e) => toast(e.message)));
   if ($('#hitHours')) $('#hitHours').addEventListener('change', () => loadRouteStats().catch(() => {}));
   loadRouteStats().catch(() => {});
